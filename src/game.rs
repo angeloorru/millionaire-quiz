@@ -1,0 +1,283 @@
+//! The game state and flow: questions, answers, verdicts, lifelines and
+//! the win screen.
+
+use adw::prelude::*;
+use gtk::glib;
+use std::time::Duration;
+
+use crate::questions::{answer_index, game_questions, Question};
+use crate::window::WhoWantsToBeAMillionaireWindow;
+
+pub const CORRECT_CLASSES: [&str; 4] = [
+    "btn-answer-a-correct",
+    "btn-answer-b-correct",
+    "btn-answer-c-correct",
+    "btn-answer-d-correct",
+];
+
+pub const INCORRECT_CLASSES: [&str; 4] = [
+    "btn-answer-a-incorrect",
+    "btn-answer-b-incorrect",
+    "btn-answer-c-incorrect",
+    "btn-answer-d-incorrect",
+];
+
+/// Mutable game state: the current question, whether the game is
+/// locked, and the question set of the running game.
+#[derive(Default)]
+pub struct GameState {
+    pub current_question: usize,
+    pub game_locked: bool,
+    /// The questions of the running game, sampled from the bank at
+    /// `start_game`.
+    pub game_questions: Vec<Question>,
+}
+
+impl GameState {
+    pub fn current_question(&self) -> usize {
+        self.current_question
+    }
+
+    pub fn is_locked(&self) -> bool {
+        self.game_locked
+    }
+
+    pub fn lock(&mut self) {
+        self.game_locked = true;
+    }
+
+    pub fn unlock(&mut self) {
+        self.game_locked = false;
+    }
+
+    pub fn advance(&mut self) {
+        self.current_question += 1;
+    }
+
+    pub fn is_last_question(&self) -> bool {
+        self.current_question == self.game_questions.len() - 1
+    }
+
+    /// Back to question 1, game unlocked.
+    pub fn reset(&mut self) {
+        self.current_question = 0;
+        self.game_locked = false;
+    }
+}
+
+impl WhoWantsToBeAMillionaireWindow {
+    fn answer_button(&self, letter: char) -> &gtk::Button {
+        &self.widgets().answer_buttons[answer_index(letter)]
+    }
+
+    /// Run `action` on the window after `ms` milliseconds.
+    fn after(&self, ms: u64, action: impl FnOnce(&Self) + 'static) {
+        let window = self.downgrade();
+        glib::timeout_add_local_once(Duration::from_millis(ms), move || {
+            if let Some(window) = window.upgrade() {
+                action(&window);
+            }
+        });
+    }
+
+    pub(crate) fn start_game(&self) {
+        let widgets = self.widgets();
+        let selected = game_questions();
+        widgets.set_ladder(&selected);
+
+        let mut state = self.state().borrow_mut();
+        state.reset();
+        state.game_questions = selected;
+        drop(state);
+
+        widgets.btn_fifty_fifty.set_visible(true);
+        widgets.btn_call.set_visible(true);
+        widgets.btn_audience.set_visible(true);
+
+        widgets.lbl_money.set_text("£0");
+        self.show_current_question();
+    }
+
+    fn show_current_question(&self) {
+        let widgets = self.widgets();
+        let state = self.state().borrow();
+        let current = state.current_question();
+        let question = &state.game_questions[current];
+
+        widgets.lbl_question.set_text(question.question.as_str());
+        for (label, answer) in widgets.answer_labels.iter().zip(&question.answers) {
+            label.set_text(answer);
+        }
+
+        // Highlight the current rung of the money ladder.
+        let ladder = widgets.lbl_ladder.borrow();
+        for (index, label) in ladder.iter().enumerate() {
+            if state.game_questions.len() - 1 - index == current {
+                label.add_css_class("current");
+            } else {
+                label.remove_css_class("current");
+            }
+        }
+    }
+
+    /// Clear the highlight classes and restore hidden widgets, readying
+    /// the board for the next question.
+    fn reset_view(&self) {
+        let widgets = self.widgets();
+        for (index, button) in widgets.answer_buttons.iter().enumerate() {
+            button.remove_css_class(CORRECT_CLASSES[index]);
+            button.remove_css_class(INCORRECT_CLASSES[index]);
+        }
+        widgets.lbl_lifeline_answer.set_visible(false);
+        for button in &widgets.answer_buttons {
+            button.set_visible(true);
+        }
+    }
+
+    // An answer button was clicked: lock the game, play the click sound,
+    // pulse the button and reveal the verdict after 1500ms.
+    #[doc(hidden)]
+    pub fn on_answer(&self, index: usize) {
+        let mut state = self.state().borrow_mut();
+        if state.is_locked() {
+            return;
+        }
+        state.lock();
+        drop(state);
+
+        let widgets = self.widgets();
+        widgets.answer_buttons[index].add_css_class("btn-answer-pulse");
+        widgets.answer_sound.play();
+
+        self.after(1500, move |window| window.reveal_verdict(index));
+    }
+
+    #[doc(hidden)]
+    pub fn reveal_verdict(&self, index: usize) {
+        let widgets = self.widgets();
+        let button = &widgets.answer_buttons[index];
+        button.remove_css_class("btn-answer-pulse");
+
+        let state = self.state().borrow();
+        let is_correct = state.game_questions[state.current_question()].correct_index() == index;
+
+        if is_correct {
+            button.add_css_class(CORRECT_CLASSES[index]);
+            self.after(1000, |window| window.on_correct_answer());
+        } else {
+            button.add_css_class(INCORRECT_CLASSES[index]);
+            self.after(1000, |window| window.on_wrong_answer());
+        }
+    }
+
+    #[doc(hidden)]
+    pub fn on_correct_answer(&self) {
+        let widgets = self.widgets();
+        let mut state = self.state().borrow_mut();
+
+        widgets.lbl_money.set_text(
+            state.game_questions[state.current_question()]
+                .money_earned_if_answered
+                .as_str(),
+        );
+
+        if state.is_last_question() {
+            drop(state);
+            self.show_win_screen();
+            return;
+        }
+
+        state.advance();
+        state.unlock();
+        drop(state);
+
+        self.reset_view();
+        self.show_current_question();
+    }
+
+    #[doc(hidden)]
+    pub fn on_wrong_answer(&self) {
+        // A new game: clear the board and start again with a fresh
+        // question sample.
+        self.reset_view();
+        self.start_game();
+    }
+
+    fn show_win_screen(&self) {
+        self.add_css_class("bg-sparks");
+
+        let widgets = self.widgets();
+        // The win message overlaps the lifeline answer area, so any
+        // lingering phone/audience text must go.
+        widgets.lbl_lifeline_answer.set_visible(false);
+        widgets.lbl_info.add_css_class("highlight");
+        // The prize is whatever the last question in the set pays out —
+        // custom question files may not end at £1 million.
+        let state = self.state().borrow();
+        let prize = &state
+            .game_questions
+            .last()
+            .expect("a game always has questions")
+            .money_earned_if_answered;
+        widgets.lbl_info.set_text(&format!(
+            "Congratulations! You have won {prize}, don't spend it all at once."
+        ));
+        widgets.lbl_info.set_visible(true);
+    }
+
+    #[doc(hidden)]
+    pub fn use_call_lifeline(&self) {
+        if self.state().borrow().is_locked() {
+            return;
+        }
+
+        self.widgets().lifeline_sound.play();
+
+        let state = self.state().borrow();
+        let question = &state.game_questions[state.current_question()];
+        self.show_lifeline_text(
+            &self.widgets().btn_call,
+            question.lifeline_call_answer.as_str(),
+        );
+    }
+
+    #[doc(hidden)]
+    pub fn use_audience_lifeline(&self) {
+        if self.state().borrow().is_locked() {
+            return;
+        }
+
+        self.widgets().lifeline_sound.play();
+
+        let state = self.state().borrow();
+        let question = &state.game_questions[state.current_question()];
+        self.show_lifeline_text(
+            &self.widgets().btn_audience,
+            question.lifeline_audience_answer.as_str(),
+        );
+    }
+
+    fn show_lifeline_text(&self, button: &gtk::Button, text: &str) {
+        let widgets = self.widgets();
+        widgets.lbl_lifeline_answer.set_text(text);
+        button.set_visible(false);
+        widgets.lbl_lifeline_answer.set_visible(true);
+    }
+
+    #[doc(hidden)]
+    pub fn use_fifty_fifty_lifeline(&self) {
+        if self.state().borrow().is_locked() {
+            return;
+        }
+
+        self.widgets().lifeline_sound.play();
+
+        let state = self.state().borrow();
+        let question = &state.game_questions[state.current_question()];
+        for hidden in question.lifeline_fifty_fifty_hide {
+            self.answer_button(hidden).set_visible(false);
+        }
+
+        self.widgets().btn_fifty_fifty.set_visible(false);
+    }
+}

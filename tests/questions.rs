@@ -1,48 +1,176 @@
-//! Integration tests for the question data.
+//! Integration tests for the question data and the TOML loader.
 
-use who_wants_to_be_a_millionaire::questions::QUESTIONS;
+use std::path::{Path, PathBuf};
+use who_wants_to_be_a_millionaire::questions::{
+    embedded_questions, load_questions_from_path, pick_questions, Question, GAME_QUESTION_COUNT,
+};
+
+/// A unique scratch path in the temp dir, so parallel tests never
+/// collide.
+fn temp_file(name: &str) -> PathBuf {
+    std::env::temp_dir().join(format!("wwtbam-{}-{name}", std::process::id()))
+}
+
+fn write_temp(name: &str, contents: &str) -> PathBuf {
+    let path = temp_file(name);
+    std::fs::write(&path, contents).expect("could not write the temp file");
+    path
+}
+
+const VALID_TOML: &str = "\
+[[questions]]
+question = \"First question?\"
+answers = [\"one\", \"two\", \"three\", \"four\"]
+correct_answer = \"B\"
+money_earned_if_answered = \"£1\"
+lifeline_fifty_fifty_hide = [\"A\", \"D\"]
+lifeline_call_answer = \"call a friend\"
+lifeline_audience_answer = \"ask the audience\"
+
+[[questions]]
+question = \"Second question?\"
+answers = [\"1\", \"2\", \"3\", \"4\"]
+correct_answer = \"C\"
+money_earned_if_answered = \"£2\"
+lifeline_fifty_fifty_hide = [\"A\", \"B\"]
+lifeline_call_answer = \"call a friend\"
+lifeline_audience_answer = \"ask the audience\"
+";
 
 #[test]
-fn questions_are_consistent() {
-    assert_eq!(QUESTIONS.len(), 10);
+fn embedded_questions_are_consistent() {
+    let questions = embedded_questions();
+    assert_eq!(questions.len(), 10);
 
-    for (index, question) in QUESTIONS.iter().enumerate() {
-        let valid_letters = 'A'..='D';
-
-        assert!(
-            valid_letters.contains(&question.correct_answer),
-            "question {index} has an invalid correct answer"
-        );
-
-        let [first, second] = question.lifeline_fifty_fifty_hide;
-        assert_ne!(
-            first, second,
-            "question {index}: 50/50 hides the same answer twice"
-        );
-        for hidden in [first, second] {
-            assert!(
-                valid_letters.contains(&hidden),
-                "question {index}: 50/50 hides an invalid answer"
-            );
-            assert_ne!(
-                hidden, question.correct_answer,
-                "question {index}: 50/50 hides the correct answer"
-            );
+    for (index, question) in questions.iter().enumerate() {
+        if let Err(error) = question.validate() {
+            panic!("question {index} is invalid: {error}");
         }
-
-        assert_eq!(question.answers.len(), 4);
-        assert!(
-            !question.question.is_empty(),
-            "question {index} has no question text"
-        );
-        assert!(
-            question.money_earned_if_answered.starts_with('£'),
-            "question {index}: money does not start with '£'"
-        );
     }
 
     assert_eq!(
-        QUESTIONS.last().unwrap().money_earned_if_answered,
+        questions.last().unwrap().money_earned_if_answered,
         "£1,000,000"
+    );
+}
+
+#[test]
+fn questions_load_from_a_valid_toml_file() {
+    let path = write_temp("valid.toml", VALID_TOML);
+
+    let questions = load_questions_from_path(&path).expect("the valid file must load");
+    assert_eq!(questions.len(), 2);
+    assert_eq!(questions[0].question, "First question?");
+    assert_eq!(questions[0].answers[1], "two");
+    assert_eq!(questions[0].correct_answer, 'B');
+    assert_eq!(questions[1].money_earned_if_answered, "£2");
+
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
+fn a_question_that_fails_validation_rejects_the_file() {
+    let invalid = VALID_TOML.replace("correct_answer = \"B\"", "correct_answer = \"E\"");
+    let path = write_temp("invalid-answer.toml", &invalid);
+
+    let error = load_questions_from_path(&path).expect_err("the invalid file must not load");
+    assert!(
+        error.contains("question 0"),
+        "the error does not name the offending question: {error}"
+    );
+
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
+fn malformed_toml_is_rejected() {
+    let path = write_temp("malformed.toml", "[[questions");
+
+    let error = load_questions_from_path(&path).expect_err("malformed TOML must not load");
+    assert!(!error.is_empty());
+
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
+fn an_empty_question_set_is_rejected() {
+    let path = write_temp("empty.toml", "# nothing but a comment\n");
+
+    let error = load_questions_from_path(&path).expect_err("an empty set must not load");
+    assert!(
+        error.contains("empty"),
+        "the error does not explain the problem: {error}"
+    );
+
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
+fn a_missing_file_is_an_error() {
+    let missing = Path::new("/nonexistent/wwtbam-questions.toml");
+    assert!(load_questions_from_path(missing).is_err());
+}
+
+#[test]
+fn a_small_pool_plays_in_full_in_order() {
+    let pool = &embedded_questions()[..3];
+
+    let picked = pick_questions(pool, GAME_QUESTION_COUNT);
+
+    assert_eq!(picked.len(), 3);
+    for (index, question) in picked.iter().enumerate() {
+        assert_eq!(question.question, pool[index].question);
+    }
+}
+
+#[test]
+fn a_large_pool_is_sampled_down_to_the_game_size() {
+    // A pool bigger than one game, like a custom question file with
+    // more than 10 entries.
+    let mut pool = embedded_questions().to_vec();
+    for index in 0..3 {
+        pool.push(Question {
+            question: format!("Extra question {index}?"),
+            answers: ["a", "b", "c", "d"].map(str::to_owned),
+            correct_answer: 'A',
+            money_earned_if_answered: format!("£{index}"),
+            lifeline_fifty_fifty_hide: ['B', 'C'],
+            lifeline_call_answer: "call".to_owned(),
+            lifeline_audience_answer: "audience".to_owned(),
+        });
+    }
+    assert!(pool.len() > GAME_QUESTION_COUNT);
+
+    let picked = pick_questions(&pool, GAME_QUESTION_COUNT);
+
+    assert_eq!(picked.len(), GAME_QUESTION_COUNT);
+    // Every picked question comes from the pool, exactly once.
+    let mut questions: Vec<&str> = picked.iter().map(|q| q.question.as_str()).collect();
+    questions.sort_unstable();
+    questions.dedup();
+    assert_eq!(
+        questions.len(),
+        GAME_QUESTION_COUNT,
+        "a question was picked twice"
+    );
+    for question in &picked {
+        assert!(
+            pool.iter()
+                .any(|candidate| candidate.question == question.question),
+            "a picked question is not in the pool"
+        );
+    }
+    // The picked questions keep their file order.
+    let indices: Vec<usize> = picked
+        .iter()
+        .map(|question| {
+            pool.iter()
+                .position(|candidate| candidate.question == question.question)
+                .expect("picked question is in the pool")
+        })
+        .collect();
+    assert!(
+        indices.windows(2).all(|pair| pair[0] < pair[1]),
+        "file order lost"
     );
 }

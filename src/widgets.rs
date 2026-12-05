@@ -1,0 +1,385 @@
+//! The game's widgets: the UI tree, built in code at design
+//! coordinates that scale with the window.
+
+use adw::prelude::*;
+use std::cell::{Cell, RefCell};
+
+use crate::board_layout::BoardLayout;
+use crate::questions::{answer_letter, Question};
+use crate::sound::Sound;
+use crate::window::WhoWantsToBeAMillionaireWindow;
+use crate::RESOURCE_BASE;
+
+/// The game's widgets.
+pub struct Widgets {
+    pub board: gtk::Box,
+    /// The provider that injects the font styles scaled to the board.
+    font_provider: gtk::CssProvider,
+    /// The scale the current styles were generated for.
+    font_scale: Cell<f64>,
+    pub icon_call: gtk::Image,
+    pub icon_audience: gtk::Image,
+    pub lbl_money: gtk::Label,
+    /// The money ladder box the prize labels hang from.
+    ladder: gtk::Box,
+    pub lbl_ladder: RefCell<Vec<gtk::Label>>,
+    pub btn_fifty_fifty: gtk::Button,
+    pub btn_call: gtk::Button,
+    pub btn_audience: gtk::Button,
+    pub lbl_question: gtk::Label,
+    pub answer_buttons: [gtk::Button; 4],
+    pub answer_labels: [gtk::Label; 4],
+    pub lbl_lifeline_answer: gtk::Label,
+    pub lbl_info: gtk::Label,
+    /// The click sound, rebuilt and replayed on each answer.
+    pub(crate) answer_sound: Sound,
+    /// The tap sound, rebuilt and replayed on each lifeline use.
+    pub(crate) lifeline_sound: Sound,
+}
+
+impl Widgets {
+    /// The design size of the game area: the 1298x720 window minus the
+    /// Adwaita header bar, which is 47px tall.
+    /// All coordinates below use this coordinate space and are converted
+    /// to fractions, so the board scales with the window.
+    /// Public (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub const DESIGN_WIDTH: f64 = 1298.0;
+
+    pub(crate) const DESIGN_HEIGHT: f64 = 673.0;
+
+    /// The scale the current styles were generated for. Public
+    /// (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub fn font_scale(&self) -> f64 {
+        self.font_scale.get()
+    }
+
+    /// The current answer click stream. A fresh one is built on each
+    /// play; the tests use the identity to pin that behaviour.
+    /// Public (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub fn answer_sound(&self) -> gtk::MediaFile {
+        self.answer_sound.stream()
+    }
+
+    /// The current lifeline tap stream. A fresh one is built on each
+    /// play; the tests use the identity to pin that behaviour.
+    /// Public (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub fn lifeline_sound(&self) -> gtk::MediaFile {
+        self.lifeline_sound.stream()
+    }
+
+    /// Rebuild the money ladder for a new game's questions: the prizes
+    /// highest first.
+    pub(crate) fn set_ladder(&self, game_questions: &[Question]) {
+        while let Some(child) = self.ladder.first_child() {
+            self.ladder.remove(&child);
+        }
+        let labels = game_questions
+            .iter()
+            .rev()
+            .map(|question| {
+                let label = gtk::Label::new(Some(question.money_earned_if_answered.as_str()));
+                label.add_css_class("ladder-level");
+                self.ladder.append(&label);
+                label
+            })
+            .collect();
+        *self.lbl_ladder.borrow_mut() = labels;
+    }
+
+    /// Place `widget` on the board at `(x, y, width, height)` in design
+    /// coordinates, scaled proportionally with the window.
+    fn place(
+        board: &gtk::Box,
+        layout: &BoardLayout,
+        widget: &impl IsA<gtk::Widget>,
+        (x, y, width, height): (f64, f64, f64, f64),
+    ) {
+        layout.add(board, widget, (x, y, width, height));
+    }
+
+    /// Like `place`, but the widget grows vertically from its design
+    /// bottom edge so its text always fits.
+    fn place_growing(
+        board: &gtk::Box,
+        layout: &BoardLayout,
+        widget: &impl IsA<gtk::Widget>,
+        (x, y, width, height): (f64, f64, f64, f64),
+    ) {
+        layout.add_growing(board, widget, (x, y, width, height));
+    }
+
+    /// Reload the scaled styles for the given window width (the board
+    /// fills the window, so the scale is its width / design width).
+    pub(crate) fn update_font_scale(&self, window_width: i32) {
+        let new_scale = window_width as f64 / Self::DESIGN_WIDTH;
+        if (new_scale - self.font_scale.get()).abs() < 0.001 {
+            return;
+        }
+        self.font_scale.set(new_scale);
+        self.font_provider
+            .load_from_data(&Self::scaled_fonts_css(new_scale));
+        let icon_size = (34.0 * new_scale).round() as i32;
+        self.icon_call.set_pixel_size(icon_size);
+        self.icon_audience.set_pixel_size(icon_size);
+    }
+
+    /// The CSS that renders the design font sizes, paddings and badge
+    /// geometry (in px) at `scale` × the design size.
+    fn scaled_fonts_css(scale: f64) -> String {
+        let px = |design: f64| (design * scale).round();
+        format!(
+            ".lbl-money {{ font-size: {money}px; }}\n\
+             .question {{ font-size: {question}px; padding: {question_padding_y}px {question_padding_x}px; }}\n\
+             .ladder {{ padding: {ladder_padding_y}px {ladder_padding_x}px; }}\n\
+             .ladder-level {{ font-size: {ladder_level}px; min-height: {ladder_min_height}px; }}\n\
+             .ladder-level.current {{ font-size: {ladder_level_current}px; }}\n\
+             .lbl-info {{ font-size: {info}px; padding: {info_padding_y}px {info_padding_x}px; }}\n\
+             .lbl-lifeline-answer {{ font-size: {lifeline_answer}px; padding: 0 {lifeline_answer_padding}px; }}\n\
+             .lbl-lifeline-50-50 {{ font-size: {lifeline_50_50}px; }}\n\
+             .btn-answer label {{ font-size: {answer_label}px; }}\n\
+             .btn-answer .answer-letter {{ font-size: {answer_letter}px; min-width: {letter_min_width}px; \
+             min-height: {letter_min_height}px; margin: {letter_margin_top}px 0 {letter_margin_bottom}px {letter_margin_left}px; }}\n",
+            money = px(40.0),
+            question = px(24.0),
+            question_padding_y = px(8.0),
+            question_padding_x = px(24.0),
+            ladder_padding_y = px(6.0),
+            ladder_padding_x = px(14.0),
+            ladder_level = px(18.0),
+            ladder_min_height = px(42.0),
+            ladder_level_current = px(22.0),
+            info = px(30.0),
+            info_padding_y = px(12.0),
+            info_padding_x = px(24.0),
+            lifeline_answer = px(20.0),
+            lifeline_answer_padding = px(16.0),
+            lifeline_50_50 = px(17.0),
+            answer_label = px(20.0),
+            answer_letter = px(20.0),
+            letter_min_width = px(44.0),
+            letter_min_height = px(44.0),
+            letter_margin_top = px(7.0),
+            letter_margin_bottom = px(7.0),
+            letter_margin_left = px(12.0),
+        )
+    }
+
+    /// Build the widget tree in code, at design coordinates scaled with
+    /// the window.
+    pub(crate) fn build(window: &WhoWantsToBeAMillionaireWindow) -> Widgets {
+        // The tests build windows directly, without calling `activate`,
+        // so register the compiled-in resources here too.
+        crate::ensure_resources_registered();
+
+        window.set_title(Some("Who Wants to Be a Millionaire?"));
+        window.set_default_size(1298, 720);
+        window.set_icon_name(Some("whoWantsToBeAMillionaire"));
+
+        // AdwApplicationWindow does not support GtkWindow titlebars, so the
+        // header bar is a plain child of a vertical box that holds the game
+        // layout.
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        content.append(&gtk::HeaderBar::new());
+
+        // The board is a widget the layout manager arranges the
+        // children on. It expands to fill the window at any size; the
+        // layout scales the children with it.
+        let board = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        board.add_css_class("board");
+        board.set_hexpand(true);
+        board.set_vexpand(true);
+        let layout = BoardLayout::new();
+        board.set_layout_manager(Some(layout.clone().upcast::<gtk::LayoutManager>()));
+
+        let lbl_money = gtk::Label::new(Some("£0"));
+        lbl_money.set_xalign(1.0);
+        lbl_money.add_css_class("lbl-money");
+        Self::place(&board, &layout, &lbl_money, (1020.0, 45.0, 210.0, 48.0));
+
+        // The money ladder: the prize for each question, highest at the
+        // top. `set_ladder` fills it with the running game's questions;
+        // the current question's rung is highlighted in
+        // `show_current_question`.
+        let ladder = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        ladder.add_css_class("ladder");
+        let lbl_ladder = RefCell::new(Vec::new());
+        Self::place(&board, &layout, &ladder, (1080.0, 120.0, 190.0, 440.0));
+
+        let lbl_lifeline_answer = gtk::Label::new(None);
+        lbl_lifeline_answer.set_justify(gtk::Justification::Center);
+        lbl_lifeline_answer.set_wrap(true);
+        lbl_lifeline_answer.add_css_class("lbl-lifeline-answer");
+        lbl_lifeline_answer.set_visible(false);
+        Self::place_growing(
+            &board,
+            &layout,
+            &lbl_lifeline_answer,
+            (368.0, 240.0, 337.0, 64.0),
+        );
+
+        let lbl_info = gtk::Label::new(None);
+        lbl_info.set_justify(gtk::Justification::Center);
+        lbl_info.set_wrap(true);
+        lbl_info.add_css_class("lbl-info");
+        lbl_info.set_visible(false);
+        Self::place_growing(&board, &layout, &lbl_info, (87.0, 320.0, 900.0, 64.0));
+
+        let btn_fifty_fifty = Self::lifeline_button("btn-lifeline-fifty-fifty");
+        let lbl_fifty_fifty = gtk::Label::new(Some("50:50"));
+        lbl_fifty_fifty.add_css_class("lbl-lifeline-50-50");
+        btn_fifty_fifty.set_child(Some(&lbl_fifty_fifty));
+        Self::place(&board, &layout, &btn_fifty_fifty, (80.0, 40.0, 61.0, 61.0));
+        let icon_call = Self::lifeline_icon("icon-phone.png");
+        let icon_audience = Self::lifeline_icon("icon-audience.png");
+        let btn_call = Self::lifeline_button("btn-lifeline-call");
+        btn_call.set_child(Some(&icon_call));
+        Self::place(&board, &layout, &btn_call, (200.0, 40.0, 61.0, 61.0));
+        let btn_audience = Self::lifeline_button("btn-lifeline-audience");
+        btn_audience.set_child(Some(&icon_audience));
+        Self::place(&board, &layout, &btn_audience, (320.0, 40.0, 61.0, 61.0));
+
+        let lbl_question = gtk::Label::new(None);
+        lbl_question.set_justify(gtk::Justification::Center);
+        lbl_question.set_wrap(true);
+        lbl_question.add_css_class("question");
+        Self::place_growing(&board, &layout, &lbl_question, (147.0, 414.0, 780.0, 90.0));
+
+        let (answer_buttons, answer_labels) = Self::build_answer_buttons(&board, &layout);
+
+        content.append(&board);
+        window.set_content(Some(&content));
+
+        // Text sizes are design coordinates too: scale them with the
+        // board. The scaled styles are injected by a dedicated provider,
+        // refreshed on window resizes.
+        let font_provider = gtk::CssProvider::new();
+        if let Some(display) = gtk::gdk::Display::default() {
+            gtk::style_context_add_provider_for_display(
+                &display,
+                &font_provider,
+                gtk::STYLE_PROVIDER_PRIORITY_USER,
+            );
+        }
+        // Design scale 1 until the board is allocated.
+        font_provider.load_from_data(&Self::scaled_fonts_css(1.0));
+
+        let widgets = Widgets {
+            board,
+            font_provider,
+            font_scale: Cell::new(1.0),
+            icon_call,
+            icon_audience,
+            lbl_money,
+            ladder,
+            lbl_ladder,
+            btn_fifty_fifty,
+            btn_call,
+            btn_audience,
+            lbl_question,
+            answer_buttons,
+            answer_labels,
+            lbl_lifeline_answer,
+            lbl_info,
+            answer_sound: Sound::new("sounds/click-a.ogg"),
+            lifeline_sound: Sound::new("sounds/tap-b.ogg"),
+        };
+
+        widgets.connect_signals(window);
+
+        widgets
+    }
+
+    fn build_answer_buttons(
+        board: &gtk::Box,
+        layout: &BoardLayout,
+    ) -> ([gtk::Button; 4], [gtk::Label; 4]) {
+        const CLASSES: [&str; 4] = [
+            "btn-answer-a",
+            "btn-answer-b",
+            "btn-answer-c",
+            "btn-answer-d",
+        ];
+        const RECTS: [(f64, f64, f64, f64); 4] = [
+            (42.0, 520.0, 480.0, 60.0),
+            (552.0, 520.0, 480.0, 60.0),
+            (42.0, 592.0, 480.0, 60.0),
+            (552.0, 592.0, 480.0, 60.0),
+        ];
+
+        let labels: [gtk::Label; 4] = std::array::from_fn(|_| {
+            let label = gtk::Label::new(None);
+            label.set_halign(gtk::Align::Start);
+            label
+        });
+        let buttons: [gtk::Button; 4] = std::array::from_fn(|index| {
+            // The button shows the answer letter followed by the
+            // answer text.
+            let letter = gtk::Label::new(Some(&format!("{}:", answer_letter(index))));
+            letter.add_css_class("answer-letter");
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            row.set_halign(gtk::Align::Start);
+            row.append(&letter);
+            row.append(&labels[index]);
+
+            let button = gtk::Button::new();
+            button.set_can_focus(false);
+            button.set_child(Some(&row));
+            button.add_css_class("btn-answer");
+            button.add_css_class(CLASSES[index]);
+            Self::place(board, layout, &button, RECTS[index]);
+            button
+        });
+
+        (buttons, labels)
+    }
+
+    fn lifeline_button(class: &str) -> gtk::Button {
+        let button = gtk::Button::new();
+        button.set_can_focus(false);
+        button.add_css_class("btn-lifeline");
+        button.add_css_class(class);
+        button
+    }
+
+    fn lifeline_icon(file: &str) -> gtk::Image {
+        let image = gtk::Image::from_resource(&format!("{RESOURCE_BASE}/img/{file}"));
+        image.set_pixel_size(34);
+        image
+    }
+
+    fn connect_signals(&self, window: &WhoWantsToBeAMillionaireWindow) {
+        for (index, button) in self.answer_buttons.iter().enumerate() {
+            let window = window.downgrade();
+            button.connect_clicked(move |_| {
+                if let Some(window) = window.upgrade() {
+                    window.on_answer(index);
+                }
+            });
+        }
+
+        let window_call = window.downgrade();
+        self.btn_call.connect_clicked(move |_| {
+            if let Some(window) = window_call.upgrade() {
+                window.use_call_lifeline();
+            }
+        });
+
+        let window_audience = window.downgrade();
+        self.btn_audience.connect_clicked(move |_| {
+            if let Some(window) = window_audience.upgrade() {
+                window.use_audience_lifeline();
+            }
+        });
+
+        let window_fifty_fifty = window.downgrade();
+        self.btn_fifty_fifty.connect_clicked(move |_| {
+            if let Some(window) = window_fifty_fifty.upgrade() {
+                window.use_fifty_fifty_lifeline();
+            }
+        });
+    }
+}

@@ -3,7 +3,11 @@
 //! This crate is the game library, used by the `who-wants-to-be-a-millionaire` binary and
 //! by the integration tests in `tests/`.
 
+mod board_layout;
+mod game;
 pub mod questions;
+mod sound;
+mod widgets;
 pub mod window;
 
 use gtk::gio;
@@ -11,7 +15,7 @@ use gtk::glib;
 use gtk::prelude::*;
 use window::WhoWantsToBeAMillionaireWindow;
 
-const APPLICATION_ID: &str = "io.github.angeloorru.whoWantsToBeAMillionaire";
+pub(crate) const APPLICATION_ID: &str = "io.github.angeloorru.whoWantsToBeAMillionaire";
 
 /// The GResource path prefix of the assets compiled in by `build.rs`;
 /// must match `data/resources.gresource.xml`.
