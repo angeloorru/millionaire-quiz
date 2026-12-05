@@ -9,8 +9,10 @@ A simple version of the popular quiz game, written in **Rust** with
 **gtk-rs** and **libadwaita**.
 
 The game ships with 10 questions played in a fixed order, no time limit,
-and three lifelines: 50/50, phone a friend and ask the audience. The
-questions can be replaced with your own — see
+and three lifelines: 50/50, phone a friend and ask the audience. A
+welcome screen opens each session, and a wrong answer ends the game,
+paying the highest safe-haven prize you cleared. The questions can be
+replaced with your own — see
 [Custom questions](#custom-questions).
 
 The game sports a dark navy "game show" look drawn entirely in GTK CSS:
@@ -85,6 +87,8 @@ Add one `[[questions]]` block per question, like above. The rules:
   them the correct answer
 - `money_earned_if_answered` must start with `£` — the game is not
   localised yet, so the prize is shown exactly as written
+- `milestone = true` (optional) marks a safe haven: a wrong answer pays
+  the highest cleared haven, £0 if none
 - `\n` in the lifeline texts renders as a line break
 
 A game plays 10 questions: files with more than 10 questions get a

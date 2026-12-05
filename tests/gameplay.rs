@@ -5,7 +5,8 @@ use gtk::prelude::*;
 use std::time::{Duration, Instant};
 use who_wants_to_be_a_millionaire::questions::embedded_questions;
 use who_wants_to_be_a_millionaire::window::{
-    answer_letter, WhoWantsToBeAMillionaireWindow, Widgets, CORRECT_CLASSES, INCORRECT_CLASSES,
+    answer_letter, Phase, WhoWantsToBeAMillionaireWindow, Widgets, CORRECT_CLASSES,
+    INCORRECT_CLASSES,
 };
 
 fn init() {
@@ -34,9 +35,11 @@ fn gameplay_scenarios() {
     // Emit startup so windows can be added without a warning.
     let _ = app.register(gtk::gio::Cancellable::NONE);
 
+    welcome_screen_shows_before_start(&app);
     fifty_fifty_hides_exactly_two_wrong_answers(&app);
     correct_answer_advances_to_next_question(&app);
-    wrong_answer_restarts_the_game(&app);
+    play_again_restores_the_board(&app);
+    wrong_answer_pays_the_highest_cleared_haven(&app);
     last_correct_answer_wins(&app);
     game_is_locked_until_verdict_is_revealed(&app);
     call_and_audience_lifelines_show_their_text(&app);
@@ -46,8 +49,26 @@ fn gameplay_scenarios() {
     money_ladder_highlights_the_current_question(&app);
     long_questions_grow_their_box(&app);
     resizing_rescales_the_board_without_resizing_the_window(&app);
+    how_to_play_returns_to_the_welcome_screen(&app);
     activate_sets_up_the_game(&app);
-    build_app_wires_the_quit_action();
+    build_app_wires_the_actions();
+}
+
+/// Build a window and press Start, so the game is playing question 1.
+fn started_game(app: &adw::Application) -> WhoWantsToBeAMillionaireWindow {
+    let window = WhoWantsToBeAMillionaireWindow::new(app);
+    assert_eq!(
+        window.state().borrow().phase,
+        Phase::Welcome,
+        "a new window should show the welcome screen"
+    );
+    window.widgets().btn_start.emit_clicked();
+    assert_eq!(
+        window.state().borrow().phase,
+        Phase::Playing,
+        "Start did not begin the game"
+    );
+    window
 }
 
 /// Pump the main context until `condition` holds or the deadline
@@ -59,11 +80,34 @@ fn wait_until(deadline: Instant, condition: impl Fn() -> bool) -> bool {
     condition()
 }
 
+/// A fresh window opens on the welcome screen, with no question shown
+/// until Start is pressed.
+fn welcome_screen_shows_before_start(app: &adw::Application) {
+    let window = WhoWantsToBeAMillionaireWindow::new(app);
+    let widgets = window.widgets();
+
+    assert_eq!(window.state().borrow().phase, Phase::Welcome);
+    assert_eq!(
+        widgets
+            .stack
+            .visible_child_name()
+            .expect("the stack has a visible child")
+            .as_str(),
+        "welcome"
+    );
+    assert!(widgets.lbl_question.text().is_empty());
+    assert!(window.state().borrow().game_questions.is_empty());
+    assert!(
+        widgets.lbl_ladder.borrow().is_empty(),
+        "the ladder is filled before the game starts"
+    );
+}
+
 /// The full answer flow with the real timers: click an answer, wait
 /// through the 1500ms pulse and the 1000ms verdict delays, and check
 /// the game advanced on its own.
 fn answer_flow_runs_with_real_timers(app: &adw::Application) {
-    let window = WhoWantsToBeAMillionaireWindow::new(app);
+    let window = started_game(app);
     let widgets = window.widgets();
 
     // Answer D is correct for question 1.
@@ -91,24 +135,29 @@ fn answer_flow_runs_with_real_timers(app: &adw::Application) {
     );
 }
 
+/// A wrong answer reaches the lost screen through the real timer chain
+/// and Play Again starts a fresh game.
 fn wrong_answer_flow_runs_with_real_timers(app: &adw::Application) {
-    let window = WhoWantsToBeAMillionaireWindow::new(app);
+    let window = started_game(app);
     let widgets = window.widgets();
 
-    // Answer A is wrong for question 1; the game must restart on its own
-    // (the game unlocks only when the verdict chain completes).
+    // Answer A is wrong for question 1; the game must reach the lost
+    // screen on its own (the verdict chain runs on real timers).
     widgets.answer_buttons[0].emit_clicked();
     assert!(window.state().borrow().is_locked());
 
+    let lost = || window.state().borrow().phase == Phase::Lost;
     assert!(
-        wait_until(Instant::now() + Duration::from_secs(6), || !window
-            .state()
-            .borrow()
-            .is_locked(),),
-        "game did not restart within the timer delays"
+        wait_until(Instant::now() + Duration::from_secs(6), lost),
+        "game did not reach the lost screen within the timer delays"
+    );
+    assert!(
+        widgets.lbl_lost.text().as_str().contains("£0"),
+        "a question-1 loss should pay £0"
     );
 
-    assert_eq!(widgets.lbl_money.text().as_str(), "£0");
+    widgets.btn_play_again_lost.emit_clicked();
+    assert_eq!(window.state().borrow().phase, Phase::Playing);
     assert_eq!(
         widgets.lbl_question.text().as_str(),
         embedded_questions()[0].question
@@ -119,7 +168,8 @@ fn wrong_answer_flow_runs_with_real_timers(app: &adw::Application) {
     );
 }
 
-/// The library's setup entry point builds a ready-to-play game.
+/// The library's setup entry point opens on the welcome screen; Start
+/// begins the game with at most 10 sampled questions.
 fn activate_sets_up_the_game(app: &adw::Application) {
     let window = who_wants_to_be_a_millionaire::activate(app);
 
@@ -147,6 +197,15 @@ fn activate_sets_up_the_game(app: &adw::Application) {
         adw::ColorScheme::ForceDark,
         "activate() did not force the dark color scheme"
     );
+    assert_eq!(
+        window.state().borrow().phase,
+        Phase::Welcome,
+        "activate() should open the welcome screen"
+    );
+
+    widgets.btn_start.emit_clicked();
+
+    assert_eq!(window.state().borrow().phase, Phase::Playing);
     assert_eq!(widgets.lbl_money.text().as_str(), "£0");
 
     // A game plays at most 10 questions, sampled from the bank.
@@ -163,17 +222,19 @@ fn activate_sets_up_the_game(app: &adw::Application) {
     );
 }
 
-/// The application built for `run()` has its quit action and shortcut.
+/// The application built for `run()` has its quit and about actions and
+/// the Ctrl+Q shortcut.
 /// GApplication only answers action queries once registered, so this
 /// registers under a test-only ID to avoid colliding with a running
 /// instance of the game.
-fn build_app_wires_the_quit_action() {
+fn build_app_wires_the_actions() {
     let app = who_wants_to_be_a_millionaire::build_app_with_id(
         "io.github.angeloorru.whoWantsToBeAMillionaire.testapp",
     );
     let _ = app.register(gtk::gio::Cancellable::NONE);
 
     assert!(app.has_action("quit"), "quit action missing");
+    assert!(app.has_action("about"), "about action missing");
     // GTK resolves the portable "<primary>" to the platform modifier,
     // which is Control on Linux.
     assert_eq!(
@@ -183,8 +244,22 @@ fn build_app_wires_the_quit_action() {
     );
 }
 
+/// The Help menu's "How to Play" action returns to the welcome screen
+/// from anywhere in the game.
+fn how_to_play_returns_to_the_welcome_screen(app: &adw::Application) {
+    let window = started_game(app);
+
+    let _ = gtk::prelude::WidgetExt::activate_action(&window, "win.how-to-play", None);
+
+    assert_eq!(
+        window.state().borrow().phase,
+        Phase::Welcome,
+        "How to Play did not return to the welcome screen"
+    );
+}
+
 fn fifty_fifty_hides_exactly_two_wrong_answers(app: &adw::Application) {
-    let window = WhoWantsToBeAMillionaireWindow::new(app);
+    let window = started_game(app);
     let widgets = window.widgets();
 
     for (question_index, question) in embedded_questions().iter().enumerate() {
@@ -236,7 +311,7 @@ fn fifty_fifty_hides_exactly_two_wrong_answers(app: &adw::Application) {
 /// The timer chain only delays these handlers, so calling them
 /// directly exercises the same state transitions synchronously.
 fn correct_answer_advances_to_next_question(app: &adw::Application) {
-    let window = WhoWantsToBeAMillionaireWindow::new(app);
+    let window = started_game(app);
     let widgets = window.widgets();
 
     window.on_correct_answer();
@@ -276,11 +351,13 @@ fn correct_answer_advances_to_next_question(app: &adw::Application) {
     );
 }
 
-fn wrong_answer_restarts_the_game(app: &adw::Application) {
-    let window = WhoWantsToBeAMillionaireWindow::new(app);
+/// A wrong answer lands on the lost screen; Play Again starts a fresh
+/// game with a restored board.
+fn play_again_restores_the_board(app: &adw::Application) {
+    let window = started_game(app);
     let widgets = window.widgets();
 
-    // Advance to question 3 and use two lifelines so the reset has
+    // Advance to question 3 and use two lifelines so the restart has
     // something to restore.
     window.on_correct_answer();
     window.on_correct_answer();
@@ -288,10 +365,14 @@ fn wrong_answer_restarts_the_game(app: &adw::Application) {
     window.use_call_lifeline();
 
     window.on_wrong_answer();
+    assert_eq!(window.state().borrow().phase, Phase::Lost);
+
+    widgets.btn_play_again_lost.emit_clicked();
 
     let state = window.state().borrow();
     assert_eq!(state.current_question(), 0);
     assert!(!state.is_locked());
+    assert_eq!(state.phase, Phase::Playing);
     drop(state);
 
     assert_eq!(widgets.lbl_money.text().as_str(), "£0");
@@ -326,8 +407,45 @@ fn wrong_answer_restarts_the_game(app: &adw::Application) {
     );
 }
 
+/// A wrong answer pays the highest cleared safe haven: £0 before
+/// question 4, £400,000 up to question 7, £700,000 after.
+fn wrong_answer_pays_the_highest_cleared_haven(app: &adw::Application) {
+    let window = started_game(app);
+    window.on_wrong_answer();
+    assert!(
+        window.widgets().lbl_lost.text().as_str().contains("£0"),
+        "losing question 1 should pay £0"
+    );
+
+    let window = started_game(app);
+    window.state().borrow_mut().current_question = 4;
+    window.on_wrong_answer();
+    assert!(
+        window
+            .widgets()
+            .lbl_lost
+            .text()
+            .as_str()
+            .contains("£400,000"),
+        "losing question 5 should pay the £400,000 haven"
+    );
+
+    let window = started_game(app);
+    window.state().borrow_mut().current_question = 7;
+    window.on_wrong_answer();
+    assert!(
+        window
+            .widgets()
+            .lbl_lost
+            .text()
+            .as_str()
+            .contains("£700,000"),
+        "losing question 8 should pay the £700,000 haven"
+    );
+}
+
 fn last_correct_answer_wins(app: &adw::Application) {
-    let window = WhoWantsToBeAMillionaireWindow::new(app);
+    let window = started_game(app);
     let widgets = window.widgets();
 
     // A lifeline answer shown during the last question must not linger
@@ -344,31 +462,47 @@ fn last_correct_answer_wins(app: &adw::Application) {
     window.on_correct_answer();
 
     assert_eq!(widgets.lbl_money.text().as_str(), "£1,000,000");
+    assert_eq!(window.state().borrow().phase, Phase::Won);
     assert!(
         window.has_css_class("bg-sparks"),
         "sparkle background missing"
     );
-    assert!(widgets.lbl_info.get_visible(), "win message not shown");
     assert!(
         !widgets.lbl_lifeline_answer.get_visible(),
         "lifeline answer stayed visible under the win message"
     );
     assert!(
-        widgets.lbl_info.has_css_class("highlight"),
-        "win message not highlighted"
+        widgets.lbl_won.text().as_str().contains("Congratulations"),
+        "unexpected win message"
     );
     assert!(
-        widgets.lbl_info.text().as_str().contains("Congratulations"),
-        "unexpected win message"
+        widgets.lbl_won.text().as_str().contains("£1,000,000"),
+        "win message does not show the prize"
     );
     assert!(
         window.state().borrow().is_locked(),
         "game over should stay locked"
     );
+
+    // Play Again starts a fresh game without the sparkle class.
+    widgets.btn_play_again_won.emit_clicked();
+    let state = window.state().borrow();
+    assert_eq!(state.phase, Phase::Playing);
+    assert_eq!(state.current_question(), 0);
+    assert!(!state.is_locked());
+    drop(state);
+    assert!(
+        !window.has_css_class("bg-sparks"),
+        "sparkles stayed after the restart"
+    );
+    assert_eq!(
+        widgets.lbl_question.text().as_str(),
+        embedded_questions()[0].question
+    );
 }
 
 fn game_is_locked_until_verdict_is_revealed(app: &adw::Application) {
-    let window = WhoWantsToBeAMillionaireWindow::new(app);
+    let window = started_game(app);
     let widgets = window.widgets();
 
     window.on_answer(3);
@@ -408,7 +542,7 @@ fn game_is_locked_until_verdict_is_revealed(app: &adw::Application) {
 }
 
 fn call_and_audience_lifelines_show_their_text(app: &adw::Application) {
-    let window = WhoWantsToBeAMillionaireWindow::new(app);
+    let window = started_game(app);
     let widgets = window.widgets();
 
     // Click the real buttons, so the click wiring is exercised too.
@@ -439,7 +573,7 @@ fn call_and_audience_lifelines_show_their_text(app: &adw::Application) {
 /// properly after EOS), and the stream state still reports `playing`,
 /// so the fix is only observable through the stream identity.
 fn each_play_builds_a_fresh_media_stream(app: &adw::Application) {
-    let window = WhoWantsToBeAMillionaireWindow::new(app);
+    let window = started_game(app);
     let widgets = window.widgets();
 
     widgets.btn_call.emit_clicked();
@@ -473,7 +607,7 @@ fn each_play_builds_a_fresh_media_stream(app: &adw::Application) {
 /// The money ladder highlights the rung of the current question and
 /// follows the game as it advances and restarts.
 fn money_ladder_highlights_the_current_question(app: &adw::Application) {
-    let window = WhoWantsToBeAMillionaireWindow::new(app);
+    let window = started_game(app);
     let widgets = window.widgets();
 
     // The ladder lists the prizes highest first (the questions reversed).
@@ -491,11 +625,12 @@ fn money_ladder_highlights_the_current_question(app: &adw::Application) {
     );
     assert!(!is_highlighted(0), "old rung stayed highlighted");
 
-    // After two more correct answers and a wrong one, the game restarts
-    // at the first rung.
+    // After two more correct answers and a wrong one, Play Again
+    // restarts at the first rung.
     window.on_correct_answer();
     window.on_correct_answer();
     window.on_wrong_answer();
+    widgets.btn_play_again_lost.emit_clicked();
     assert!(
         is_highlighted(0),
         "first rung not highlighted after restart"
@@ -505,7 +640,7 @@ fn money_ladder_highlights_the_current_question(app: &adw::Application) {
 /// A long question grows its box vertically so the text stays inside
 /// it instead of overflowing.
 fn long_questions_grow_their_box(app: &adw::Application) {
-    let window = WhoWantsToBeAMillionaireWindow::new(app);
+    let window = started_game(app);
     let widgets = window.widgets();
 
     window.present();
@@ -538,7 +673,7 @@ fn long_questions_grow_their_box(app: &adw::Application) {
 /// not change the window's size — that feedback loop made the window
 /// keep zooming.
 fn resizing_rescales_the_board_without_resizing_the_window(app: &adw::Application) {
-    let window = WhoWantsToBeAMillionaireWindow::new(app);
+    let window = started_game(app);
     let widgets = window.widgets();
 
     // Allocate the window at a non-design size.

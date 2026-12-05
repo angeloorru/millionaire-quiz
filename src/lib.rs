@@ -10,9 +10,9 @@ mod sound;
 mod widgets;
 pub mod window;
 
+use adw::prelude::*;
 use gtk::gio;
 use gtk::glib;
-use gtk::prelude::*;
 use window::WhoWantsToBeAMillionaireWindow;
 
 pub(crate) const APPLICATION_ID: &str = "io.github.angeloorru.whoWantsToBeAMillionaire";
@@ -53,6 +53,24 @@ pub fn build_app_with_id(application_id: &str) -> adw::Application {
     ));
     app.add_action(&quit_action);
     app.set_accels_for_action("app.quit", &["<primary>q"]);
+
+    // The Help menu's About entry.
+    let about_action = gtk::gio::SimpleAction::new("about", None);
+    about_action.connect_activate(glib::clone!(
+        #[weak]
+        app,
+        move |_, _| {
+            let about = adw::AboutDialog::builder()
+                .application_name("Who Wants To Be a Millionaire")
+                .application_icon("whoWantsToBeAMillionaire")
+                .version(env!("CARGO_PKG_VERSION"))
+                .license_type(gtk::License::Gpl20)
+                .developers(vec!["Angelo Orru"])
+                .build();
+            about.present(app.active_window().as_ref());
+        }
+    ));
+    app.add_action(&about_action);
 
     app.connect_activate(|app| {
         activate(app).present();

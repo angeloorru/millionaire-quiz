@@ -35,6 +35,7 @@ money_earned_if_answered = \"£2\"
 lifeline_fifty_fifty_hide = [\"A\", \"B\"]
 lifeline_call_answer = \"call a friend\"
 lifeline_audience_answer = \"ask the audience\"
+milestone = true
 ";
 
 #[test]
@@ -64,6 +65,11 @@ fn questions_load_from_a_valid_toml_file() {
     assert_eq!(questions[0].answers[1], "two");
     assert_eq!(questions[0].correct_answer, 'B');
     assert_eq!(questions[1].money_earned_if_answered, "£2");
+    assert!(
+        !questions[0].milestone,
+        "an absent milestone should default to false"
+    );
+    assert!(questions[1].milestone, "an explicit milestone should load");
 
     std::fs::remove_file(&path).ok();
 }
@@ -137,6 +143,7 @@ fn a_large_pool_is_sampled_down_to_the_game_size() {
             lifeline_fifty_fifty_hide: ['B', 'C'],
             lifeline_call_answer: "call".to_owned(),
             lifeline_audience_answer: "audience".to_owned(),
+            milestone: false,
         });
     }
     assert!(pool.len() > GAME_QUESTION_COUNT);

@@ -27,6 +27,10 @@ pub struct Question {
     pub lifeline_fifty_fifty_hide: [char; 2],
     pub lifeline_call_answer: String,
     pub lifeline_audience_answer: String,
+    /// The prize is a safe haven: a wrong answer later in the game
+    /// still pays the highest cleared haven.
+    #[serde(default)]
+    pub milestone: bool,
 }
 
 /// The number of questions in one game: bigger sets are sampled down to
@@ -194,6 +198,7 @@ pub fn embedded_questions() -> &'static [Question] {
                 answers: ["Hamlet", "Romeo", "Macbeth", "Darren"].map(str::to_owned),
                 correct_answer: 'D',
                 money_earned_if_answered: "£100,000".to_owned(),
+                milestone: false,
                 lifeline_fifty_fifty_hide: ['A', 'B'],
                 lifeline_call_answer: "I know that Hamlet and Romeo\n are but Darren looks like\n it could be the one that is not."
                     .to_owned(),
@@ -205,6 +210,7 @@ pub fn embedded_questions() -> &'static [Question] {
                 answers: ["Deer", "Rabbit", "Elephant", "Donkey"].map(str::to_owned),
                 correct_answer: 'C',
                 money_earned_if_answered: "£200,000".to_owned(),
+                milestone: false,
                 lifeline_fifty_fifty_hide: ['A', 'D'],
                 lifeline_call_answer: "Dumbo was the Elephant,\n wasn't it?".to_owned(),
                 lifeline_audience_answer: "The audience has voted:\nA: 7%\nB: 3%\nC: 80%\nD: 10%"
@@ -215,6 +221,7 @@ pub fn embedded_questions() -> &'static [Question] {
                 answers: ["Angry", "Chatty", "Beautiful", "Shy"].map(str::to_owned),
                 correct_answer: 'B',
                 money_earned_if_answered: "£300,000".to_owned(),
+                milestone: false,
                 lifeline_fifty_fifty_hide: ['C', 'D'],
                 lifeline_call_answer: "Hmm, I don't know... But\n if I had to guess I would\n say chatty."
                     .to_owned(),
@@ -227,6 +234,7 @@ pub fn embedded_questions() -> &'static [Question] {
                 answers: ["Peru", "Argentina", "Chile", "Mexico"].map(str::to_owned),
                 correct_answer: 'A',
                 money_earned_if_answered: "£400,000".to_owned(),
+                milestone: true,
                 lifeline_fifty_fifty_hide: ['C', 'D'],
                 lifeline_call_answer: "I saw this on Discovery channel\n - it's in Peru.".to_owned(),
                 lifeline_audience_answer:
@@ -243,6 +251,7 @@ pub fn embedded_questions() -> &'static [Question] {
                 ],
                 correct_answer: 'D',
                 money_earned_if_answered: "£500,000".to_owned(),
+                milestone: false,
                 lifeline_fifty_fifty_hide: ['A', 'B'],
                 lifeline_call_answer: "To be honest, I really don't know.\n My wild guess is the Eiffel Tower."
                     .to_owned(),
@@ -254,6 +263,7 @@ pub fn embedded_questions() -> &'static [Question] {
                 answers: ["15", "20", "25", "30"].map(str::to_owned),
                 correct_answer: 'C',
                 money_earned_if_answered: "£600,000".to_owned(),
+                milestone: false,
                 lifeline_fifty_fifty_hide: ['D', 'B'],
                 lifeline_call_answer: "I think that 100 F is about 30 in\n celsius. So I will say 15."
                     .to_owned(),
@@ -266,6 +276,7 @@ pub fn embedded_questions() -> &'static [Question] {
                 answers: ["The few", "The best", "The barons", "The rich"].map(str::to_owned),
                 correct_answer: 'A',
                 money_earned_if_answered: "£700,000".to_owned(),
+                milestone: true,
                 lifeline_fifty_fifty_hide: ['B', 'C'],
                 lifeline_call_answer: "I know it's not the best. I think\n it's the few or the rich."
                     .to_owned(),
@@ -279,6 +290,7 @@ pub fn embedded_questions() -> &'static [Question] {
                     .map(str::to_owned),
                 correct_answer: 'C',
                 money_earned_if_answered: "£800,000".to_owned(),
+                milestone: false,
                 lifeline_fifty_fifty_hide: ['D', 'A'],
                 lifeline_call_answer: "I'm pretty sure it's home court.".to_owned(),
                 lifeline_audience_answer:
@@ -291,6 +303,7 @@ pub fn embedded_questions() -> &'static [Question] {
                     .map(str::to_owned),
                 correct_answer: 'A',
                 money_earned_if_answered: "£900,000".to_owned(),
+                milestone: false,
                 lifeline_fifty_fifty_hide: ['B', 'D'],
                 lifeline_call_answer: "I don't know what Shuffleboard\n is but that would be my answer."
                     .to_owned(),
@@ -303,6 +316,7 @@ pub fn embedded_questions() -> &'static [Question] {
                 answers: ["Headache", "Cavity", "Heart murmur", "Skin rash"].map(str::to_owned),
                 correct_answer: 'D',
                 money_earned_if_answered: "£1,000,000".to_owned(),
+                milestone: false,
                 lifeline_fifty_fifty_hide: ['C', 'A'],
                 lifeline_call_answer: "It's definitely a heart murmur.\n Just kidding, I think derma\n means skin."
                     .to_owned(),

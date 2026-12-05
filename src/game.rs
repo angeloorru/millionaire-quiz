@@ -1,5 +1,5 @@
 //! The game state and flow: questions, answers, verdicts, lifelines and
-//! the win screen.
+//! the welcome, win and lose screens.
 
 use adw::prelude::*;
 use gtk::glib;
@@ -22,12 +22,35 @@ pub const INCORRECT_CLASSES: [&str; 4] = [
     "btn-answer-d-incorrect",
 ];
 
+/// Which screen the game shows: the phase drives the visible stack page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Phase {
+    #[default]
+    Welcome,
+    Playing,
+    Won,
+    Lost,
+}
+
+impl Phase {
+    /// The `GtkStack` page name of the phase.
+    pub fn page_name(self) -> &'static str {
+        match self {
+            Phase::Welcome => "welcome",
+            Phase::Playing => "game",
+            Phase::Won => "won",
+            Phase::Lost => "lost",
+        }
+    }
+}
+
 /// Mutable game state: the current question, whether the game is
-/// locked, and the question set of the running game.
+/// locked, the phase, and the question set of the running game.
 #[derive(Default)]
 pub struct GameState {
     pub current_question: usize,
     pub game_locked: bool,
+    pub phase: Phase,
     /// The questions of the running game, sampled from the bank at
     /// `start_game`.
     pub game_questions: Vec<Question>,
@@ -66,6 +89,25 @@ impl GameState {
 }
 
 impl WhoWantsToBeAMillionaireWindow {
+    /// Switch to `phase`: record it in the state and show its page.
+    pub(crate) fn set_phase(&self, phase: Phase) {
+        self.state().borrow_mut().phase = phase;
+        self.widgets()
+            .stack
+            .set_visible_child_name(phase.page_name());
+    }
+
+    /// The prize a wrong answer pays: the highest cleared safe haven,
+    /// or £0 when none was reached.
+    fn kept_prize(game_questions: &[Question], failed: usize) -> String {
+        game_questions[..failed]
+            .iter()
+            .rev()
+            .find(|question| question.milestone)
+            .map(|question| question.money_earned_if_answered.clone())
+            .unwrap_or_else(|| "£0".to_owned())
+    }
+
     fn answer_button(&self, letter: char) -> &gtk::Button {
         &self.widgets().answer_buttons[answer_index(letter)]
     }
@@ -81,6 +123,9 @@ impl WhoWantsToBeAMillionaireWindow {
     }
 
     pub(crate) fn start_game(&self) {
+        // Clear the win screen's sparkle class from a previous game.
+        self.remove_css_class("bg-sparks");
+
         let widgets = self.widgets();
         let selected = game_questions();
         widgets.set_ladder(&selected);
@@ -96,6 +141,13 @@ impl WhoWantsToBeAMillionaireWindow {
 
         widgets.lbl_money.set_text("£0");
         self.show_current_question();
+        self.set_phase(Phase::Playing);
+    }
+
+    /// Start a fresh game from the won or lost screen.
+    pub(crate) fn restart_game(&self) {
+        self.reset_view();
+        self.start_game();
     }
 
     fn show_current_question(&self) {
@@ -197,10 +249,16 @@ impl WhoWantsToBeAMillionaireWindow {
 
     #[doc(hidden)]
     pub fn on_wrong_answer(&self) {
-        // A new game: clear the board and start again with a fresh
-        // question sample.
+        // The show pays the highest cleared safe haven.
+        let state = self.state().borrow();
+        let prize = Self::kept_prize(&state.game_questions, state.current_question());
+        drop(state);
+
         self.reset_view();
-        self.start_game();
+        self.widgets()
+            .lbl_lost
+            .set_text(&format!("Game over. You leave with {prize}."));
+        self.set_phase(Phase::Lost);
     }
 
     fn show_win_screen(&self) {
@@ -210,7 +268,6 @@ impl WhoWantsToBeAMillionaireWindow {
         // The win message overlaps the lifeline answer area, so any
         // lingering phone/audience text must go.
         widgets.lbl_lifeline_answer.set_visible(false);
-        widgets.lbl_info.add_css_class("highlight");
         // The prize is whatever the last question in the set pays out —
         // custom question files may not end at £1 million.
         let state = self.state().borrow();
@@ -219,10 +276,11 @@ impl WhoWantsToBeAMillionaireWindow {
             .last()
             .expect("a game always has questions")
             .money_earned_if_answered;
-        widgets.lbl_info.set_text(&format!(
+        widgets.lbl_won.set_text(&format!(
             "Congratulations! You have won {prize}, don't spend it all at once."
         ));
-        widgets.lbl_info.set_visible(true);
+        drop(state);
+        self.set_phase(Phase::Won);
     }
 
     #[doc(hidden)]

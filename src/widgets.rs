@@ -12,6 +12,8 @@ use crate::RESOURCE_BASE;
 
 /// The game's widgets.
 pub struct Widgets {
+    /// The screen stack: welcome, game, won and lost pages.
+    pub stack: gtk::Stack,
     pub board: gtk::Box,
     /// The provider that injects the font styles scaled to the board.
     font_provider: gtk::CssProvider,
@@ -30,7 +32,13 @@ pub struct Widgets {
     pub answer_buttons: [gtk::Button; 4],
     pub answer_labels: [gtk::Label; 4],
     pub lbl_lifeline_answer: gtk::Label,
-    pub lbl_info: gtk::Label,
+    pub btn_start: gtk::Button,
+    pub lbl_won: gtk::Label,
+    pub lbl_lost: gtk::Label,
+    pub btn_play_again_won: gtk::Button,
+    pub btn_quit_won: gtk::Button,
+    pub btn_play_again_lost: gtk::Button,
+    pub btn_quit_lost: gtk::Button,
     /// The click sound, rebuilt and replayed on each answer.
     pub(crate) answer_sound: Sound,
     /// The tap sound, rebuilt and replayed on each lifeline use.
@@ -137,12 +145,16 @@ impl Widgets {
              .ladder {{ padding: {ladder_padding_y}px {ladder_padding_x}px; }}\n\
              .ladder-level {{ font-size: {ladder_level}px; min-height: {ladder_min_height}px; }}\n\
              .ladder-level.current {{ font-size: {ladder_level_current}px; }}\n\
-             .lbl-info {{ font-size: {info}px; padding: {info_padding_y}px {info_padding_x}px; }}\n\
-             .lbl-lifeline-answer {{ font-size: {lifeline_answer}px; padding: 0 {lifeline_answer_padding}px; }}\n\
+             .lbl-lifeline-answer {{ font-size: {lifeline_answer}px; padding: {lifeline_answer_padding_y}px {lifeline_answer_padding_x}px; }}\n\
              .lbl-lifeline-50-50 {{ font-size: {lifeline_50_50}px; }}\n\
+             .btn-lifeline-call, .btn-lifeline-audience {{ padding: {lifeline_icon_padding}px; }}\n\
              .btn-answer label {{ font-size: {answer_label}px; }}\n\
              .btn-answer .answer-letter {{ font-size: {answer_letter}px; min-width: {letter_min_width}px; \
-             min-height: {letter_min_height}px; margin: {letter_margin_top}px 0 {letter_margin_bottom}px {letter_margin_left}px; }}\n",
+             min-height: {letter_min_height}px; margin: {letter_margin_top}px 0 {letter_margin_bottom}px {letter_margin_left}px; }}\n\
+             .welcome-title {{ font-size: {welcome_title}px; }}\n\
+             .welcome-rules {{ font-size: {welcome_rules}px; }}\n\
+             .end-message {{ font-size: {end_message}px; }}\n\
+             .btn-gold label {{ font-size: {btn_gold}px; }}\n",
             money = px(40.0),
             question = px(24.0),
             question_padding_y = px(8.0),
@@ -152,12 +164,11 @@ impl Widgets {
             ladder_level = px(18.0),
             ladder_min_height = px(42.0),
             ladder_level_current = px(22.0),
-            info = px(30.0),
-            info_padding_y = px(12.0),
-            info_padding_x = px(24.0),
             lifeline_answer = px(20.0),
-            lifeline_answer_padding = px(16.0),
+            lifeline_answer_padding_y = px(14.0),
+            lifeline_answer_padding_x = px(24.0),
             lifeline_50_50 = px(17.0),
+            lifeline_icon_padding = px(12.0),
             answer_label = px(20.0),
             answer_letter = px(20.0),
             letter_min_width = px(44.0),
@@ -165,6 +176,10 @@ impl Widgets {
             letter_margin_top = px(7.0),
             letter_margin_bottom = px(7.0),
             letter_margin_left = px(12.0),
+            welcome_title = px(48.0),
+            welcome_rules = px(20.0),
+            end_message = px(32.0),
+            btn_gold = px(22.0),
         )
     }
 
@@ -181,9 +196,16 @@ impl Widgets {
 
         // AdwApplicationWindow does not support GtkWindow titlebars, so the
         // header bar is a plain child of a vertical box that holds the game
-        // layout.
+        // layout. The Help menu (top right) is a MenuButton with a menu
+        // model: How to Play, About and Quit.
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        content.append(&gtk::HeaderBar::new());
+        let header = gtk::HeaderBar::new();
+        let menu_button = gtk::MenuButton::new();
+        menu_button.set_icon_name("open-menu-symbolic");
+        menu_button.set_tooltip_text(Some("Main menu"));
+        menu_button.set_menu_model(Some(&Self::main_menu()));
+        header.pack_end(&menu_button);
+        content.append(&header);
 
         // The board is a widget the layout manager arranges the
         // children on. It expands to fill the window at any size; the
@@ -221,13 +243,6 @@ impl Widgets {
             (368.0, 240.0, 337.0, 64.0),
         );
 
-        let lbl_info = gtk::Label::new(None);
-        lbl_info.set_justify(gtk::Justification::Center);
-        lbl_info.set_wrap(true);
-        lbl_info.add_css_class("lbl-info");
-        lbl_info.set_visible(false);
-        Self::place_growing(&board, &layout, &lbl_info, (87.0, 320.0, 900.0, 64.0));
-
         let btn_fifty_fifty = Self::lifeline_button("btn-lifeline-fifty-fifty");
         let lbl_fifty_fifty = gtk::Label::new(Some("50:50"));
         lbl_fifty_fifty.add_css_class("lbl-lifeline-50-50");
@@ -250,7 +265,22 @@ impl Widgets {
 
         let (answer_buttons, answer_labels) = Self::build_answer_buttons(&board, &layout);
 
-        content.append(&board);
+        // The four screens: the welcome page, the game board, and the
+        // won / lost end screens. The phase (see `game.rs`) drives which
+        // page is visible.
+        let (welcome_page, btn_start) = Self::build_welcome_page();
+        let (won_page, lbl_won, btn_play_again_won, btn_quit_won) =
+            Self::build_end_page("Congratulations!");
+        let (lost_page, lbl_lost, btn_play_again_lost, btn_quit_lost) =
+            Self::build_end_page("Game over.");
+        let stack = gtk::Stack::new();
+        stack.set_transition_type(gtk::StackTransitionType::Crossfade);
+        stack.add_named(&welcome_page, Some("welcome"));
+        stack.add_named(&board, Some("game"));
+        stack.add_named(&won_page, Some("won"));
+        stack.add_named(&lost_page, Some("lost"));
+        stack.set_visible_child_name("welcome");
+        content.append(&stack);
         window.set_content(Some(&content));
 
         // Text sizes are design coordinates too: scale them with the
@@ -268,6 +298,7 @@ impl Widgets {
         font_provider.load_from_data(&Self::scaled_fonts_css(1.0));
 
         let widgets = Widgets {
+            stack,
             board,
             font_provider,
             font_scale: Cell::new(1.0),
@@ -283,7 +314,13 @@ impl Widgets {
             answer_buttons,
             answer_labels,
             lbl_lifeline_answer,
-            lbl_info,
+            btn_start,
+            lbl_won,
+            lbl_lost,
+            btn_play_again_won,
+            btn_quit_won,
+            btn_play_again_lost,
+            btn_quit_lost,
             answer_sound: Sound::new("sounds/click-a.ogg"),
             lifeline_sound: Sound::new("sounds/tap-b.ogg"),
         };
@@ -291,6 +328,97 @@ impl Widgets {
         widgets.connect_signals(window);
 
         widgets
+    }
+
+    /// The Help menu model: the entries activate app and window actions
+    /// (see `lib.rs` and `window.rs`).
+    fn main_menu() -> gtk::gio::Menu {
+        let menu = gtk::gio::Menu::new();
+        menu.append(Some("How to Play"), Some("win.how-to-play"));
+        menu.append(
+            Some("About Who Wants To Be a Millionaire"),
+            Some("app.about"),
+        );
+        menu.append(Some("Quit"), Some("app.quit"));
+        menu
+    }
+
+    /// The welcome page: the game title, the rules and the Start button,
+    /// over a dimmed backdrop and on a navy panel.
+    fn build_welcome_page() -> (gtk::Box, gtk::Button) {
+        let title = gtk::Label::new(Some("Who Wants To Be a Millionaire?"));
+        title.add_css_class("welcome-title");
+        title.set_halign(gtk::Align::Center);
+
+        let rules = gtk::Label::new(Some(
+            "Answer ten questions to win £1 million.\n\
+             Three lifelines can help you along the way: 50:50, phone a friend\n\
+             and ask the audience.\n\
+             £400,000 and £700,000 are safe havens: answer wrong after clearing\n\
+             one and you still leave with that prize. Answer wrong before them\n\
+             and you leave with £0.",
+        ));
+        rules.set_justify(gtk::Justification::Center);
+        rules.set_wrap(true);
+        rules.add_css_class("welcome-rules");
+        rules.set_halign(gtk::Align::Center);
+
+        let btn_start = gtk::Button::with_label("Start");
+        btn_start.add_css_class("btn-gold");
+        btn_start.add_css_class("pill");
+        btn_start.set_halign(gtk::Align::Center);
+
+        let panel = gtk::Box::new(gtk::Orientation::Vertical, 24);
+        panel.add_css_class("screen-panel");
+        panel.append(&title);
+        panel.append(&rules);
+        panel.append(&btn_start);
+
+        let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        page.add_css_class("screen-page");
+        page.set_hexpand(true);
+        page.set_vexpand(true);
+        page.set_valign(gtk::Align::Center);
+        page.set_halign(gtk::Align::Center);
+        page.append(&panel);
+
+        (page, btn_start)
+    }
+
+    /// A centred end screen: `message` over a Play Again / Quit row, on
+    /// a navy panel over a dimmed backdrop.
+    fn build_end_page(message: &str) -> (gtk::Box, gtk::Label, gtk::Button, gtk::Button) {
+        let label = gtk::Label::new(Some(message));
+        label.set_justify(gtk::Justification::Center);
+        label.set_wrap(true);
+        label.add_css_class("end-message");
+        label.set_halign(gtk::Align::Center);
+
+        let play_again = gtk::Button::with_label("Play Again");
+        play_again.add_css_class("btn-gold");
+        play_again.add_css_class("pill");
+        let quit = gtk::Button::with_label("Quit");
+        quit.add_css_class("pill");
+
+        let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 24);
+        buttons.set_halign(gtk::Align::Center);
+        buttons.append(&play_again);
+        buttons.append(&quit);
+
+        let panel = gtk::Box::new(gtk::Orientation::Vertical, 32);
+        panel.add_css_class("screen-panel");
+        panel.append(&label);
+        panel.append(&buttons);
+
+        let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        page.add_css_class("screen-page");
+        page.set_hexpand(true);
+        page.set_vexpand(true);
+        page.set_valign(gtk::Align::Center);
+        page.set_halign(gtk::Align::Center);
+        page.append(&panel);
+
+        (page, label, play_again, quit)
     }
 
     fn build_answer_buttons(
@@ -381,5 +509,31 @@ impl Widgets {
                 window.use_fifty_fifty_lifeline();
             }
         });
+
+        let window_start = window.downgrade();
+        self.btn_start.connect_clicked(move |_| {
+            if let Some(window) = window_start.upgrade() {
+                window.start_game();
+            }
+        });
+
+        for play_again in [&self.btn_play_again_won, &self.btn_play_again_lost] {
+            let window_again = window.downgrade();
+            play_again.connect_clicked(move |_| {
+                if let Some(window) = window_again.upgrade() {
+                    window.restart_game();
+                }
+            });
+        }
+
+        // The Quit buttons activate the app's quit action.
+        for quit in [&self.btn_quit_won, &self.btn_quit_lost] {
+            let window_quit = window.downgrade();
+            quit.connect_clicked(move |_| {
+                if let Some(window) = window_quit.upgrade() {
+                    let _ = gtk::prelude::WidgetExt::activate_action(&window, "app.quit", None);
+                }
+            });
+        }
     }
 }

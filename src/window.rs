@@ -5,12 +5,13 @@
 // `board_layout.rs` and the sounds in `sound.rs`. Everything stays
 // reachable from here so the library's public surface is unchanged.
 
+use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::glib;
 use std::cell::{Cell, RefCell};
 
 pub use crate::board_layout::BoardLayout;
-pub use crate::game::{GameState, CORRECT_CLASSES, INCORRECT_CLASSES};
+pub use crate::game::{GameState, Phase, CORRECT_CLASSES, INCORRECT_CLASSES};
 pub use crate::questions::answer_letter;
 pub use crate::widgets::Widgets;
 
@@ -41,7 +42,8 @@ mod imp {
                 self.widgets.set(widgets).is_ok(),
                 "widgets are built only once in constructed()"
             );
-            obj.start_game();
+            // The window opens on the welcome screen; the Start button
+            // begins the game.
         }
     }
 
@@ -90,7 +92,20 @@ glib::wrapper! {
 
 impl WhoWantsToBeAMillionaireWindow {
     pub fn new(app: &adw::Application) -> Self {
-        glib::Object::builder().property("application", app).build()
+        let window: Self = glib::Object::builder().property("application", app).build();
+
+        // The Help menu's "How to Play" entry returns to the welcome
+        // page from anywhere in the game.
+        let how_to_play = gtk::gio::SimpleAction::new("how-to-play", None);
+        let window_weak = window.downgrade();
+        how_to_play.connect_activate(move |_, _| {
+            if let Some(window) = window_weak.upgrade() {
+                window.set_phase(Phase::Welcome);
+            }
+        });
+        window.add_action(&how_to_play);
+
+        window
     }
 
     /// The game's widgets, for UI customization and for tests.
