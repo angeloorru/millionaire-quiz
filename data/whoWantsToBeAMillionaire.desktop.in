@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=Who Wants To Be a Millionaire
+Exec=who-wants-to-be-a-millionaire
+Icon=whoWantsToBeAMillionaire
+Terminal=false
+Type=Application
+Categories=Game;
+Keywords=Millionaire;Game;GNOME;GTK;
+StartupNotify=true

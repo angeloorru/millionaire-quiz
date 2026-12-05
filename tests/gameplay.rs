@@ -1,0 +1,514 @@
+//! Integration tests for the gameplay, driving the game through its
+//! public API only — the way an external user of the library would.
+
+use gtk::prelude::*;
+use std::time::{Duration, Instant};
+use who_wants_to_be_a_millionaire::questions::QUESTIONS;
+use who_wants_to_be_a_millionaire::window::{
+    answer_letter, WhoWantsToBeAMillionaireWindow, Widgets, CORRECT_CLASSES, INCORRECT_CLASSES,
+};
+
+fn init() {
+    static INIT: std::sync::Once = std::sync::Once::new();
+    INIT.call_once(|| {
+        gtk::init().expect("failed to initialize GTK");
+        adw::init().expect("failed to initialize Adwaita");
+    });
+}
+
+/// All scenarios run inside a single test: GTK is not thread-safe,
+/// so one test thread (and one registered app) is what keeps
+/// `cargo test` deterministic.
+#[test]
+fn gameplay_scenarios() {
+    init();
+    let app = adw::Application::builder()
+        .application_id("io.github.angeloorru.whoWantsToBeAMillionaire.test")
+        .build();
+    // Emit startup so windows can be added without a warning.
+    let _ = app.register(gtk::gio::Cancellable::NONE);
+
+    fifty_fifty_hides_exactly_two_wrong_answers(&app);
+    correct_answer_advances_to_next_question(&app);
+    wrong_answer_restarts_the_game(&app);
+    last_correct_answer_wins(&app);
+    game_is_locked_until_verdict_is_revealed(&app);
+    call_and_audience_lifelines_show_their_text(&app);
+    answer_flow_runs_with_real_timers(&app);
+    wrong_answer_flow_runs_with_real_timers(&app);
+    money_ladder_highlights_the_current_question(&app);
+    long_questions_grow_their_box(&app);
+    resizing_rescales_the_board_without_resizing_the_window(&app);
+    activate_sets_up_the_game(&app);
+    build_app_wires_the_quit_action();
+}
+
+/// Pump the main context until `condition` holds or the deadline
+/// passes. Used to let the real 1500ms/1000ms game timers fire.
+fn wait_until(deadline: Instant, condition: impl Fn() -> bool) -> bool {
+    while Instant::now() < deadline && !condition() {
+        gtk::glib::MainContext::default().iteration(false);
+    }
+    condition()
+}
+
+/// The full answer flow with the real timers: click an answer, wait
+/// through the 1500ms pulse and the 1000ms verdict delays, and check
+/// the game advanced on its own.
+fn answer_flow_runs_with_real_timers(app: &adw::Application) {
+    let window = WhoWantsToBeAMillionaireWindow::new(app);
+    let widgets = window.widgets();
+
+    // Answer D is correct for question 1.
+    widgets.answer_buttons[3].emit_clicked();
+    assert!(window.state().borrow().is_locked());
+
+    let advanced = || window.state().borrow().current_question() == 1;
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(6), advanced),
+        "game did not advance to question 2 within the timer delays"
+    );
+
+    assert_eq!(widgets.lbl_money.text().as_str(), "£100,000");
+    assert_eq!(widgets.lbl_question.text().as_str(), QUESTIONS[1].question);
+    assert!(
+        !widgets.answer_buttons[3].has_css_class("btn-answer-pulse"),
+        "pulse class left behind"
+    );
+    assert!(
+        !widgets.answer_buttons[3].has_css_class(CORRECT_CLASSES[3]),
+        "highlight not cleared after advancing"
+    );
+}
+
+fn wrong_answer_flow_runs_with_real_timers(app: &adw::Application) {
+    let window = WhoWantsToBeAMillionaireWindow::new(app);
+    let widgets = window.widgets();
+
+    // Answer A is wrong for question 1; the game must restart on its own
+    // (the game unlocks only when the verdict chain completes).
+    widgets.answer_buttons[0].emit_clicked();
+    assert!(window.state().borrow().is_locked());
+
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(6), || !window
+            .state()
+            .borrow()
+            .is_locked(),),
+        "game did not restart within the timer delays"
+    );
+
+    assert_eq!(widgets.lbl_money.text().as_str(), "£0");
+    assert_eq!(widgets.lbl_question.text().as_str(), QUESTIONS[0].question);
+    assert!(
+        !widgets.answer_buttons[0].has_css_class(INCORRECT_CLASSES[0]),
+        "highlight not cleared after restarting"
+    );
+}
+
+/// The library's setup entry point builds a ready-to-play game.
+fn activate_sets_up_the_game(app: &adw::Application) {
+    let window = who_wants_to_be_a_millionaire::activate(app);
+    let widgets = window.widgets();
+
+    assert_eq!(
+        adw::StyleManager::default().color_scheme(),
+        adw::ColorScheme::ForceDark,
+        "activate() did not force the dark color scheme"
+    );
+    assert_eq!(widgets.lbl_money.text().as_str(), "£0");
+    assert_eq!(widgets.lbl_question.text().as_str(), QUESTIONS[0].question);
+}
+
+/// The application built for `run()` has its quit action and shortcut.
+/// GApplication only answers action queries once registered, so this
+/// registers under a test-only ID to avoid colliding with a running
+/// instance of the game.
+fn build_app_wires_the_quit_action() {
+    let app = who_wants_to_be_a_millionaire::build_app_with_id(
+        "io.github.angeloorru.whoWantsToBeAMillionaire.testapp",
+    );
+    let _ = app.register(gtk::gio::Cancellable::NONE);
+
+    assert!(app.has_action("quit"), "quit action missing");
+    // GTK resolves the portable "<primary>" to the platform modifier,
+    // which is Control on Linux.
+    assert_eq!(
+        app.accels_for_action("app.quit"),
+        ["<Control>q"],
+        "Ctrl+Q shortcut missing"
+    );
+}
+
+fn fifty_fifty_hides_exactly_two_wrong_answers(app: &adw::Application) {
+    let window = WhoWantsToBeAMillionaireWindow::new(app);
+    let widgets = window.widgets();
+
+    for (question_index, question) in QUESTIONS.iter().enumerate() {
+        // Reset the UI to a fresh state for this question.
+        for button in &widgets.answer_buttons {
+            button.set_visible(true);
+        }
+        widgets.btn_fifty_fifty.set_visible(true);
+        window.state().borrow_mut().current_question = question_index;
+
+        widgets.btn_fifty_fifty.emit_clicked();
+
+        let mut hidden = Vec::new();
+        for (index, button) in widgets.answer_buttons.iter().enumerate() {
+            let letter = answer_letter(index);
+            // The local `visible` property is what the game toggles;
+            // `is_visible()` is ancestor-aware and false while the
+            // window itself is not shown.
+            if !button.get_visible() {
+                hidden.push(letter);
+            }
+            if letter == question.correct_answer {
+                assert!(
+                    button.get_visible(),
+                    "50/50 hid the correct answer on question {question_index}"
+                );
+            }
+        }
+
+        assert_eq!(
+            hidden.len(),
+            2,
+            "50/50 did not hide exactly two answers on question {question_index}"
+        );
+        let mut expected = question.lifeline_fifty_fifty_hide.to_vec();
+        expected.sort_unstable();
+        hidden.sort_unstable();
+        assert_eq!(
+            hidden, expected,
+            "50/50 hid the wrong answers on question {question_index}"
+        );
+        assert!(
+            !widgets.btn_fifty_fifty.get_visible(),
+            "the 50/50 lifeline stayed visible on question {question_index}"
+        );
+    }
+}
+
+/// The timer chain only delays these handlers, so calling them
+/// directly exercises the same state transitions synchronously.
+fn correct_answer_advances_to_next_question(app: &adw::Application) {
+    let window = WhoWantsToBeAMillionaireWindow::new(app);
+    let widgets = window.widgets();
+
+    window.on_correct_answer();
+
+    let state = window.state().borrow();
+    assert_eq!(state.current_question(), 1);
+    assert!(
+        !state.is_locked(),
+        "game stays locked after a correct answer"
+    );
+    drop(state);
+
+    assert_eq!(widgets.lbl_money.text().as_str(), "£100,000");
+    assert_eq!(widgets.lbl_question.text().as_str(), QUESTIONS[1].question);
+    assert_eq!(
+        widgets.answer_labels[2].text().as_str(),
+        QUESTIONS[1].answers[2]
+    );
+
+    for (index, button) in widgets.answer_buttons.iter().enumerate() {
+        assert!(
+            !button.has_css_class(CORRECT_CLASSES[index]),
+            "highlight not cleared"
+        );
+        assert!(
+            !button.has_css_class(INCORRECT_CLASSES[index]),
+            "highlight not cleared"
+        );
+        assert!(button.get_visible(), "answer button hidden after advancing");
+    }
+    assert!(
+        !widgets.lbl_lifeline_answer.get_visible(),
+        "lifeline answer stayed visible"
+    );
+}
+
+fn wrong_answer_restarts_the_game(app: &adw::Application) {
+    let window = WhoWantsToBeAMillionaireWindow::new(app);
+    let widgets = window.widgets();
+
+    // Advance to question 3 and use two lifelines so the reset has
+    // something to restore.
+    window.on_correct_answer();
+    window.on_correct_answer();
+    window.use_fifty_fifty_lifeline();
+    window.use_call_lifeline();
+
+    window.on_wrong_answer();
+
+    let state = window.state().borrow();
+    assert_eq!(state.current_question(), 0);
+    assert!(!state.is_locked());
+    drop(state);
+
+    assert_eq!(widgets.lbl_money.text().as_str(), "£0");
+    assert_eq!(widgets.lbl_question.text().as_str(), QUESTIONS[0].question);
+
+    for (index, button) in widgets.answer_buttons.iter().enumerate() {
+        assert!(
+            !button.has_css_class(CORRECT_CLASSES[index]),
+            "highlight not cleared"
+        );
+        assert!(
+            !button.has_css_class(INCORRECT_CLASSES[index]),
+            "highlight not cleared"
+        );
+        assert!(button.get_visible(), "answer button not restored");
+    }
+    assert!(
+        widgets.btn_fifty_fifty.get_visible(),
+        "50/50 lifeline not restored"
+    );
+    assert!(widgets.btn_call.get_visible(), "call lifeline not restored");
+    assert!(
+        widgets.btn_audience.get_visible(),
+        "audience lifeline not restored"
+    );
+    assert!(
+        !widgets.lbl_lifeline_answer.get_visible(),
+        "lifeline answer stayed visible"
+    );
+}
+
+fn last_correct_answer_wins(app: &adw::Application) {
+    let window = WhoWantsToBeAMillionaireWindow::new(app);
+    let widgets = window.widgets();
+
+    let mut state = window.state().borrow_mut();
+    state.current_question = QUESTIONS.len() - 1;
+    // In the real flow the answer click has already locked the game.
+    state.lock();
+    drop(state);
+    window.on_correct_answer();
+
+    assert_eq!(widgets.lbl_money.text().as_str(), "£1,000,000");
+    assert!(
+        window.has_css_class("bg-sparks"),
+        "sparkle background missing"
+    );
+    assert!(widgets.lbl_info.get_visible(), "win message not shown");
+    assert!(
+        widgets.lbl_info.has_css_class("highlight"),
+        "win message not highlighted"
+    );
+    assert!(
+        widgets.lbl_info.text().as_str().contains("Congratulations"),
+        "unexpected win message"
+    );
+    assert!(
+        window.state().borrow().is_locked(),
+        "game over should stay locked"
+    );
+}
+
+fn game_is_locked_until_verdict_is_revealed(app: &adw::Application) {
+    let window = WhoWantsToBeAMillionaireWindow::new(app);
+    let widgets = window.widgets();
+
+    window.on_answer(3);
+    assert!(window.state().borrow().is_locked());
+    assert!(widgets.answer_buttons[3].has_css_class("btn-answer-pulse"));
+
+    // Further input is ignored while the verdict is pending.
+    window.on_answer(0);
+    assert!(
+        !widgets.answer_buttons[0].has_css_class("btn-answer-pulse"),
+        "second click was not ignored"
+    );
+    window.use_fifty_fifty_lifeline();
+    assert!(
+        widgets
+            .answer_buttons
+            .iter()
+            .all(|button| button.get_visible()),
+        "lifeline used while the game was locked"
+    );
+
+    // The other lifelines are ignored while locked too.
+    window.use_call_lifeline();
+    window.use_audience_lifeline();
+    assert!(
+        !widgets.lbl_lifeline_answer.get_visible(),
+        "lifeline answer shown while the game was locked"
+    );
+
+    // The verdict timer callback only invokes this handler.
+    window.reveal_verdict(3);
+    assert!(widgets.answer_buttons[3].has_css_class(CORRECT_CLASSES[3]));
+    assert!(
+        !widgets.answer_buttons[3].has_css_class("btn-answer-pulse"),
+        "pulse not stopped at the verdict"
+    );
+}
+
+fn call_and_audience_lifelines_show_their_text(app: &adw::Application) {
+    let window = WhoWantsToBeAMillionaireWindow::new(app);
+    let widgets = window.widgets();
+
+    // Click the real buttons, so the click wiring is exercised too.
+    widgets.btn_call.emit_clicked();
+    assert!(!widgets.btn_call.get_visible(), "call button not hidden");
+    assert!(
+        widgets.lbl_lifeline_answer.get_visible(),
+        "lifeline answer not shown"
+    );
+    assert_eq!(
+        widgets.lbl_lifeline_answer.text().as_str(),
+        QUESTIONS[0].lifeline_call_answer
+    );
+
+    widgets.btn_audience.emit_clicked();
+    assert!(
+        !widgets.btn_audience.get_visible(),
+        "audience button not hidden"
+    );
+    assert_eq!(
+        widgets.lbl_lifeline_answer.text().as_str(),
+        QUESTIONS[0].lifeline_audience_answer
+    );
+}
+
+/// The money ladder highlights the rung of the current question and
+/// follows the game as it advances and restarts.
+fn money_ladder_highlights_the_current_question(app: &adw::Application) {
+    let window = WhoWantsToBeAMillionaireWindow::new(app);
+    let widgets = window.widgets();
+
+    // The ladder lists the prizes highest first (QUESTIONS reversed).
+    let is_highlighted = |question_index: usize| {
+        widgets.lbl_ladder[QUESTIONS.len() - 1 - question_index].has_css_class("current")
+    };
+    assert!(is_highlighted(0), "first rung not highlighted at the start");
+    assert!(!is_highlighted(1), "second rung highlighted at the start");
+
+    window.on_correct_answer();
+    assert!(
+        is_highlighted(1),
+        "highlight did not move after a correct answer"
+    );
+    assert!(!is_highlighted(0), "old rung stayed highlighted");
+
+    // After two more correct answers and a wrong one, the game restarts
+    // at the first rung.
+    window.on_correct_answer();
+    window.on_correct_answer();
+    window.on_wrong_answer();
+    assert!(
+        is_highlighted(0),
+        "first rung not highlighted after restart"
+    );
+}
+
+/// A long question grows its box vertically so the text stays inside
+/// it instead of overflowing.
+fn long_questions_grow_their_box(app: &adw::Application) {
+    let window = WhoWantsToBeAMillionaireWindow::new(app);
+    let widgets = window.widgets();
+
+    window.present();
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), || window.width()
+            > 0),
+        "window was not allocated"
+    );
+
+    widgets
+        .lbl_question
+        .set_text(&"A very long question? ".repeat(20));
+    wait_until(Instant::now() + Duration::from_millis(300), || false);
+
+    // The box must exceed its design height (90px, scaled) to fit the
+    // wrapped text.
+    let design_height = 90.0 * window.font_scale();
+    assert!(
+        widgets.lbl_question.height() as f64 > design_height,
+        "question box did not grow for the long text ({} <= {})",
+        widgets.lbl_question.height(),
+        design_height,
+    );
+
+    window.close();
+}
+
+/// The game must be responsive: the scaled styles follow the board at
+/// any window size (including maximized), and the rescaled text must
+/// not change the window's size — that feedback loop made the window
+/// keep zooming.
+fn resizing_rescales_the_board_without_resizing_the_window(app: &adw::Application) {
+    let window = WhoWantsToBeAMillionaireWindow::new(app);
+    let widgets = window.widgets();
+
+    // Allocate the window at a non-design size.
+    window.set_default_size(1600, 900);
+    window.present();
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), || window.width()
+            > 0),
+        "window was not allocated"
+    );
+
+    // The board fills the window at any size.
+    assert_eq!(
+        widgets.board.width(),
+        window.width(),
+        "board does not fill the window"
+    );
+    assert!(
+        widgets.board.height() > 673,
+        "board does not grow with the window"
+    );
+
+    // The scaled styles follow the board once the resize settles.
+    let scale_matches = || {
+        (window.font_scale() - widgets.board.width() as f64 / Widgets::DESIGN_WIDTH).abs() < 0.01
+    };
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), scale_matches),
+        "font styles did not rescale with the board"
+    );
+
+    // Answering a question changes the labels; the window size must
+    // not follow them (the feedback loop that made the window zoom).
+    let (width, height) = (window.width(), window.height());
+    let correct = QUESTIONS[0].correct_answer as usize - b'A' as usize;
+    widgets.answer_buttons[correct].emit_clicked();
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(6), || window
+            .state()
+            .borrow()
+            .current_question()
+            == 1),
+        "game did not advance within the timer delays"
+    );
+    wait_until(Instant::now() + Duration::from_millis(400), || false);
+    assert_eq!(
+        (window.width(), window.height()),
+        (width, height),
+        "window resized itself after answering a question"
+    );
+
+    // Maximize (where a window manager allows it) and check the game
+    // stays stable there too.
+    window.maximize();
+    wait_until(Instant::now() + Duration::from_secs(1), || false);
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), scale_matches),
+        "font styles did not rescale for the maximized size"
+    );
+    let (width, height) = (window.width(), window.height());
+    wait_until(Instant::now() + Duration::from_millis(800), || false);
+    assert_eq!(
+        (window.width(), window.height()),
+        (width, height),
+        "window resized itself after maximize"
+    );
+
+    window.close();
+}

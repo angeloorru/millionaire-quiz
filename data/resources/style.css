@@ -1,0 +1,193 @@
+/* Dark navy studio, glossy answer bars with
+   hexagon letter badges, a gold money ladder.
+   The background is generated in this repo; the lifeline icons are
+   Kenney CC0 — see img/KENNEY-CREDITS.txt. */
+
+window {
+    background-color: #05071a;
+}
+
+/* The board fills the window (see `window.rs`); the background
+   stretches with it. It is a smooth gradient, so it stays clean at
+   any size. */
+.board {
+    background-image: url("img/bg-studio.png");
+    background-repeat: no-repeat;
+    background-size: 100% 100%;
+}
+
+/* Money ladder */
+.ladder {
+    background-color: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+}
+
+.ladder-level {
+    color: #8fa2c8;
+}
+
+.ladder-level.current {
+    color: #e8c34a;
+    font-weight: bold;
+}
+
+/* Money */
+.lbl-money {
+    font-weight: bold;
+    color: #e8c34a;
+}
+
+/* Question */
+.question {
+    color: white;
+    background-image: linear-gradient(to bottom, #1c2a52, #0b1330);
+    border: 1px solid #c9a33a;
+    border-radius: 10px;
+}
+
+/* Info boxes */
+.lbl-info {
+    background-image: linear-gradient(to bottom, #16224d, #0a1130);
+    border: 1px solid #c9a33a;
+    border-radius: 10px;
+    color: white;
+}
+
+.lbl-info.highlight {
+    background-image: linear-gradient(to bottom, #4a3408, #241a02);
+    border-color: #e8c34a;
+    color: #ffe9a8;
+}
+
+.lbl-lifeline-answer {
+    background-image: linear-gradient(to bottom, #16224d, #0a1130);
+    border: 1px solid rgba(201, 163, 58, 0.7);
+    border-radius: 10px;
+    color: #cfe0ff;
+}
+
+/* Lifeline buttons */
+.btn-lifeline {
+    background-color: transparent;
+    background-image: linear-gradient(to bottom, #24366e, #0b1430);
+    border: 1px solid rgba(201, 163, 58, 0.8);
+    border-radius: 50%;
+    padding: 0;
+}
+
+.btn-lifeline:hover {
+    filter: brightness(1.15);
+}
+
+.btn-lifeline:hover:active {
+    filter: brightness(0.9);
+}
+
+.lbl-lifeline-50-50 {
+    font-weight: bold;
+    color: #e8c34a;
+}
+
+/* Answer buttons */
+.btn-answer {
+    background-color: transparent;
+    background-image: linear-gradient(to bottom, #24366e 0%, #16254d 45%, #0b1430 100%);
+    background-size: 100% 100%;
+    border: 1px solid rgba(120, 150, 230, 0.45);
+    border-radius: 30px;
+    padding: 0;
+}
+
+.btn-answer:hover:active:not(.btn-answer-pulse) {
+    filter: brightness(0.9);
+}
+
+.btn-answer label {
+    color: white;
+}
+
+.btn-answer .answer-letter {
+    font-weight: bold;
+    color: #e8d9a8;
+    background-image: url("img/badge-navy.svg");
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+}
+
+/* Selected / hovered: amber, with a gold badge and dark text. */
+.btn-answer-a:hover:not(.btn-answer-a-correct):not(.btn-answer-a-incorrect),
+.btn-answer-b:hover:not(.btn-answer-b-correct):not(.btn-answer-b-incorrect),
+.btn-answer-c:hover:not(.btn-answer-c-correct):not(.btn-answer-c-incorrect),
+.btn-answer-d:hover:not(.btn-answer-d-correct):not(.btn-answer-d-incorrect),
+.btn-answer-pulse {
+    background-image: linear-gradient(to bottom, #e8b64c 0%, #b67f18 50%, #8a5a08 100%);
+}
+
+.btn-answer-a:hover:not(.btn-answer-a-correct):not(.btn-answer-a-incorrect) .answer-letter,
+.btn-answer-b:hover:not(.btn-answer-b-correct):not(.btn-answer-b-incorrect) .answer-letter,
+.btn-answer-c:hover:not(.btn-answer-c-correct):not(.btn-answer-c-incorrect) .answer-letter,
+.btn-answer-d:hover:not(.btn-answer-d-correct):not(.btn-answer-d-incorrect) .answer-letter,
+.btn-answer-pulse .answer-letter {
+    background-image: url("img/badge-gold.svg");
+}
+
+/* The amber state is bright, so the text turns dark on it. */
+.btn-answer-a:hover:not(.btn-answer-a-correct):not(.btn-answer-a-incorrect) label,
+.btn-answer-b:hover:not(.btn-answer-b-correct):not(.btn-answer-b-incorrect) label,
+.btn-answer-c:hover:not(.btn-answer-c-correct):not(.btn-answer-c-incorrect) label,
+.btn-answer-d:hover:not(.btn-answer-d-correct):not(.btn-answer-d-incorrect) label,
+.btn-answer-pulse label {
+    color: #1c1c1c;
+}
+
+/* Correct / wrong verdicts */
+.btn-answer-a-correct,
+.btn-answer-b-correct,
+.btn-answer-c-correct,
+.btn-answer-d-correct {
+    background-image: linear-gradient(to bottom, #2e9e5b 0%, #17703c 50%, #0f5a2e 100%);
+}
+
+.btn-answer-a-correct .answer-letter,
+.btn-answer-b-correct .answer-letter,
+.btn-answer-c-correct .answer-letter,
+.btn-answer-d-correct .answer-letter {
+    background-image: url("img/badge-green.svg");
+    color: #d8f0e0;
+}
+
+.btn-answer-a-incorrect,
+.btn-answer-b-incorrect,
+.btn-answer-c-incorrect,
+.btn-answer-d-incorrect {
+    background-image: linear-gradient(to bottom, #c43a3a 0%, #99241f 50%, #6e1010 100%);
+}
+
+.btn-answer-a-incorrect .answer-letter,
+.btn-answer-b-incorrect .answer-letter,
+.btn-answer-c-incorrect .answer-letter,
+.btn-answer-d-incorrect .answer-letter {
+    background-image: url("img/badge-red.svg");
+    color: #f0d8d0;
+}
+
+.btn-answer-pulse {
+    animation-name: answer-pulse;
+    animation-duration: 0.9s;
+    animation-iteration-count: infinite;
+}
+
+@keyframes answer-pulse {
+    0% {
+        filter: brightness(1);
+    }
+
+    50% {
+        filter: brightness(0.7);
+    }
+
+    100% {
+        filter: brightness(1);
+    }
+}

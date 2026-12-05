@@ -1,0 +1,15 @@
+Artwork from Kenney's UI Pack
+https://kenney.nl/assets/ui-pack
+Created by Kenney (kenney.nl).
+
+Licensed CC0 1.0 Universal (public domain):
+https://creativecommons.org/publicdomain/zero/1.0/
+No attribution required; free for any use, including commercial.
+
+Icons from Kenney's Game Icons pack:
+https://kenney.nl/assets/game-icons
+Also CC0 1.0 Universal (public domain).
+
+- icon-phone.png        phone, White/2x
+- icon-audience.png     massiveMultiplayer, White/2x
+- click-a.ogg
