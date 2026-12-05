@@ -13,7 +13,7 @@ three lifelines: 50/50, phone a friend and ask the audience.
 
 The game sports a dark navy "game show" look drawn entirely in GTK CSS:
 glossy answer bars with hexagon letter badges, a gold prize ladder on the
-right and a studio-glow background. The layout is responsive — it
+right and a studio-glow background. The layout is responsive: it
 redistributes and scales (text included) with the window, up to full
 screen.
 
@@ -36,7 +36,9 @@ cargo run
 ```
 
 `cargo build --release` writes the optimized binary to
-`target/release/who-wants-to-be-a-millionaire`; `cargo run` builds and
+`target/release/who-wants-to-be-a-millionaire`; 
+
+`cargo run` builds and
 launches the game (debug build).
 
 Run from the repository root, because the stylesheet is loaded from
