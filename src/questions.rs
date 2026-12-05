@@ -10,6 +10,23 @@ pub struct Question {
     pub lifeline_audience_answer: &'static str,
 }
 
+/// The answer letter ('A'..='D') for an answer button index.
+pub fn answer_letter(index: usize) -> char {
+    (b'A' + index as u8) as char
+}
+
+/// The answer button index (0..=3) for an answer letter ('A'..='D').
+pub fn answer_index(letter: char) -> usize {
+    (letter as u8 - b'A') as usize
+}
+
+impl Question {
+    /// The index of the correct answer button.
+    pub fn correct_index(&self) -> usize {
+        answer_index(self.correct_answer)
+    }
+}
+
 pub const QUESTIONS: [Question; 10] = [
     Question {
         question: "Which of these names is not in the title of a Shakespeare play?",

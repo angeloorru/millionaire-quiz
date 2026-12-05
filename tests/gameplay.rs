@@ -526,7 +526,7 @@ fn resizing_rescales_the_board_without_resizing_the_window(app: &adw::Applicatio
     // Answering a question changes the labels; the window size must
     // not follow them (the feedback loop that made the window zoom).
     let (width, height) = (window.width(), window.height());
-    let correct = QUESTIONS[0].correct_answer as usize - b'A' as usize;
+    let correct = QUESTIONS[0].correct_index();
     widgets.answer_buttons[correct].emit_clicked();
     assert!(
         wait_until(Instant::now() + Duration::from_secs(6), || window
