@@ -2,10 +2,10 @@
 //! coordinates that scale with the window.
 
 use adw::prelude::*;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 
 use crate::board_layout::BoardLayout;
-use crate::questions::{answer_letter, QUESTIONS};
+use crate::questions::{answer_letter, Question};
 use crate::sound::Sound;
 use crate::window::WhoWantsToBeAMillionaireWindow;
 use crate::RESOURCE_BASE;
@@ -20,7 +20,9 @@ pub struct Widgets {
     pub icon_call: gtk::Image,
     pub icon_audience: gtk::Image,
     pub lbl_money: gtk::Label,
-    pub lbl_ladder: [gtk::Label; QUESTIONS.len()],
+    /// The money ladder box the prize labels hang from.
+    ladder: gtk::Box,
+    pub lbl_ladder: RefCell<Vec<gtk::Label>>,
     pub btn_fifty_fifty: gtk::Button,
     pub btn_call: gtk::Button,
     pub btn_audience: gtk::Button,
@@ -67,6 +69,25 @@ impl Widgets {
     #[doc(hidden)]
     pub fn lifeline_sound(&self) -> gtk::MediaFile {
         self.lifeline_sound.stream()
+    }
+
+    /// Rebuild the money ladder for a new game's questions: the prizes
+    /// highest first.
+    pub(crate) fn set_ladder(&self, game_questions: &[Question]) {
+        while let Some(child) = self.ladder.first_child() {
+            self.ladder.remove(&child);
+        }
+        let labels = game_questions
+            .iter()
+            .rev()
+            .map(|question| {
+                let label = gtk::Label::new(Some(question.money_earned_if_answered.as_str()));
+                label.add_css_class("ladder-level");
+                self.ladder.append(&label);
+                label
+            })
+            .collect();
+        *self.lbl_ladder.borrow_mut() = labels;
     }
 
     /// Place `widget` on the board at `(x, y, width, height)` in design
@@ -180,17 +201,12 @@ impl Widgets {
         Self::place(&board, &layout, &lbl_money, (1020.0, 45.0, 210.0, 48.0));
 
         // The money ladder: the prize for each question, highest at the
-        // top. The current question's rung is highlighted in
+        // top. `set_ladder` fills it with the running game's questions;
+        // the current question's rung is highlighted in
         // `show_current_question`.
         let ladder = gtk::Box::new(gtk::Orientation::Vertical, 0);
         ladder.add_css_class("ladder");
-        let lbl_ladder: [gtk::Label; QUESTIONS.len()] = std::array::from_fn(|index| {
-            let index = QUESTIONS.len() - 1 - index;
-            let label = gtk::Label::new(Some(QUESTIONS[index].money_earned_if_answered));
-            label.add_css_class("ladder-level");
-            ladder.append(&label);
-            label
-        });
+        let lbl_ladder = RefCell::new(Vec::new());
         Self::place(&board, &layout, &ladder, (1080.0, 120.0, 190.0, 440.0));
 
         let lbl_lifeline_answer = gtk::Label::new(None);
@@ -258,6 +274,7 @@ impl Widgets {
             icon_call,
             icon_audience,
             lbl_money,
+            ladder,
             lbl_ladder,
             btn_fifty_fifty,
             btn_call,

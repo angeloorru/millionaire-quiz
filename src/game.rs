@@ -5,7 +5,7 @@ use adw::prelude::*;
 use gtk::glib;
 use std::time::Duration;
 
-use crate::questions::{answer_index, QUESTIONS};
+use crate::questions::{answer_index, game_questions, Question};
 use crate::window::WhoWantsToBeAMillionaireWindow;
 
 pub const CORRECT_CLASSES: [&str; 4] = [
@@ -22,12 +22,15 @@ pub const INCORRECT_CLASSES: [&str; 4] = [
     "btn-answer-d-incorrect",
 ];
 
-/// Mutable game state: the current question and whether the game is
-/// locked.
+/// Mutable game state: the current question, whether the game is
+/// locked, and the question set of the running game.
 #[derive(Default)]
 pub struct GameState {
     pub current_question: usize,
     pub game_locked: bool,
+    /// The questions of the running game, sampled from the bank at
+    /// `start_game`.
+    pub game_questions: Vec<Question>,
 }
 
 impl GameState {
@@ -52,7 +55,7 @@ impl GameState {
     }
 
     pub fn is_last_question(&self) -> bool {
-        self.current_question == QUESTIONS.len() - 1
+        self.current_question == self.game_questions.len() - 1
     }
 
     /// Back to question 1, game unlocked.
@@ -79,7 +82,13 @@ impl WhoWantsToBeAMillionaireWindow {
 
     pub(crate) fn start_game(&self) {
         let widgets = self.widgets();
-        self.state().borrow_mut().reset();
+        let selected = game_questions();
+        widgets.set_ladder(&selected);
+
+        let mut state = self.state().borrow_mut();
+        state.reset();
+        state.game_questions = selected;
+        drop(state);
 
         widgets.btn_fifty_fifty.set_visible(true);
         widgets.btn_call.set_visible(true);
@@ -91,17 +100,19 @@ impl WhoWantsToBeAMillionaireWindow {
 
     fn show_current_question(&self) {
         let widgets = self.widgets();
-        let current = self.state().borrow().current_question();
-        let question = &QUESTIONS[current];
+        let state = self.state().borrow();
+        let current = state.current_question();
+        let question = &state.game_questions[current];
 
-        widgets.lbl_question.set_text(question.question);
-        for (label, answer) in widgets.answer_labels.iter().zip(question.answers) {
+        widgets.lbl_question.set_text(question.question.as_str());
+        for (label, answer) in widgets.answer_labels.iter().zip(&question.answers) {
             label.set_text(answer);
         }
 
         // Highlight the current rung of the money ladder.
-        for (index, label) in widgets.lbl_ladder.iter().enumerate() {
-            if QUESTIONS.len() - 1 - index == current {
+        let ladder = widgets.lbl_ladder.borrow();
+        for (index, label) in ladder.iter().enumerate() {
+            if state.game_questions.len() - 1 - index == current {
                 label.add_css_class("current");
             } else {
                 label.remove_css_class("current");
@@ -147,8 +158,8 @@ impl WhoWantsToBeAMillionaireWindow {
         let button = &widgets.answer_buttons[index];
         button.remove_css_class("btn-answer-pulse");
 
-        let is_correct =
-            QUESTIONS[self.state().borrow().current_question()].correct_index() == index;
+        let state = self.state().borrow();
+        let is_correct = state.game_questions[state.current_question()].correct_index() == index;
 
         if is_correct {
             button.add_css_class(CORRECT_CLASSES[index]);
@@ -164,9 +175,11 @@ impl WhoWantsToBeAMillionaireWindow {
         let widgets = self.widgets();
         let mut state = self.state().borrow_mut();
 
-        widgets
-            .lbl_money
-            .set_text(QUESTIONS[state.current_question()].money_earned_if_answered);
+        widgets.lbl_money.set_text(
+            state.game_questions[state.current_question()]
+                .money_earned_if_answered
+                .as_str(),
+        );
 
         if state.is_last_question() {
             drop(state);
@@ -184,16 +197,10 @@ impl WhoWantsToBeAMillionaireWindow {
 
     #[doc(hidden)]
     pub fn on_wrong_answer(&self) {
-        let widgets = self.widgets();
-        self.state().borrow_mut().reset();
-
+        // A new game: clear the board and start again with a fresh
+        // question sample.
         self.reset_view();
-        widgets.lbl_money.set_text("£0");
-        self.show_current_question();
-
-        widgets.btn_call.set_visible(true);
-        widgets.btn_fifty_fifty.set_visible(true);
-        widgets.btn_audience.set_visible(true);
+        self.start_game();
     }
 
     fn show_win_screen(&self) {
@@ -201,9 +208,17 @@ impl WhoWantsToBeAMillionaireWindow {
 
         let widgets = self.widgets();
         widgets.lbl_info.add_css_class("highlight");
-        widgets
-            .lbl_info
-            .set_text("Congratulations! You have won £1 million, don't spend it all at once.");
+        // The prize is whatever the last question in the set pays out —
+        // custom question files may not end at £1 million.
+        let state = self.state().borrow();
+        let prize = &state
+            .game_questions
+            .last()
+            .expect("a game always has questions")
+            .money_earned_if_answered;
+        widgets.lbl_info.set_text(&format!(
+            "Congratulations! You have won {prize}, don't spend it all at once."
+        ));
         widgets.lbl_info.set_visible(true);
     }
 
@@ -215,8 +230,12 @@ impl WhoWantsToBeAMillionaireWindow {
 
         self.widgets().lifeline_sound.play();
 
-        let question = &QUESTIONS[self.state().borrow().current_question()];
-        self.show_lifeline_text(&self.widgets().btn_call, question.lifeline_call_answer);
+        let state = self.state().borrow();
+        let question = &state.game_questions[state.current_question()];
+        self.show_lifeline_text(
+            &self.widgets().btn_call,
+            question.lifeline_call_answer.as_str(),
+        );
     }
 
     #[doc(hidden)]
@@ -227,10 +246,11 @@ impl WhoWantsToBeAMillionaireWindow {
 
         self.widgets().lifeline_sound.play();
 
-        let question = &QUESTIONS[self.state().borrow().current_question()];
+        let state = self.state().borrow();
+        let question = &state.game_questions[state.current_question()];
         self.show_lifeline_text(
             &self.widgets().btn_audience,
-            question.lifeline_audience_answer,
+            question.lifeline_audience_answer.as_str(),
         );
     }
 
@@ -249,7 +269,8 @@ impl WhoWantsToBeAMillionaireWindow {
 
         self.widgets().lifeline_sound.play();
 
-        let question = &QUESTIONS[self.state().borrow().current_question()];
+        let state = self.state().borrow();
+        let question = &state.game_questions[state.current_question()];
         for hidden in question.lifeline_fifty_fifty_hide {
             self.answer_button(hidden).set_visible(false);
         }

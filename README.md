@@ -8,8 +8,10 @@
 A simple version of the popular quiz game, written in **Rust** with
 **gtk-rs** and **libadwaita**.
 
-There are 10 hardcoded questions in a fixed order, no time limit, and
-three lifelines: 50/50, phone a friend and ask the audience.
+The game ships with 10 questions played in a fixed order, no time limit,
+and three lifelines: 50/50, phone a friend and ask the audience. The
+questions can be replaced with your own — see
+[Custom questions](#custom-questions).
 
 The game sports a dark navy "game show" look drawn entirely in GTK CSS:
 glossy answer bars with hexagon letter badges, a gold prize ladder on the
@@ -43,8 +45,54 @@ cargo run
 `cargo run` builds and
 launches the game (debug build).
 
-The stylesheet and images are compiled into the binary, so the game can
-be launched from any working directory.
+The stylesheet, images, sounds and the packaged questions file are
+compiled into the binary, so the game can be launched from any working
+directory.
+
+## Custom questions
+
+To play your own questions, put a `questions.toml` in the game's user
+data directory:
+
+- native install: `~/.local/share/io.github.angeloorru.whoWantsToBeAMillionaire/questions.toml`
+- flatpak: `~/.var/app/io.github.angeloorru.whoWantsToBeAMillionaire/data/questions.toml`
+
+```toml
+[[questions]]
+question = "Which of these names is not in the title of a Shakespeare play?"
+answers = ["Hamlet", "Romeo", "Macbeth", "Darren"]
+correct_answer = "D"
+money_earned_if_answered = "£100,000"
+lifeline_fifty_fifty_hide = ["A", "B"]
+lifeline_call_answer = "I know that Hamlet and Romeo\n are but Darren looks like\n it could be the one that is not."
+lifeline_audience_answer = "The audience has voted:\nA: 2%\nB: 7%\nC: 38%\nD: 53%"
+
+[[questions]]
+question = "What sort of animal is Walt Disney's Dumbo?"
+answers = ["Deer", "Rabbit", "Elephant", "Donkey"]
+correct_answer = "C"
+money_earned_if_answered = "£200,000"
+lifeline_fifty_fifty_hide = ["A", "D"]
+lifeline_call_answer = "Dumbo was the Elephant,\n wasn't it?"
+lifeline_audience_answer = "The audience has voted:\nA: 7%\nB: 3%\nC: 80%\nD: 10%"
+```
+
+Add one `[[questions]]` block per question, like above. The rules:
+
+- `answers` must list exactly four texts (A, B, C, D)
+- `correct_answer` must be one of `A`–`D`
+- `lifeline_fifty_fifty_hide` must hold two distinct letters, neither of
+  them the correct answer
+- `money_earned_if_answered` must start with `£` — the game is not
+  localised yet, so the prize is shown exactly as written
+- `\n` in the lifeline texts renders as a line break
+
+A game plays 10 questions: files with more than 10 questions get a
+random pick of 10 on every new game (played in file order, so a
+difficulty progression survives), and files with fewer play in full.
+The money ladder, the prize and the win message follow the set. A file
+that is missing or invalid is ignored with a warning, and the game falls
+back to the built-in questions.
 
 ## Tests and checks
 
@@ -86,12 +134,16 @@ every push and pull request — see `.github/workflows/ci.yml`.
 ## Structure
 
 - `src/lib.rs` — the game as a library (public API used by the binary and the tests)
-- `src/main.rs` — thin binary: dark color scheme, stylesheet, quit action
-- `src/window.rs` — the window UI (built in code) and all gameplay logic
-- `src/questions.rs` — the hardcoded questions
+- `src/main.rs` — thin binary that runs the library
+- `src/window.rs` — the game window and the public API (widgets, game flow, layout and sounds are re-exported from here)
+- `src/widgets.rs` — the UI, built in code
+- `src/game.rs` — the game state and flow (answers, verdicts, lifelines)
+- `src/board_layout.rs` — the custom layout manager that scales the board with the window
+- `src/sound.rs` — one-shot answer and lifeline sounds
+- `src/questions.rs` — the questions: loaded from the user's data directory or the bundled TOML file, with the embedded set as fallback
 - `build.rs` — compiles `data/resources.gresource.xml` into the GResource bundle embedded in the binary
 - `tests/` — integration tests that drive the game through its public API (`cargo test`)
-- `data/resources/` — source assets compiled into the binary: the stylesheet, the generated studio background, the letter badges and the lifeline icons (Kenney CC0 — see `img/KENNEY-CREDITS.txt`)
+- `data/resources/` — source assets compiled into the binary: the stylesheet, the generated studio background, the letter badges, the lifeline icons (Kenney CC0 — see `img/KENNEY-CREDITS.txt`), the sounds and the packaged `questions.toml`
 - `data/` — desktop file, appdata and icons for packaging
 - `translations/` — gettext scaffolding (currently empty)
 

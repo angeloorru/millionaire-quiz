@@ -3,7 +3,7 @@
 
 use gtk::prelude::*;
 use std::time::{Duration, Instant};
-use who_wants_to_be_a_millionaire::questions::QUESTIONS;
+use who_wants_to_be_a_millionaire::questions::embedded_questions;
 use who_wants_to_be_a_millionaire::window::{
     answer_letter, WhoWantsToBeAMillionaireWindow, Widgets, CORRECT_CLASSES, INCORRECT_CLASSES,
 };
@@ -11,6 +11,12 @@ use who_wants_to_be_a_millionaire::window::{
 fn init() {
     static INIT: std::sync::Once = std::sync::Once::new();
     INIT.call_once(|| {
+        // Point the user data dir at a scratch dir so the tests never
+        // pick up a real user's questions file.
+        std::env::set_var(
+            "XDG_DATA_HOME",
+            std::env::temp_dir().join("wwtbam-test-data"),
+        );
         gtk::init().expect("failed to initialize GTK");
         adw::init().expect("failed to initialize Adwaita");
     });
@@ -71,7 +77,10 @@ fn answer_flow_runs_with_real_timers(app: &adw::Application) {
     );
 
     assert_eq!(widgets.lbl_money.text().as_str(), "£100,000");
-    assert_eq!(widgets.lbl_question.text().as_str(), QUESTIONS[1].question);
+    assert_eq!(
+        widgets.lbl_question.text().as_str(),
+        embedded_questions()[1].question
+    );
     assert!(
         !widgets.answer_buttons[3].has_css_class("btn-answer-pulse"),
         "pulse class left behind"
@@ -100,7 +109,10 @@ fn wrong_answer_flow_runs_with_real_timers(app: &adw::Application) {
     );
 
     assert_eq!(widgets.lbl_money.text().as_str(), "£0");
-    assert_eq!(widgets.lbl_question.text().as_str(), QUESTIONS[0].question);
+    assert_eq!(
+        widgets.lbl_question.text().as_str(),
+        embedded_questions()[0].question
+    );
     assert!(
         !widgets.answer_buttons[0].has_css_class(INCORRECT_CLASSES[0]),
         "highlight not cleared after restarting"
@@ -112,8 +124,14 @@ fn activate_sets_up_the_game(app: &adw::Application) {
     let window = who_wants_to_be_a_millionaire::activate(app);
 
     // A wrong resource prefix fails silently at runtime (GTK just warns),
-    // so assert the stylesheet and sounds made it into the binary.
-    for path in ["style.css", "sounds/click-a.ogg", "sounds/tap-b.ogg"] {
+    // so assert the stylesheet, sounds and questions made it into the
+    // binary.
+    for path in [
+        "style.css",
+        "sounds/click-a.ogg",
+        "sounds/tap-b.ogg",
+        "questions.toml",
+    ] {
         let data = gtk::gio::resources_lookup_data(
             &format!("{}/{}", who_wants_to_be_a_millionaire::RESOURCE_BASE, path),
             gtk::gio::ResourceLookupFlags::NONE,
@@ -130,7 +148,19 @@ fn activate_sets_up_the_game(app: &adw::Application) {
         "activate() did not force the dark color scheme"
     );
     assert_eq!(widgets.lbl_money.text().as_str(), "£0");
-    assert_eq!(widgets.lbl_question.text().as_str(), QUESTIONS[0].question);
+
+    // A game plays at most 10 questions, sampled from the bank.
+    assert_eq!(window.state().borrow().game_questions.len(), 10);
+    assert_eq!(
+        widgets.lbl_ladder.borrow().len(),
+        10,
+        "the ladder does not match the sampled question set"
+    );
+
+    assert_eq!(
+        widgets.lbl_question.text().as_str(),
+        embedded_questions()[0].question
+    );
 }
 
 /// The application built for `run()` has its quit action and shortcut.
@@ -157,7 +187,7 @@ fn fifty_fifty_hides_exactly_two_wrong_answers(app: &adw::Application) {
     let window = WhoWantsToBeAMillionaireWindow::new(app);
     let widgets = window.widgets();
 
-    for (question_index, question) in QUESTIONS.iter().enumerate() {
+    for (question_index, question) in embedded_questions().iter().enumerate() {
         // Reset the UI to a fresh state for this question.
         for button in &widgets.answer_buttons {
             button.set_visible(true);
@@ -220,10 +250,13 @@ fn correct_answer_advances_to_next_question(app: &adw::Application) {
     drop(state);
 
     assert_eq!(widgets.lbl_money.text().as_str(), "£100,000");
-    assert_eq!(widgets.lbl_question.text().as_str(), QUESTIONS[1].question);
+    assert_eq!(
+        widgets.lbl_question.text().as_str(),
+        embedded_questions()[1].question
+    );
     assert_eq!(
         widgets.answer_labels[2].text().as_str(),
-        QUESTIONS[1].answers[2]
+        embedded_questions()[1].answers[2]
     );
 
     for (index, button) in widgets.answer_buttons.iter().enumerate() {
@@ -262,7 +295,10 @@ fn wrong_answer_restarts_the_game(app: &adw::Application) {
     drop(state);
 
     assert_eq!(widgets.lbl_money.text().as_str(), "£0");
-    assert_eq!(widgets.lbl_question.text().as_str(), QUESTIONS[0].question);
+    assert_eq!(
+        widgets.lbl_question.text().as_str(),
+        embedded_questions()[0].question
+    );
 
     for (index, button) in widgets.answer_buttons.iter().enumerate() {
         assert!(
@@ -295,7 +331,7 @@ fn last_correct_answer_wins(app: &adw::Application) {
     let widgets = window.widgets();
 
     let mut state = window.state().borrow_mut();
-    state.current_question = QUESTIONS.len() - 1;
+    state.current_question = embedded_questions().len() - 1;
     // In the real flow the answer click has already locked the game.
     state.lock();
     drop(state);
@@ -374,7 +410,7 @@ fn call_and_audience_lifelines_show_their_text(app: &adw::Application) {
     );
     assert_eq!(
         widgets.lbl_lifeline_answer.text().as_str(),
-        QUESTIONS[0].lifeline_call_answer
+        embedded_questions()[0].lifeline_call_answer
     );
 
     widgets.btn_audience.emit_clicked();
@@ -384,7 +420,7 @@ fn call_and_audience_lifelines_show_their_text(app: &adw::Application) {
     );
     assert_eq!(
         widgets.lbl_lifeline_answer.text().as_str(),
-        QUESTIONS[0].lifeline_audience_answer
+        embedded_questions()[0].lifeline_audience_answer
     );
 }
 
@@ -430,9 +466,10 @@ fn money_ladder_highlights_the_current_question(app: &adw::Application) {
     let window = WhoWantsToBeAMillionaireWindow::new(app);
     let widgets = window.widgets();
 
-    // The ladder lists the prizes highest first (QUESTIONS reversed).
+    // The ladder lists the prizes highest first (the questions reversed).
     let is_highlighted = |question_index: usize| {
-        widgets.lbl_ladder[QUESTIONS.len() - 1 - question_index].has_css_class("current")
+        widgets.lbl_ladder.borrow()[embedded_questions().len() - 1 - question_index]
+            .has_css_class("current")
     };
     assert!(is_highlighted(0), "first rung not highlighted at the start");
     assert!(!is_highlighted(1), "second rung highlighted at the start");
@@ -526,7 +563,7 @@ fn resizing_rescales_the_board_without_resizing_the_window(app: &adw::Applicatio
     // Answering a question changes the labels; the window size must
     // not follow them (the feedback loop that made the window zoom).
     let (width, height) = (window.width(), window.height());
-    let correct = QUESTIONS[0].correct_index();
+    let correct = embedded_questions()[0].correct_index();
     widgets.answer_buttons[correct].emit_clicked();
     assert!(
         wait_until(Instant::now() + Duration::from_secs(6), || window

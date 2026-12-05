@@ -15,7 +15,7 @@ use gtk::glib;
 use gtk::prelude::*;
 use window::WhoWantsToBeAMillionaireWindow;
 
-const APPLICATION_ID: &str = "io.github.angeloorru.whoWantsToBeAMillionaire";
+pub(crate) const APPLICATION_ID: &str = "io.github.angeloorru.whoWantsToBeAMillionaire";
 
 /// The GResource path prefix of the assets compiled in by `build.rs`;
 /// must match `data/resources.gresource.xml`.

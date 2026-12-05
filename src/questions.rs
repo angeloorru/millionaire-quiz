@@ -1,14 +1,37 @@
-// Ten hardcoded questions.
+//! The questions and the bank that provides them: the user's file in
+//! the data directory, the packaged TOML resource, or the embedded
+//! fallback set — whichever is the first that parses.
 
-pub struct Question {
-    pub question: &'static str,
-    pub answers: [&'static str; 4],
-    pub correct_answer: char,
-    pub money_earned_if_answered: &'static str,
-    pub lifeline_fifty_fifty_hide: [char; 2],
-    pub lifeline_call_answer: &'static str,
-    pub lifeline_audience_answer: &'static str,
+use gtk::glib;
+use serde::Deserialize;
+use std::path::Path;
+use std::sync::{LazyLock, OnceLock};
+
+use crate::{APPLICATION_ID, RESOURCE_BASE};
+
+/// The TOML top level: a `[[questions]]` list. The key defaults to an
+/// empty list so a missing `questions` key is reported as an empty set
+/// rather than a parse error.
+#[derive(Deserialize)]
+struct QuestionsFile {
+    #[serde(default)]
+    questions: Vec<Question>,
 }
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Question {
+    pub question: String,
+    pub answers: [String; 4],
+    pub correct_answer: char,
+    pub money_earned_if_answered: String,
+    pub lifeline_fifty_fifty_hide: [char; 2],
+    pub lifeline_call_answer: String,
+    pub lifeline_audience_answer: String,
+}
+
+/// The number of questions in one game: bigger sets are sampled down to
+/// this many, smaller sets play in full.
+pub const GAME_QUESTION_COUNT: usize = 10;
 
 /// The answer letter ('A'..='D') for an answer button index.
 pub fn answer_letter(index: usize) -> char {
@@ -25,97 +48,268 @@ impl Question {
     pub fn correct_index(&self) -> usize {
         answer_index(self.correct_answer)
     }
+
+    /// Check the data invariants the game relies on. Returns the first
+    /// problem found.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.question.trim().is_empty() {
+            return Err("the question text is empty".to_owned());
+        }
+        if self.answers.iter().any(|answer| answer.trim().is_empty()) {
+            return Err("an answer is empty".to_owned());
+        }
+        if !('A'..='D').contains(&self.correct_answer) {
+            return Err(format!(
+                "the correct answer {} is not A-D",
+                self.correct_answer
+            ));
+        }
+        if !self.money_earned_if_answered.starts_with('£') {
+            return Err("the money does not start with '£'".to_owned());
+        }
+        let [first, second] = self.lifeline_fifty_fifty_hide;
+        if first == second {
+            return Err("the 50/50 lifeline hides the same answer twice".to_owned());
+        }
+        for hidden in [first, second] {
+            if !('A'..='D').contains(&hidden) {
+                return Err(format!("the 50/50 lifeline hides invalid answer {hidden}"));
+            }
+            if hidden == self.correct_answer {
+                return Err("the 50/50 lifeline hides the correct answer".to_owned());
+            }
+        }
+        if self.lifeline_call_answer.trim().is_empty()
+            || self.lifeline_audience_answer.trim().is_empty()
+        {
+            return Err("a lifeline answer is empty".to_owned());
+        }
+        Ok(())
+    }
 }
 
-pub const QUESTIONS: [Question; 10] = [
-    Question {
-        question: "Which of these names is not in the title of a Shakespeare play?",
-        answers: ["Hamlet", "Romeo", "Macbeth", "Darren"],
-        correct_answer: 'D',
-        money_earned_if_answered: "£100,000",
-        lifeline_fifty_fifty_hide: ['A', 'B'],
-        lifeline_call_answer: "I know that Hamlet and Romeo\n are but Darren looks like\n it could be the one that is not.",
-        lifeline_audience_answer: "The audience has voted:\nA: 2%\nB: 7%\nC: 38%\nD: 53%",
-    },
-    Question {
-        question: "What sort of animal is Walt Disney's Dumbo?",
-        answers: ["Deer", "Rabbit", "Elephant", "Donkey"],
-        correct_answer: 'C',
-        money_earned_if_answered: "£200,000",
-        lifeline_fifty_fifty_hide: ['A', 'D'],
-        lifeline_call_answer: "Dumbo was the Elephant,\n wasn't it?",
-        lifeline_audience_answer: "The audience has voted:\nA: 7%\nB: 3%\nC: 80%\nD: 10%",
-    },
-    Question {
-        question: "What does the word loquacious mean?",
-        answers: ["Angry", "Chatty", "Beautiful", "Shy"],
-        correct_answer: 'B',
-        money_earned_if_answered: "£300,000",
-        lifeline_fifty_fifty_hide: ['C', 'D'],
-        lifeline_call_answer: "Hmm, I don't know... But\n if I had to guess I would\n say chatty.",
-        lifeline_audience_answer: "The audience has voted:\nA: 3%\nB: 87%\nC: 4%\nD: 6%",
-    },
-    Question {
-        question: "The Ancient Incan Ruins Of Machu Picchu Are In Which Country?",
-        answers: ["Peru", "Argentina", "Chile", "Mexico"],
-        correct_answer: 'A',
-        money_earned_if_answered: "£400,000",
-        lifeline_fifty_fifty_hide: ['C', 'D'],
-        lifeline_call_answer: "I saw this on Discovery channel\n - it's in Peru.",
-        lifeline_audience_answer: "The audience has voted:\nA: 51%\nB: 30%\nC: 13%\nD: 21%",
-    },
-    Question {
-        question: "Construction of which of these famous landmarks was completed first?",
-        answers: ["Empire State Building", "Royal Albert Hall", "Eiffel Tower", "Big Ben Clock Tower"],
-        correct_answer: 'D',
-        money_earned_if_answered: "£500,000",
-        lifeline_fifty_fifty_hide: ['A', 'B'],
-        lifeline_call_answer: "To be honest, I really don't know.\n My wild guess is the Eiffel Tower.",
-        lifeline_audience_answer: "The audience has voted:\nA: 9%\nB: 7%\nC: 24%\nD: 62%",
-    },
-    Question {
-        question: "What is the Celsius equivalent of 77 degrees Fahrenheit?",
-        answers: ["15", "20", "25", "30"],
-        correct_answer: 'C',
-        money_earned_if_answered: "£600,000",
-        lifeline_fifty_fifty_hide: ['D', 'B'],
-        lifeline_call_answer: "I think that 100 F is about 30 in\n celsius. So I will say 15.",
-        lifeline_audience_answer: "The audience has voted:\nA: 11%\nB: 21%\nC: 59%\nD: 9%",
-    },
-    Question {
-        question: "The word \"aristocracy\" literally means power in the hands of whom?",
-        answers: ["The few", "The best", "The barons", "The rich"],
-        correct_answer: 'A',
-        money_earned_if_answered: "£700,000",
-        lifeline_fifty_fifty_hide: ['B', 'C'],
-        lifeline_call_answer: "I know it's not the best. I think\n it's the few or the rich.",
-        lifeline_audience_answer: "The audience has voted:\nA: 85%\nB: 3%\nC: 27%\nD: 16%",
-    },
-    Question {
-        question: "A sports team playing in its own arena is said to have what type of advantage?",
-        answers: ["Homecoming", "Home depot", "Home court", "Home sweet home"],
-        correct_answer: 'C',
-        money_earned_if_answered: "£800,000",
-        lifeline_fifty_fifty_hide: ['D', 'A'],
-        lifeline_call_answer: "I'm pretty sure it's home court.",
-        lifeline_audience_answer: "The audience has voted:\nA: 1%\nB: 0%\nC: 99%\nD: 0%",
-    },
-    Question {
-        question: "In which of these games do players use a paddle to hit the ball?",
-        answers: ["Ping-Pong", "Water polo", "Shuffleboard", "Football"],
-        correct_answer: 'A',
-        money_earned_if_answered: "£900,000",
-        lifeline_fifty_fifty_hide: ['B', 'D'],
-        lifeline_call_answer: "I don't know what Shuffleboard\n is but that would be my answer.",
-        lifeline_audience_answer: "The audience has voted:\nA: 90%\nB: 2%\nC: 3%\nD: 5%",
-    },
-    Question {
-        question: "A dermatologist is best suited to treat which of these medical conditions?",
-        answers: ["Headache", "Cavity", "Heart murmur", "Skin rash"],
-        correct_answer: 'D',
-        money_earned_if_answered: "£1,000,000",
-        lifeline_fifty_fifty_hide: ['C', 'A'],
-        lifeline_call_answer: "It's definitely a heart murmur.\n Just kidding, I think derma\n means skin.",
-        lifeline_audience_answer: "The audience has voted:\nA: 19%\nB: 28%\nC: 14%\nD: 58%",
-    },
-];
+/// The questions the game plays: the user file if it parses, otherwise
+/// the packaged TOML resource, otherwise the embedded set.
+pub(crate) fn questions() -> &'static [Question] {
+    static BANK: OnceLock<Vec<Question>> = OnceLock::new();
+    BANK.get_or_init(|| {
+        user_file_questions()
+            .or_else(packaged_questions)
+            .unwrap_or_else(|| embedded_questions().to_vec())
+    })
+}
+
+/// The user's questions file: `~/.local/share/<application_id>/questions.toml`.
+/// `None` when it is missing or invalid — a warning is printed in the
+/// latter case.
+fn user_file_questions() -> Option<Vec<Question>> {
+    let path = glib::user_data_dir()
+        .join(APPLICATION_ID)
+        .join("questions.toml");
+    match load_questions_from_path(&path) {
+        Ok(questions) => Some(questions),
+        Err(error) if path.exists() => {
+            eprintln!(
+                "Ignoring invalid questions file {}: {error}",
+                path.display()
+            );
+            None
+        }
+        Err(_) => None,
+    }
+}
+
+/// The `questions.toml` compiled into the GResource bundle by `build.rs`.
+fn packaged_questions() -> Option<Vec<Question>> {
+    let bytes = gtk::gio::resources_lookup_data(
+        &format!("{RESOURCE_BASE}/questions.toml"),
+        gtk::gio::ResourceLookupFlags::NONE,
+    )
+    .ok()?;
+    let text = String::from_utf8_lossy(&bytes);
+    match parse_and_validate(&text) {
+        Ok(questions) => Some(questions),
+        Err(error) => {
+            eprintln!("Ignoring invalid packaged questions: {error}");
+            None
+        }
+    }
+}
+
+/// Read, parse and validate the question set in `path`. Public
+/// (doc-hidden) for the tests.
+#[doc(hidden)]
+pub fn load_questions_from_path(path: &Path) -> Result<Vec<Question>, String> {
+    let text = std::fs::read_to_string(path).map_err(|error| error.to_string())?;
+    parse_and_validate(&text)
+}
+
+/// The questions for one game, drawn from the loaded bank.
+pub(crate) fn game_questions() -> Vec<Question> {
+    pick_questions(questions(), GAME_QUESTION_COUNT)
+}
+
+/// Pick `count` questions from `pool` for one game. Pools of `count` or
+/// fewer play in full, in file order; bigger pools are sampled at random
+/// — a partial Fisher–Yates shuffle over the indices — and the picked
+/// questions keep their file order, so a difficulty progression survives
+/// the sampling. Public (doc-hidden) for the tests.
+#[doc(hidden)]
+pub fn pick_questions(pool: &[Question], count: usize) -> Vec<Question> {
+    if pool.len() <= count {
+        return pool.to_vec();
+    }
+    let mut indices: Vec<usize> = (0..pool.len()).collect();
+    for i in 0..count {
+        let j = i + glib::random_int_range(0, (indices.len() - i) as i32) as usize;
+        indices.swap(i, j);
+    }
+    let mut picked = indices[..count].to_vec();
+    picked.sort_unstable();
+    picked.iter().map(|&index| pool[index].clone()).collect()
+}
+
+/// Parse the TOML question set and check every question.
+fn parse_and_validate(text: &str) -> Result<Vec<Question>, String> {
+    let file: QuestionsFile = toml::from_str(text).map_err(|error| error.to_string())?;
+    if file.questions.is_empty() {
+        return Err("the question set is empty".to_owned());
+    }
+    for (index, question) in file.questions.iter().enumerate() {
+        question
+            .validate()
+            .map_err(|error| format!("question {index}: {error}"))?;
+    }
+    Ok(file.questions)
+}
+
+/// The questions compiled into the binary: the last-resort fallback when
+/// neither the user file nor the packaged file is usable.
+pub fn embedded_questions() -> &'static [Question] {
+    static EMBEDDED: LazyLock<Vec<Question>> = LazyLock::new(|| {
+        vec![
+            Question {
+                question: "Which of these names is not in the title of a Shakespeare play?"
+                    .to_owned(),
+                answers: ["Hamlet", "Romeo", "Macbeth", "Darren"].map(str::to_owned),
+                correct_answer: 'D',
+                money_earned_if_answered: "£100,000".to_owned(),
+                lifeline_fifty_fifty_hide: ['A', 'B'],
+                lifeline_call_answer: "I know that Hamlet and Romeo\n are but Darren looks like\n it could be the one that is not."
+                    .to_owned(),
+                lifeline_audience_answer: "The audience has voted:\nA: 2%\nB: 7%\nC: 38%\nD: 53%"
+                    .to_owned(),
+            },
+            Question {
+                question: "What sort of animal is Walt Disney's Dumbo?".to_owned(),
+                answers: ["Deer", "Rabbit", "Elephant", "Donkey"].map(str::to_owned),
+                correct_answer: 'C',
+                money_earned_if_answered: "£200,000".to_owned(),
+                lifeline_fifty_fifty_hide: ['A', 'D'],
+                lifeline_call_answer: "Dumbo was the Elephant,\n wasn't it?".to_owned(),
+                lifeline_audience_answer: "The audience has voted:\nA: 7%\nB: 3%\nC: 80%\nD: 10%"
+                    .to_owned(),
+            },
+            Question {
+                question: "What does the word loquacious mean?".to_owned(),
+                answers: ["Angry", "Chatty", "Beautiful", "Shy"].map(str::to_owned),
+                correct_answer: 'B',
+                money_earned_if_answered: "£300,000".to_owned(),
+                lifeline_fifty_fifty_hide: ['C', 'D'],
+                lifeline_call_answer: "Hmm, I don't know... But\n if I had to guess I would\n say chatty."
+                    .to_owned(),
+                lifeline_audience_answer: "The audience has voted:\nA: 3%\nB: 87%\nC: 4%\nD: 6%"
+                    .to_owned(),
+            },
+            Question {
+                question: "The Ancient Incan Ruins Of Machu Picchu Are In Which Country?"
+                    .to_owned(),
+                answers: ["Peru", "Argentina", "Chile", "Mexico"].map(str::to_owned),
+                correct_answer: 'A',
+                money_earned_if_answered: "£400,000".to_owned(),
+                lifeline_fifty_fifty_hide: ['C', 'D'],
+                lifeline_call_answer: "I saw this on Discovery channel\n - it's in Peru.".to_owned(),
+                lifeline_audience_answer:
+                    "The audience has voted:\nA: 51%\nB: 30%\nC: 13%\nD: 21%".to_owned(),
+            },
+            Question {
+                question: "Construction of which of these famous landmarks was completed first?"
+                    .to_owned(),
+                answers: [
+                    "Empire State Building".to_owned(),
+                    "Royal Albert Hall".to_owned(),
+                    "Eiffel Tower".to_owned(),
+                    "Big Ben Clock Tower".to_owned(),
+                ],
+                correct_answer: 'D',
+                money_earned_if_answered: "£500,000".to_owned(),
+                lifeline_fifty_fifty_hide: ['A', 'B'],
+                lifeline_call_answer: "To be honest, I really don't know.\n My wild guess is the Eiffel Tower."
+                    .to_owned(),
+                lifeline_audience_answer: "The audience has voted:\nA: 9%\nB: 7%\nC: 24%\nD: 62%"
+                    .to_owned(),
+            },
+            Question {
+                question: "What is the Celsius equivalent of 77 degrees Fahrenheit?".to_owned(),
+                answers: ["15", "20", "25", "30"].map(str::to_owned),
+                correct_answer: 'C',
+                money_earned_if_answered: "£600,000".to_owned(),
+                lifeline_fifty_fifty_hide: ['D', 'B'],
+                lifeline_call_answer: "I think that 100 F is about 30 in\n celsius. So I will say 15."
+                    .to_owned(),
+                lifeline_audience_answer:
+                    "The audience has voted:\nA: 11%\nB: 21%\nC: 59%\nD: 9%".to_owned(),
+            },
+            Question {
+                question: "The word \"aristocracy\" literally means power in the hands of whom?"
+                    .to_owned(),
+                answers: ["The few", "The best", "The barons", "The rich"].map(str::to_owned),
+                correct_answer: 'A',
+                money_earned_if_answered: "£700,000".to_owned(),
+                lifeline_fifty_fifty_hide: ['B', 'C'],
+                lifeline_call_answer: "I know it's not the best. I think\n it's the few or the rich."
+                    .to_owned(),
+                lifeline_audience_answer:
+                    "The audience has voted:\nA: 85%\nB: 3%\nC: 27%\nD: 16%".to_owned(),
+            },
+            Question {
+                question: "A sports team playing in its own arena is said to have what type of advantage?"
+                    .to_owned(),
+                answers: ["Homecoming", "Home depot", "Home court", "Home sweet home"]
+                    .map(str::to_owned),
+                correct_answer: 'C',
+                money_earned_if_answered: "£800,000".to_owned(),
+                lifeline_fifty_fifty_hide: ['D', 'A'],
+                lifeline_call_answer: "I'm pretty sure it's home court.".to_owned(),
+                lifeline_audience_answer:
+                    "The audience has voted:\nA: 1%\nB: 0%\nC: 99%\nD: 0%".to_owned(),
+            },
+            Question {
+                question: "In which of these games do players use a paddle to hit the ball?"
+                    .to_owned(),
+                answers: ["Ping-Pong", "Water polo", "Shuffleboard", "Football"]
+                    .map(str::to_owned),
+                correct_answer: 'A',
+                money_earned_if_answered: "£900,000".to_owned(),
+                lifeline_fifty_fifty_hide: ['B', 'D'],
+                lifeline_call_answer: "I don't know what Shuffleboard\n is but that would be my answer."
+                    .to_owned(),
+                lifeline_audience_answer: "The audience has voted:\nA: 90%\nB: 2%\nC: 3%\nD: 5%"
+                    .to_owned(),
+            },
+            Question {
+                question: "A dermatologist is best suited to treat which of these medical conditions?"
+                    .to_owned(),
+                answers: ["Headache", "Cavity", "Heart murmur", "Skin rash"].map(str::to_owned),
+                correct_answer: 'D',
+                money_earned_if_answered: "£1,000,000".to_owned(),
+                lifeline_fifty_fifty_hide: ['C', 'A'],
+                lifeline_call_answer: "It's definitely a heart murmur.\n Just kidding, I think derma\n means skin."
+                    .to_owned(),
+                lifeline_audience_answer:
+                    "The audience has voted:\nA: 19%\nB: 28%\nC: 14%\nD: 58%".to_owned(),
+            },
+        ]
+    });
+    &EMBEDDED
+}
