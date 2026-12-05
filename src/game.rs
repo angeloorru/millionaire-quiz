@@ -207,6 +207,9 @@ impl WhoWantsToBeAMillionaireWindow {
         self.add_css_class("bg-sparks");
 
         let widgets = self.widgets();
+        // The win message overlaps the lifeline answer area, so any
+        // lingering phone/audience text must go.
+        widgets.lbl_lifeline_answer.set_visible(false);
         widgets.lbl_info.add_css_class("highlight");
         // The prize is whatever the last question in the set pays out —
         // custom question files may not end at £1 million.

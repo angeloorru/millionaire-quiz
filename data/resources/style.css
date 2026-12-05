@@ -11,15 +11,15 @@ window {
    stretches with it. It is a smooth gradient, so it stays clean at
    any size. */
 .board {
-    background-image: url("img/bg-studio.png");
+    background-image: url("img/background.jpg");
     background-repeat: no-repeat;
     background-size: 100% 100%;
 }
 
 /* Money ladder */
 .ladder {
-    background-color: rgba(255, 255, 255, 0.04);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    background-color: rgba(11, 19, 48, 0.6);
+    border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: 8px;
 }
 

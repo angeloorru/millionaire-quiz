@@ -330,11 +330,17 @@ fn last_correct_answer_wins(app: &adw::Application) {
     let window = WhoWantsToBeAMillionaireWindow::new(app);
     let widgets = window.widgets();
 
+    // A lifeline answer shown during the last question must not linger
+    // under the win message.
+    window.use_call_lifeline();
+    assert!(widgets.lbl_lifeline_answer.get_visible());
+
     let mut state = window.state().borrow_mut();
     state.current_question = embedded_questions().len() - 1;
     // In the real flow the answer click has already locked the game.
     state.lock();
     drop(state);
+
     window.on_correct_answer();
 
     assert_eq!(widgets.lbl_money.text().as_str(), "£1,000,000");
@@ -343,6 +349,10 @@ fn last_correct_answer_wins(app: &adw::Application) {
         "sparkle background missing"
     );
     assert!(widgets.lbl_info.get_visible(), "win message not shown");
+    assert!(
+        !widgets.lbl_lifeline_answer.get_visible(),
+        "lifeline answer stayed visible under the win message"
+    );
     assert!(
         widgets.lbl_info.has_css_class("highlight"),
         "win message not highlighted"
