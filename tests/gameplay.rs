@@ -34,6 +34,7 @@ fn gameplay_scenarios() {
     last_correct_answer_wins(&app);
     game_is_locked_until_verdict_is_revealed(&app);
     call_and_audience_lifelines_show_their_text(&app);
+    each_play_builds_a_fresh_media_stream(&app);
     answer_flow_runs_with_real_timers(&app);
     wrong_answer_flow_runs_with_real_timers(&app);
     money_ladder_highlights_the_current_question(&app);
@@ -111,13 +112,15 @@ fn activate_sets_up_the_game(app: &adw::Application) {
     let window = who_wants_to_be_a_millionaire::activate(app);
 
     // A wrong resource prefix fails silently at runtime (GTK just warns),
-    // so assert the stylesheet made it into the binary.
-    let css = gtk::gio::resources_lookup_data(
-        &format!("{}/style.css", who_wants_to_be_a_millionaire::RESOURCE_BASE),
-        gtk::gio::ResourceLookupFlags::NONE,
-    )
-    .expect("stylesheet GResource not registered");
-    assert!(!css.is_empty());
+    // so assert the stylesheet and sounds made it into the binary.
+    for path in ["style.css", "sounds/click-a.ogg", "sounds/tap-b.ogg"] {
+        let data = gtk::gio::resources_lookup_data(
+            &format!("{}/{}", who_wants_to_be_a_millionaire::RESOURCE_BASE, path),
+            gtk::gio::ResourceLookupFlags::NONE,
+        )
+        .unwrap_or_else(|_| panic!("GResource {path} not registered"));
+        assert!(!data.is_empty(), "GResource {path} is empty");
+    }
 
     let widgets = window.widgets();
 
@@ -382,6 +385,42 @@ fn call_and_audience_lifelines_show_their_text(app: &adw::Application) {
     assert_eq!(
         widgets.lbl_lifeline_answer.text().as_str(),
         QUESTIONS[0].lifeline_audience_answer
+    );
+}
+
+/// Each play must build a fresh media stream: replaying an ended
+/// `MediaStream` loses audio (the GStreamer sink does not restart
+/// properly after EOS), and the stream state still reports `playing`,
+/// so the fix is only observable through the stream identity.
+fn each_play_builds_a_fresh_media_stream(app: &adw::Application) {
+    let window = WhoWantsToBeAMillionaireWindow::new(app);
+    let widgets = window.widgets();
+
+    widgets.btn_call.emit_clicked();
+    let first_lifeline = widgets.lifeline_sound();
+    widgets.btn_audience.emit_clicked();
+    assert_ne!(
+        first_lifeline,
+        widgets.lifeline_sound(),
+        "lifeline replay reused the ended media stream"
+    );
+
+    let first_answer = widgets.answer_sound();
+    window.on_answer(3);
+    assert_ne!(
+        first_answer,
+        widgets.answer_sound(),
+        "answer click reused the ended media stream"
+    );
+
+    // A lifeline click ignored while the game is locked must not
+    // rebuild the stream.
+    let locked_lifeline = widgets.lifeline_sound();
+    widgets.btn_fifty_fifty.emit_clicked();
+    assert_eq!(
+        locked_lifeline,
+        widgets.lifeline_sound(),
+        "ignored lifeline click rebuilt the media stream"
     );
 }
 

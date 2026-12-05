@@ -32,6 +32,15 @@ pub fn answer_letter(index: usize) -> char {
     (b'A' + index as u8) as char
 }
 
+/// Play the sound at `path` under `RESOURCE_BASE`, building a fresh
+/// media stream each time: replaying an ended `MediaStream` loses audio
+/// (the GStreamer sink does not restart properly after EOS).
+fn play_sound(sound: &RefCell<gtk::MediaFile>, path: &str) {
+    let mut stream = sound.borrow_mut();
+    *stream = gtk::MediaFile::for_resource(&format!("{RESOURCE_BASE}/{path}"));
+    stream.play();
+}
+
 /// The game's widgets.
 pub struct Widgets {
     pub board: gtk::Box,
@@ -51,6 +60,10 @@ pub struct Widgets {
     pub answer_labels: [gtk::Label; 4],
     pub lbl_lifeline_answer: gtk::Label,
     pub lbl_info: gtk::Label,
+    /// The click sound, rebuilt and replayed on each answer.
+    answer_sound: RefCell<gtk::MediaFile>,
+    /// The tap sound, rebuilt and replayed on each lifeline use.
+    lifeline_sound: RefCell<gtk::MediaFile>,
 }
 
 /// Mutable game state: the current question and whether the game is
@@ -376,8 +389,8 @@ impl WhoWantsToBeAMillionaireWindow {
         }
     }
 
-    // An answer button was clicked: lock the game, pulse the button and
-    // reveal the verdict after 1500ms.
+    // An answer button was clicked: lock the game, play the click sound,
+    // pulse the button and reveal the verdict after 1500ms.
     #[doc(hidden)]
     pub fn on_answer(&self, index: usize) {
         let mut state = self.imp().state.borrow_mut();
@@ -387,7 +400,9 @@ impl WhoWantsToBeAMillionaireWindow {
         state.lock();
         drop(state);
 
-        self.widgets().answer_buttons[index].add_css_class("btn-answer-pulse");
+        let widgets = self.widgets();
+        widgets.answer_buttons[index].add_css_class("btn-answer-pulse");
+        play_sound(&widgets.answer_sound, "sounds/click-a.ogg");
 
         self.after(1500, move |window| window.reveal_verdict(index));
     }
@@ -464,6 +479,8 @@ impl WhoWantsToBeAMillionaireWindow {
             return;
         }
 
+        play_sound(&self.widgets().lifeline_sound, "sounds/tap-b.ogg");
+
         let question = &QUESTIONS[self.imp().state.borrow().current_question()];
         self.show_lifeline_text(&self.widgets().btn_call, question.lifeline_call_answer);
     }
@@ -473,6 +490,8 @@ impl WhoWantsToBeAMillionaireWindow {
         if self.imp().state.borrow().is_locked() {
             return;
         }
+
+        play_sound(&self.widgets().lifeline_sound, "sounds/tap-b.ogg");
 
         let question = &QUESTIONS[self.imp().state.borrow().current_question()];
         self.show_lifeline_text(
@@ -494,6 +513,8 @@ impl WhoWantsToBeAMillionaireWindow {
             return;
         }
 
+        play_sound(&self.widgets().lifeline_sound, "sounds/tap-b.ogg");
+
         let question = &QUESTIONS[self.imp().state.borrow().current_question()];
         for hidden in question.lifeline_fifty_fifty_hide {
             self.answer_button(hidden).set_visible(false);
@@ -511,6 +532,22 @@ impl Widgets {
     /// Public (doc-hidden) for the tests.
     #[doc(hidden)]
     pub const DESIGN_WIDTH: f64 = 1298.0;
+
+    /// The current answer click stream. A fresh one is built on each
+    /// play; the tests use the identity to pin that behaviour.
+    /// Public (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub fn answer_sound(&self) -> gtk::MediaFile {
+        self.answer_sound.borrow().clone()
+    }
+
+    /// The current lifeline tap stream. A fresh one is built on each
+    /// play; the tests use the identity to pin that behaviour.
+    /// Public (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub fn lifeline_sound(&self) -> gtk::MediaFile {
+        self.lifeline_sound.borrow().clone()
+    }
     const DESIGN_HEIGHT: f64 = 673.0;
 
     /// Place `widget` on the board at `(x, y, width, height)` in design
@@ -678,6 +715,11 @@ impl Widgets {
 
         let (answer_buttons, answer_labels) = Self::build_answer_buttons(&board, &layout);
 
+        // The game sounds live here, rebuilt with a fresh stream on
+        // each play (see `play_sound`).
+        let answer_sound = RefCell::new(gtk::MediaFile::new());
+        let lifeline_sound = RefCell::new(gtk::MediaFile::new());
+
         content.append(&board);
         window.set_content(Some(&content));
 
@@ -711,6 +753,8 @@ impl Widgets {
             answer_labels,
             lbl_lifeline_answer,
             lbl_info,
+            answer_sound,
+            lifeline_sound,
         };
 
         widgets.connect_signals(window);
