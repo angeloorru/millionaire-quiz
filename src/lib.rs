@@ -6,12 +6,17 @@
 pub mod questions;
 pub mod window;
 
+use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 use window::WhoWantsToBeAMillionaireWindow;
 
 const APPLICATION_ID: &str = "io.github.angeloorru.whoWantsToBeAMillionaire";
-const CSS_PATH: &str = "data/resources/style.css";
+
+/// The GResource path prefix of the assets compiled in by `build.rs`;
+/// must match `data/resources.gresource.xml`.
+#[doc(hidden)]
+pub const RESOURCE_BASE: &str = "/io/github/angeloorru/whoWantsToBeAMillionaire";
 
 /// Run the game application. GTK picks the Wayland backend
 /// automatically when running in a Wayland session.
@@ -63,15 +68,28 @@ pub fn activate(app: &adw::Application) -> WhoWantsToBeAMillionaireWindow {
     WhoWantsToBeAMillionaireWindow::new(app)
 }
 
+/// Register the stylesheet and images compiled into the binary by
+/// `build.rs`.
+///
+/// The tests build windows directly instead of going through
+/// `activate`, so both entry points call this. `Once` registers the
+/// bundle at most once per process.
+pub(crate) fn ensure_resources_registered() {
+    static REGISTERED: std::sync::Once = std::sync::Once::new();
+
+    REGISTERED.call_once(|| {
+        gio::resources_register_include!("resources.gresource")
+            .expect("could not register the embedded resources");
+    });
+}
+
 fn load_stylesheet() {
+    ensure_resources_registered();
+
     // The stylesheet's `url("img/...")` references resolve relative to
-    // the stylesheet itself.
+    // the stylesheet's resource path.
     let provider = gtk::CssProvider::new();
-    if std::path::Path::new(CSS_PATH).exists() {
-        provider.load_from_path(CSS_PATH);
-    } else {
-        eprintln!("Stylesheet not found at {CSS_PATH}; run from the repository root");
-    }
+    provider.load_from_resource(&format!("{RESOURCE_BASE}/style.css"));
 
     gtk::style_context_add_provider_for_display(
         &gtk::gdk::Display::default().expect("could not connect to a display"),

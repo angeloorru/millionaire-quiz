@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/io/github/angeloorru/whoWantsToBeAMillionaire">
+    <file>style.css</file>
+    <file>img/bg-studio.png</file>
+    <file>img/icon-phone.png</file>
+    <file>img/icon-audience.png</file>
+    <file>img/badge-navy.svg</file>
+    <file>img/badge-gold.svg</file>
+    <file>img/badge-green.svg</file>
+    <file>img/badge-red.svg</file>
+  </gresource>
+</gresources>

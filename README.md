@@ -24,7 +24,9 @@ since GTK 4.18; so this project is Wayland-first by default.
 ## Dependencies
 
 A Rust toolchain plus GTK 4 and libadwaita development files (already
-installed on most GNOME desktops).
+installed on most GNOME desktops). Building also requires
+`glib-compile-resources`, which comes with the GTK development packages
+(`glib2` on Arch Linux, `libglib2.0-dev-bin` on Debian/Ubuntu).
 
 ## Build and run
 
@@ -41,8 +43,8 @@ cargo run
 `cargo run` builds and
 launches the game (debug build).
 
-Run from the repository root, because the stylesheet is loaded from
-`data/resources/style.css`.
+The stylesheet and images are compiled into the binary, so the game can
+be launched from any working directory.
 
 ## Tests and checks
 
@@ -87,8 +89,9 @@ every push and pull request — see `.github/workflows/ci.yml`.
 - `src/main.rs` — thin binary: dark color scheme, stylesheet, quit action
 - `src/window.rs` — the window UI (built in code) and all gameplay logic
 - `src/questions.rs` — the hardcoded questions
+- `build.rs` — compiles `data/resources.gresource.xml` into the GResource bundle embedded in the binary
 - `tests/` — integration tests that drive the game through its public API (`cargo test`)
-- `data/resources/` — the stylesheet, the generated studio background, the letter badges and the lifeline icons (Kenney CC0 — see `img/KENNEY-CREDITS.txt`)
+- `data/resources/` — source assets compiled into the binary: the stylesheet, the generated studio background, the letter badges and the lifeline icons (Kenney CC0 — see `img/KENNEY-CREDITS.txt`)
 - `data/` — desktop file, appdata and icons for packaging
 - `translations/` — gettext scaffolding (currently empty)
 

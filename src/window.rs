@@ -1,7 +1,8 @@
 // The game window and all gameplay logic.
 //
 // The layout places every widget at design coordinates that scale with
-// the window, styled by `data/resources/style.css`.
+// the window, styled by the embedded `style.css` GResource (see
+// `lib.rs`).
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -10,6 +11,7 @@ use std::cell::{Cell, RefCell};
 use std::time::Duration;
 
 use crate::questions::QUESTIONS;
+use crate::RESOURCE_BASE;
 
 pub const CORRECT_CLASSES: [&str; 4] = [
     "btn-answer-a-correct",
@@ -592,6 +594,10 @@ impl Widgets {
     /// Build the widget tree in code, at design coordinates scaled with
     /// the window.
     fn build(window: &WhoWantsToBeAMillionaireWindow) -> Widgets {
+        // The tests build windows directly, without calling `activate`,
+        // so register the compiled-in resources here too.
+        crate::ensure_resources_registered();
+
         window.set_title(Some("Who Wants to Be a Millionaire?"));
         window.set_default_size(1298, 720);
         window.set_icon_name(Some("whoWantsToBeAMillionaire"));
@@ -765,7 +771,7 @@ impl Widgets {
     }
 
     fn lifeline_icon(file: &str) -> gtk::Image {
-        let image = gtk::Image::from_file(format!("data/resources/img/{file}"));
+        let image = gtk::Image::from_resource(&format!("{RESOURCE_BASE}/img/{file}"));
         image.set_pixel_size(34);
         image
     }

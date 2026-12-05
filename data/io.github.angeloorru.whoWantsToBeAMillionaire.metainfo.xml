@@ -1,13 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop">
-  <id>whoWantsToBeAMillionaire</id>
+  <id>io.github.angeloorru.whoWantsToBeAMillionaire</id>
   <name>Who Wants To Be a Millionaire</name>
-  <summary>Answer all questions to win £1 million.</summary>
-  <developer_name>Angelo Orru</developer_name>
-  <developer id="angeloorru">
+  <summary>Answer all questions to win £1 million</summary>
+  <developer id="io.github.angeloorru">
     <name>Angelo Orru</name>
   </developer>
-  <launchable type="desktop-id">whoWantsToBeAMillionaire.desktop</launchable>
+  <launchable type="desktop-id">io.github.angeloorru.whoWantsToBeAMillionaire.desktop</launchable>
   <update_contact>angelo.orru@ao-squared.co.uk</update_contact>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-2.0-or-later</project_license>

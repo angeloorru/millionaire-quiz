@@ -109,6 +109,16 @@ fn wrong_answer_flow_runs_with_real_timers(app: &adw::Application) {
 /// The library's setup entry point builds a ready-to-play game.
 fn activate_sets_up_the_game(app: &adw::Application) {
     let window = who_wants_to_be_a_millionaire::activate(app);
+
+    // A wrong resource prefix fails silently at runtime (GTK just warns),
+    // so assert the stylesheet made it into the binary.
+    let css = gtk::gio::resources_lookup_data(
+        &format!("{}/style.css", who_wants_to_be_a_millionaire::RESOURCE_BASE),
+        gtk::gio::ResourceLookupFlags::NONE,
+    )
+    .expect("stylesheet GResource not registered");
+    assert!(!css.is_empty());
+
     let widgets = window.widgets();
 
     assert_eq!(
