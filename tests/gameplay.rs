@@ -4,7 +4,7 @@
 use gtk::prelude::*;
 use millionaire_quiz::questions::embedded_questions;
 use millionaire_quiz::window::{
-    answer_letter, time_limit, MillionaireQuizWindow, Phase, Widgets, CORRECT_CLASSES,
+    answer_letter, time_limit, BoardLayout, MillionaireQuizWindow, Phase, Widgets, CORRECT_CLASSES,
     INCORRECT_CLASSES,
 };
 use std::time::{Duration, Instant};
@@ -146,6 +146,11 @@ fn gameplay_scenarios() {
         &app,
         "tall_window_switches_to_the_portrait_layout",
         tall_window_switches_to_the_portrait_layout,
+    );
+    run_scenario(
+        &app,
+        "resize_near_the_square_boundary_flips_once",
+        resize_near_the_square_boundary_flips_once,
     );
     run_scenario(
         &app,
@@ -1690,11 +1695,13 @@ fn tall_window_switches_to_the_portrait_layout(app: &adw::Application) {
     wait_until(Instant::now() + Duration::from_secs(5), || {
         window.width() >= 1298
     });
-    let portrait =
-        Widgets::is_portrait(widgets.board.width() as f64, widgets.board.height() as f64);
-    if !portrait {
-        // The window manager clamped the window into landscape; the
-        // portrait checks do not apply here.
+    // The layout switches with hysteresis: only a board that is
+    // clearly taller than wide gets the portrait design. A window
+    // manager may clamp the height to its work area, so when the
+    // resulting board is not clearly portrait the checks do not
+    // apply here (the mode follows the layout's decision).
+    wait_until(Instant::now() + Duration::from_millis(300), || false);
+    if !widgets.portrait_mode() {
         window.close();
         return;
     }
@@ -1702,7 +1709,7 @@ fn tall_window_switches_to_the_portrait_layout(app: &adw::Application) {
     let scale_matches = || {
         let width = widgets.board.width() as f64;
         let height = widgets.board.height() as f64;
-        let scale = Widgets::uniform_scale(width, height, Widgets::is_portrait(width, height));
+        let scale = Widgets::uniform_scale(width, height, widgets.portrait_mode());
         (window.font_scale() - scale).abs() < 0.01
     };
     assert!(
@@ -1721,6 +1728,56 @@ fn tall_window_switches_to_the_portrait_layout(app: &adw::Application) {
         "portrait layout is not lifelines / question / answers"
     );
 
+    window.close();
+}
+
+/// Resizing near the square boundary must not flip the board design
+/// back and forth: the layout sticks until the window is clearly the
+/// other shape. Real snapped shapes are far beyond the margin, so
+/// the portrait design still serves them.
+fn resize_near_the_square_boundary_flips_once(app: &adw::Application) {
+    let layout = BoardLayout::new();
+
+    // The default window is landscape; a near-square board keeps it.
+    assert!(
+        !layout.decide(1298.0, 673.0),
+        "default board should be landscape"
+    );
+    assert!(
+        !layout.decide(800.0, 750.0),
+        "near-square board should keep the landscape design"
+    );
+    // A clearly tall board (the shape of a half-width snap) flips.
+    assert!(
+        layout.decide(700.0, 900.0),
+        "clearly tall board should switch to portrait"
+    );
+    // Back to near-square: the portrait design sticks.
+    assert!(
+        layout.decide(800.0, 750.0),
+        "near-square board should keep the portrait design"
+    );
+    // Only a clearly wide board flips back.
+    assert!(
+        !layout.decide(1000.0, 700.0),
+        "clearly wide board should switch back to landscape"
+    );
+
+    // A near-square window keeps the landscape design: before the
+    // hysteresis, crossing the raw square boundary flipped it.
+    let window = millionaire_quiz::activate(app);
+    window.set_default_size(750, 700);
+    window.present();
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), || window.width()
+            > 0),
+        "window was not allocated"
+    );
+    wait_until(Instant::now() + Duration::from_millis(300), || false);
+    assert!(
+        !window.widgets().portrait_mode(),
+        "a near-square window flipped the design"
+    );
     window.close();
 }
 

@@ -28,6 +28,10 @@ pub struct Widgets {
     /// The screen stack: welcome, game, won and lost pages.
     pub stack: gtk::Stack,
     pub board: gtk::Box,
+    /// The board's layout manager: `update_font_scale` asks it for
+    /// the sticky orientation decision, so the styles always agree
+    /// with the geometry.
+    layout: BoardLayout,
     /// The provider that injects the font styles scaled to the board.
     font_provider: gtk::CssProvider,
     /// The scale the current styles were generated for.
@@ -100,6 +104,14 @@ impl Widgets {
     #[doc(hidden)]
     pub fn font_scale(&self) -> f64 {
         self.font_scale.get()
+    }
+
+    /// Whether the board is on the portrait design: the layout's
+    /// sticky decision, not the raw shape. Public (doc-hidden) for
+    /// the tests.
+    #[doc(hidden)]
+    pub fn portrait_mode(&self) -> bool {
+        self.portrait.get()
     }
 
     /// The current answer click stream. A fresh one is built on each
@@ -237,7 +249,9 @@ impl Widgets {
     pub(crate) fn update_font_scale(&self, window_width: i32, window_height: i32) {
         let board_w = window_width as f64;
         let board_h = (window_height - Self::HEADER_HEIGHT) as f64;
-        let portrait = Self::is_portrait(board_w, board_h);
+        // The layout's sticky decision: the styles follow the same
+        // orientation the board allocates with, hysteresis included.
+        let portrait = self.layout.decide(board_w, board_h);
         let new_scale = Self::uniform_scale(board_w, board_h, portrait);
         let mode_changed = portrait != self.portrait.get();
         if (new_scale - self.font_scale.get()).abs() < 0.001 && !mode_changed {
@@ -655,6 +669,7 @@ impl Widgets {
         let widgets = Widgets {
             stack,
             board,
+            layout,
             font_provider,
             font_scale: Cell::new(1.0),
             icon_call,

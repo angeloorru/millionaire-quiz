@@ -4,7 +4,7 @@
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use crate::widgets::Widgets;
 
@@ -33,6 +33,9 @@ mod imp {
     #[derive(Default)]
     pub struct BoardLayout {
         pub(crate) children: RefCell<Vec<PlacedChild>>,
+        /// The layout the last `decide` settled on: the sticky state
+        /// the hysteresis swings around.
+        pub(crate) portrait: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -44,6 +47,25 @@ mod imp {
 
     impl ObjectImpl for BoardLayout {}
 
+    impl BoardLayout {
+        /// The sticky orientation decision (see the public `decide`):
+        /// the previous layout sticks until the board is clearly the
+        /// other shape, so a resize crossing the square boundary does
+        /// not flip the design frame by frame.
+        pub(crate) fn decide(&self, width: f64, height: f64) -> bool {
+            let was_portrait = self.portrait.get();
+            let portrait = if was_portrait {
+                // Leave the portrait design only when the board is
+                // clearly wider than tall.
+                width <= height + SQUARE_MARGIN
+            } else {
+                height > width + SQUARE_MARGIN
+            };
+            self.portrait.set(portrait);
+            portrait
+        }
+    }
+
     impl LayoutManagerImpl for BoardLayout {
         fn allocate(&self, _widget: &gtk::Widget, width: i32, height: i32, _baseline: i32) {
             // One uniform scale for both axes: scaling x and y
@@ -54,8 +76,11 @@ mod imp {
             // aspect ratio and is centered in the board; the board's
             // background still fills the window. A board taller than
             // wide switches to the portrait design, which rearranges
-            // the pieces instead of letterboxing them.
-            let portrait = Widgets::is_portrait(width as f64, height as f64);
+            // the pieces instead of letterboxing them. The switch is
+            // sticky (see `decide`), so a resize that crosses the
+            // square boundary does not flip the design frame by
+            // frame.
+            let portrait = self.decide(width as f64, height as f64);
             let scale = Widgets::uniform_scale(width as f64, height as f64, portrait);
             let content_w = (Widgets::DESIGN_WIDTH * scale).round() as i32;
             let content_h = (Widgets::design_height(portrait) * scale).round() as i32;
@@ -133,9 +158,26 @@ impl Default for BoardLayout {
     }
 }
 
+/// A window must be this much taller than wide (or wider than tall)
+/// before the board switches designs. Real snapped shapes are far
+/// beyond it (half a monitor is ~1:2), so the margin only absorbs
+/// near-square resizes.
+const SQUARE_MARGIN: f64 = 80.0;
+
 impl BoardLayout {
     pub fn new() -> Self {
         glib::Object::builder().build()
+    }
+
+    /// The layout for a board of `width` x `height`: the portrait
+    /// design when the board is clearly taller than wide. The decision
+    /// is sticky around the square boundary — the previous layout
+    /// sticks until the board is clearly the other shape — so dragging
+    /// the window across the boundary does not flip the design back
+    /// and forth frame by frame. Public (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub fn decide(&self, width: f64, height: f64) -> bool {
+        self.imp().decide(width, height)
     }
 
     /// Place `widget` on the board with its design rectangle in each
