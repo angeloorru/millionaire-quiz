@@ -52,6 +52,10 @@ pub struct Widgets {
     pub lbl_lifeline_answer: gtk::Label,
     pub btn_start: gtk::Button,
     pub btn_walk_away: gtk::Button,
+    /// The welcome screen's panel: its spacing, paddings and logo
+    /// scale with the window like the board, so it always fits.
+    pub welcome_panel: gtk::Box,
+    pub welcome_logo: gtk::Image,
     /// The answer clock: the ring with the seconds left, shown while
     /// a question is timed.
     pub timer: Timer,
@@ -247,6 +251,15 @@ impl Widgets {
         let icon_size = (34.0 * new_scale).round() as i32;
         self.icon_call.set_pixel_size(icon_size);
         self.icon_audience.set_pixel_size(icon_size);
+        // The welcome screen scales with the board too: the logo and
+        // the panel spacing follow the uniform scale, and the scaled
+        // styles carry the panel paddings and button sizing. The
+        // panel was sized to fit the design board at scale 1, so it
+        // fits at any window size.
+        let logo_size = (120.0 * new_scale).round() as i32;
+        self.welcome_logo.set_pixel_size(logo_size);
+        self.welcome_panel
+            .set_spacing((18.0 * new_scale).round() as i32);
     }
 
     /// The answer letter badges for the active layout. Landscape shows
@@ -309,6 +322,9 @@ impl Widgets {
              .welcome-rules {{ font-size: {welcome_rules}px; }}\n\
              .end-message {{ font-size: {end_message}px; }}\n\
              .btn-gold label {{ font-size: {btn_gold}px; }}\n\
+             .screen-panel {{ padding: {panel_padding_y}px {panel_padding_x}px; }}\n\
+             .btn-gold {{ padding: {btn_gold_padding_y}px {btn_gold_padding_x}px; \
+             min-height: {btn_gold_min_height}px; }}\n\
              .timer-label {{ font-size: {timer_label}px; }}\n",
             // The portrait counter is left-aligned with the ladder,
             // so its text grows to the right; the smaller font keeps
@@ -335,10 +351,15 @@ impl Widgets {
             letter_margin_top = px(7.0),
             letter_margin_bottom = px(7.0),
             letter_margin_left = px(12.0),
-            welcome_title = px(48.0),
+            welcome_title = px(44.0),
             welcome_rules = px(20.0),
             end_message = px(32.0),
             btn_gold = px(22.0),
+            panel_padding_y = px(32.0),
+            panel_padding_x = px(56.0),
+            btn_gold_padding_y = px(8.0),
+            btn_gold_padding_x = px(36.0),
+            btn_gold_min_height = px(44.0),
             timer_label = px(24.0),
         )
     }
@@ -602,7 +623,7 @@ impl Widgets {
         // The screens: the welcome page, the game board, and the won /
         // lost / walked-away end screens. The phase (see `game.rs`)
         // drives which page is visible.
-        let (welcome_page, btn_start) = Self::build_welcome_page();
+        let (welcome_page, btn_start, welcome_panel, welcome_logo) = Self::build_welcome_page();
         let won = Self::build_end_page("Congratulations!");
         let lost = Self::build_end_page("Game over.");
         let walked_away = Self::build_end_page("You walk away with £0.");
@@ -652,6 +673,8 @@ impl Widgets {
             lbl_lifeline_answer,
             btn_start,
             btn_walk_away,
+            welcome_panel,
+            welcome_logo,
             timer,
             won,
             lost,
@@ -681,28 +704,29 @@ impl Widgets {
     }
 
     /// The welcome page: the game title, the rules and the Start button,
-    /// over a dimmed backdrop and on a navy panel.
-    fn build_welcome_page() -> (gtk::Box, gtk::Button) {
+    /// over a dimmed backdrop and on a navy panel. The panel's pieces
+    /// are sized to fit the design board (673px tall) at scale 1 and
+    /// scale with the window like the board, so the panel always fits:
+    /// at the design size, maximized, and in a snapped window.
+    fn build_welcome_page() -> (gtk::Box, gtk::Button, gtk::Box, gtk::Image) {
         let title = gtk::Label::new(Some("Millionaire Quiz"));
         title.add_css_class("welcome-title");
         title.set_halign(gtk::Align::Center);
 
         let logo = gtk::Image::from_resource(&format!("{RESOURCE_BASE}/img/logo.svg"));
-        logo.set_pixel_size(140);
+        logo.set_pixel_size(120);
         logo.set_halign(gtk::Align::Center);
 
         let rules = gtk::Label::new(Some(
-            "Answer fifteen questions to win £1 million.\n\
-             Three lifelines can help you along the way: 50:50, phone a friend\n\
-             and ask the audience.\n\
-             The first five questions give you 15 seconds each and the next\n\
-             five 30; the final five are untimed. Using a lifeline restarts\n\
-             the clock, and running out of time counts as a wrong answer.\n\
-             £1,000 and £32,000 are safe havens: answer wrong after clearing\n\
-             one and you still leave with that prize. Answer wrong before them\n\
-             and you leave with £0.\n\
-             You can also walk away at any time and keep the prize of your\n\
-             last correct answer.",
+            "Answer fifteen questions to win £1 million. Three lifelines help\n\
+             you along the way: 50:50, phone a friend and ask the audience.\n\
+             The first five questions give you 15 seconds each, the next five\n\
+             30 seconds, and the final five are untimed. A lifeline restarts the\n\
+             clock, and running out of time counts as a wrong answer.\n\
+             £1,000 and £32,000 are safe havens: answer wrong after clearing one\n\
+             and you still leave with that prize; before them, you leave with £0.\n\
+             You can also walk away at any time and keep the prize of your last\n\
+             correct answer.",
         ));
         rules.set_justify(gtk::Justification::Center);
         rules.set_wrap(true);
@@ -714,7 +738,7 @@ impl Widgets {
         btn_start.add_css_class("pill");
         btn_start.set_halign(gtk::Align::Center);
 
-        let panel = gtk::Box::new(gtk::Orientation::Vertical, 24);
+        let panel = gtk::Box::new(gtk::Orientation::Vertical, 18);
         panel.add_css_class("screen-panel");
         panel.append(&logo);
         panel.append(&title);
@@ -729,7 +753,7 @@ impl Widgets {
         page.set_halign(gtk::Align::Center);
         page.append(&panel);
 
-        (page, btn_start)
+        (page, btn_start, panel, logo)
     }
 
     /// A centred end screen: `message` over a Play Again / Quit row, on

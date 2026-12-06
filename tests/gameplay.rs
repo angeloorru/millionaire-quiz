@@ -48,6 +48,11 @@ fn gameplay_scenarios() {
     );
     run_scenario(
         &app,
+        "welcome_panel_fits_the_window_at_any_size",
+        welcome_panel_fits_the_window_at_any_size,
+    );
+    run_scenario(
+        &app,
         "fifty_fifty_hides_exactly_two_wrong_answers",
         fifty_fifty_hides_exactly_two_wrong_answers,
     );
@@ -254,6 +259,60 @@ fn wait_until(deadline: Instant, condition: impl Fn() -> bool) -> bool {
         gtk::glib::MainContext::default().iteration(false);
     }
     condition()
+}
+
+/// The welcome panel was sized to fit the design board and scales
+/// with the window like the board, so it never overflows the window:
+/// a taller rules panel once pushed its top edge into the header bar
+/// at the default size.
+fn welcome_panel_fits_the_window_at_any_size(app: &adw::Application) {
+    // activate() loads the stylesheet, so the panel measures with its
+    // real paddings and fonts.
+    let window = millionaire_quiz::activate(app);
+    let widgets = window.widgets();
+
+    // At design scale the panel is comfortably inside the design
+    // board height.
+    let (_, natural, _, _) = widgets
+        .welcome_panel
+        .measure(gtk::Orientation::Vertical, -1);
+    assert!(
+        natural <= 673,
+        "welcome panel is taller than the board at design scale ({natural} > 673)"
+    );
+
+    let fits = |window: &MillionaireQuizWindow| {
+        let widgets = window.widgets();
+        let alloc = widgets.welcome_panel.allocation();
+        alloc.y() >= 0
+            && alloc.y() + alloc.height() <= widgets.stack.height()
+            && alloc.x() + alloc.width() <= widgets.stack.width()
+    };
+
+    // At the default window size the panel stays inside the stack.
+    window.present();
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), || window.width()
+            > 0),
+        "window was not allocated"
+    );
+    wait_until(Instant::now() + Duration::from_millis(300), || false);
+    assert!(fits(&window), "panel does not fit the default window");
+    window.close();
+
+    // A snapped window rescales the panel down instead of clipping it.
+    let window = millionaire_quiz::activate(app);
+    window.set_default_size(600, 700);
+    window.present();
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), || {
+            window.width() > 0 && window.width() < 700
+        }),
+        "snapped window was not allocated"
+    );
+    wait_until(Instant::now() + Duration::from_millis(300), || false);
+    assert!(fits(&window), "panel does not fit the snapped window");
+    window.close();
 }
 
 /// A fresh window opens on the welcome screen, with no question shown
