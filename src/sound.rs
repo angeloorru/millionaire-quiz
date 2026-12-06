@@ -1,33 +1,132 @@
-//! One-shot game sounds, loaded from the GResource bundle compiled in by
+//! Game sounds, loaded from the GResource bundle compiled in by
 //! `build.rs`.
 
 use gtk::prelude::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use crate::RESOURCE_BASE;
 
-/// A one-shot sound. Each play builds a fresh `gtk::MediaFile`: replaying
-/// an ended `MediaStream` loses audio (the GStreamer sink does not
-/// restart properly after EOS), so a stream is never reused.
+/// Whether the `MILLIONAIRE_QUIZ_SILENT` environment variable mutes the
+/// game: the streams still play (the tests rely on that), but at zero
+/// volume.
+fn silent() -> bool {
+    std::env::var_os("MILLIONAIRE_QUIZ_SILENT").is_some()
+}
+
+/// A game sound. Each play builds a fresh `gtk::MediaFile`: replaying an
+/// ended `MediaStream` loses audio (the GStreamer sink does not restart
+/// properly after EOS), so a stream is never reused.
 pub(crate) struct Sound {
     stream: RefCell<gtk::MediaFile>,
     /// The resource path of the sound file, under `RESOURCE_BASE`.
     path: &'static str,
+    /// The volume each fresh stream plays at, 0.0-1.0.
+    volume: f64,
+    /// Whether playback loops.
+    looping: bool,
+    /// Muted by the window menu's music toggle: applies to the
+    /// current stream and to every fresh one, so a restart cannot
+    /// unmute.
+    muted: Cell<bool>,
+    /// Whether the run is silent (`MILLIONAIRE_QUIZ_SILENT`, set by
+    /// the tests). A silent run never builds a GStreamer pipeline:
+    /// building one under CI's Xvfb (no audio device, software GL)
+    /// can deadlock, and the tests never need playback — only the
+    /// stream identity, the stored volume/loop properties and the
+    /// mute flags.
+    silent: bool,
 }
 
 impl Sound {
+    /// A one-shot sound at full volume.
     pub(crate) fn new(path: &'static str) -> Self {
         Self {
             stream: RefCell::new(gtk::MediaFile::new()),
             path,
+            volume: if silent() { 0.0 } else { 1.0 },
+            looping: false,
+            muted: Cell::new(false),
+            silent: silent(),
         }
     }
 
-    /// Play the sound from the start.
+    /// A looping background track, quieter than the one-shot sounds.
+    pub(crate) fn music(path: &'static str) -> Self {
+        Self {
+            stream: RefCell::new(gtk::MediaFile::new()),
+            path,
+            volume: if silent() { 0.0 } else { 0.5 },
+            looping: true,
+            muted: Cell::new(false),
+            silent: silent(),
+        }
+    }
+
+    /// Play the sound from the start. A muted sound stays silent: the
+    /// stream is not started at all, so nothing is decoded behind the
+    /// mute.
     pub(crate) fn play(&self) {
         let mut stream = self.stream.borrow_mut();
+        if self.silent {
+            // A silent run never assigns a file: no GStreamer pipeline
+            // is ever built. Building one under CI's Xvfb (no audio
+            // device, software GL) can deadlock nondeterministically,
+            // and even setting volume or loop on an empty stream hits
+            // the unprepared player (the media backend warns). The
+            // tests only need the fresh stream identity and the
+            // configured volume/loop — exposed through `Widgets`, not
+            // through the stream.
+            *stream = gtk::MediaFile::new();
+            return;
+        }
         *stream = gtk::MediaFile::for_resource(&format!("{RESOURCE_BASE}/{}", self.path));
-        stream.play();
+        stream.set_volume(self.volume);
+        stream.set_loop(self.looping);
+        if !self.muted.get() {
+            stream.play();
+        }
+    }
+
+    /// Mute or unmute. Muting stops the stream entirely — the track
+    /// is not decoded at zero volume, and the audio device is left to
+    /// the other sounds. Unmuting resumes only the looping background
+    /// track; a one-shot sound stays silent until its next play (a
+    /// stale click must not fire on unmute).
+    pub(crate) fn set_muted(&self, muted: bool) {
+        self.muted.set(muted);
+        if self.silent {
+            // No stream ever starts in a silent run: the flag is the
+            // only state there is.
+            return;
+        }
+        let stream = self.stream.borrow();
+        if muted {
+            stream.set_playing(false);
+        } else {
+            stream.set_volume(self.volume);
+            if self.looping {
+                stream.play();
+            }
+        }
+    }
+
+    /// Whether the sound is muted. The tests use this to pin the
+    /// menu toggle (the test run is silent, so a volume check could
+    /// not tell muted and unmuted apart).
+    pub(crate) fn is_muted(&self) -> bool {
+        self.muted.get()
+    }
+
+    /// The configured volume. The tests read the configuration
+    /// directly: in a silent run the stream carries no properties.
+    pub(crate) fn volume(&self) -> f64 {
+        self.volume
+    }
+
+    /// Whether playback is configured to loop. Like `volume`, the
+    /// tests read this from the `Sound` in a silent run.
+    pub(crate) fn looping(&self) -> bool {
+        self.looping
     }
 
     /// The current stream. The tests use the identity to pin that each

@@ -1,12 +1,12 @@
 //! The game state and flow: questions, answers, verdicts, lifelines and
-//! the win screen.
+//! the welcome, win and lose screens.
 
 use adw::prelude::*;
 use gtk::glib;
 use std::time::Duration;
 
 use crate::questions::{answer_index, game_questions, Question};
-use crate::window::WhoWantsToBeAMillionaireWindow;
+use crate::window::MillionaireQuizWindow;
 
 pub const CORRECT_CLASSES: [&str; 4] = [
     "btn-answer-a-correct",
@@ -22,12 +22,37 @@ pub const INCORRECT_CLASSES: [&str; 4] = [
     "btn-answer-d-incorrect",
 ];
 
+/// Which screen the game shows: the phase drives the visible stack page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub enum Phase {
+    #[default]
+    Welcome,
+    Playing,
+    Won,
+    Lost,
+    WalkedAway,
+}
+
+impl Phase {
+    /// The `GtkStack` page name of the phase.
+    pub fn page_name(self) -> &'static str {
+        match self {
+            Phase::Welcome => "welcome",
+            Phase::Playing => "game",
+            Phase::Won => "won",
+            Phase::Lost => "lost",
+            Phase::WalkedAway => "walked-away",
+        }
+    }
+}
+
 /// Mutable game state: the current question, whether the game is
-/// locked, and the question set of the running game.
+/// locked, the phase, and the question set of the running game.
 #[derive(Default)]
 pub struct GameState {
     pub current_question: usize,
     pub game_locked: bool,
+    pub phase: Phase,
     /// The questions of the running game, sampled from the bank at
     /// `start_game`.
     pub game_questions: Vec<Question>,
@@ -65,23 +90,113 @@ impl GameState {
     }
 }
 
-impl WhoWantsToBeAMillionaireWindow {
+impl MillionaireQuizWindow {
+    /// The Help menu's "How to Play" entry: show the rules page.
+    /// Mid-game the running game is suspended, not abandoned — the
+    /// phase stays `Playing`, the board keeps its state, and the
+    /// welcome button reads Continue, returning to the board on
+    /// click. From the welcome screen or a finished game the button
+    /// reads Start and begins a new game as usual.
+    pub(crate) fn show_how_to_play(&self) {
+        let widgets = self.widgets();
+        let playing = self.state().borrow().phase == Phase::Playing;
+        widgets
+            .btn_start
+            .set_label(if playing { "Continue" } else { "Start" });
+        if playing {
+            // Suspend: change the page only, leaving the game state
+            // (and any pending verdict timer) untouched.
+            widgets
+                .stack
+                .set_visible_child_name(Phase::Welcome.page_name());
+        } else {
+            self.set_phase(Phase::Welcome);
+        }
+    }
+
+    /// Switch to `phase`: record it in the state and show its page.
+    pub(crate) fn set_phase(&self, phase: Phase) {
+        // Leaving the game screen abandons any pending verdict chain:
+        // the How to Play menu works while an answer is pending, and
+        // its timer must not resolve against a later board. The
+        // terminal phases are reached from the chain's last callback,
+        // so no timer is pending there and the cancel is a no-op.
+        if phase != Phase::Playing {
+            self.cancel_pending_timer();
+        }
+        self.state().borrow_mut().phase = phase;
+        // The burger menu's Music and Effects entries apply only
+        // while the game runs; on the welcome and end screens they
+        // are insensitive.
+        self.music_toggle().set_enabled(phase == Phase::Playing);
+        self.effects_toggle().set_enabled(phase == Phase::Playing);
+        self.widgets()
+            .stack
+            .set_visible_child_name(phase.page_name());
+    }
+
+    /// The prize a wrong answer pays: the highest cleared safe haven,
+    /// or £0 when none was reached.
+    fn kept_prize(game_questions: &[Question], failed: usize) -> String {
+        game_questions[..failed]
+            .iter()
+            .rev()
+            .find(|question| question.milestone)
+            .map(|question| question.money_earned_if_answered.clone())
+            .unwrap_or_else(|| "£0".to_owned())
+    }
+
     fn answer_button(&self, letter: char) -> &gtk::Button {
         &self.widgets().answer_buttons[answer_index(letter)]
     }
 
-    /// Run `action` on the window after `ms` milliseconds.
+    /// Run `action` on the window after `ms` milliseconds. The source
+    /// is recorded so an abandoned game can cancel it before it fires
+    /// into the next one (see `cancel_pending_timer`).
     fn after(&self, ms: u64, action: impl FnOnce(&Self) + 'static) {
         let window = self.downgrade();
-        glib::timeout_add_local_once(Duration::from_millis(ms), move || {
+        let id = glib::timeout_add_local_once(Duration::from_millis(ms), move || {
             if let Some(window) = window.upgrade() {
+                // The source has fired and destroyed itself: forget
+                // it before running the action, so a later cancel
+                // cannot try to remove a source that no longer
+                // exists (`SourceId::remove` panics on that).
+                window.pending_timer().borrow_mut().take();
                 action(&window);
             }
         });
+        *self.pending_timer().borrow_mut() = Some(id);
+    }
+
+    /// Drop the pending verdict timer, if any. The chain schedules one
+    /// source at a time (answer click, then verdict), so a single
+    /// source id tracks it. Only a source still in the context is
+    /// removed: a fired source has already destroyed itself, and
+    /// `SourceId::remove` panics on a source that no longer exists.
+    fn cancel_pending_timer(&self) {
+        let id = self.pending_timer().borrow_mut().take();
+        if let Some(id) = id {
+            let context = glib::MainContext::default();
+            if context.find_source_by_id(&id).is_some() {
+                id.remove();
+            }
+        }
     }
 
     pub(crate) fn start_game(&self) {
+        // Clear the win screen's sparkle class from a previous game.
+        self.remove_css_class("bg-sparks");
+        // A game abandoned through the How to Play menu leaves board
+        // state behind: 50/50-hidden answers, lifeline text and a
+        // pending verdict timer. The new game starts from a clean
+        // board, whatever way the previous one ended.
+        self.cancel_pending_timer();
+        self.reset_view();
+
         let widgets = self.widgets();
+        // Start and Play Again both begin here: the music restarts with
+        // the game.
+        widgets.music.play();
         let selected = game_questions();
         widgets.set_ladder(&selected);
 
@@ -96,6 +211,13 @@ impl WhoWantsToBeAMillionaireWindow {
 
         widgets.lbl_money.set_text("£0");
         self.show_current_question();
+        self.set_phase(Phase::Playing);
+    }
+
+    /// Start a fresh game from the won or lost screen. `start_game`
+    /// already resets the board.
+    pub(crate) fn restart_game(&self) {
+        self.start_game();
     }
 
     fn show_current_question(&self) {
@@ -121,12 +243,15 @@ impl WhoWantsToBeAMillionaireWindow {
     }
 
     /// Clear the highlight classes and restore hidden widgets, readying
-    /// the board for the next question.
+    /// the board for the next question. The pulse goes too: a game
+    /// abandoned while the verdict is pending leaves it behind, and
+    /// nothing will run the verdict that removes it.
     fn reset_view(&self) {
         let widgets = self.widgets();
         for (index, button) in widgets.answer_buttons.iter().enumerate() {
             button.remove_css_class(CORRECT_CLASSES[index]);
             button.remove_css_class(INCORRECT_CLASSES[index]);
+            button.remove_css_class("btn-answer-pulse");
         }
         widgets.lbl_lifeline_answer.set_visible(false);
         for button in &widgets.answer_buttons {
@@ -197,10 +322,41 @@ impl WhoWantsToBeAMillionaireWindow {
 
     #[doc(hidden)]
     pub fn on_wrong_answer(&self) {
-        // A new game: clear the board and start again with a fresh
-        // question sample.
+        // The show pays the highest cleared safe haven.
+        let state = self.state().borrow();
+        let prize = Self::kept_prize(&state.game_questions, state.current_question());
+        drop(state);
+
         self.reset_view();
-        self.start_game();
+        self.widgets()
+            .lbl_lost
+            .set_text(&format!("Game over. You leave with {prize}."));
+        self.set_phase(Phase::Lost);
+    }
+
+    /// Walk away before answering the current question: the game ends
+    /// and the player keeps the prize of the last correct answer, or
+    /// £0 when no question was answered yet.
+    #[doc(hidden)]
+    pub fn walk_away(&self) {
+        let mut state = self.state().borrow_mut();
+        if state.is_locked() {
+            return;
+        }
+        let prize = match state.current_question() {
+            0 => "£0".to_owned(),
+            index => state.game_questions[index - 1]
+                .money_earned_if_answered
+                .clone(),
+        };
+        state.lock();
+        drop(state);
+
+        self.reset_view();
+        self.widgets()
+            .lbl_walked_away
+            .set_text(&format!("You walk away with {prize}."));
+        self.set_phase(Phase::WalkedAway);
     }
 
     fn show_win_screen(&self) {
@@ -210,7 +366,6 @@ impl WhoWantsToBeAMillionaireWindow {
         // The win message overlaps the lifeline answer area, so any
         // lingering phone/audience text must go.
         widgets.lbl_lifeline_answer.set_visible(false);
-        widgets.lbl_info.add_css_class("highlight");
         // The prize is whatever the last question in the set pays out —
         // custom question files may not end at £1 million.
         let state = self.state().borrow();
@@ -219,10 +374,11 @@ impl WhoWantsToBeAMillionaireWindow {
             .last()
             .expect("a game always has questions")
             .money_earned_if_answered;
-        widgets.lbl_info.set_text(&format!(
+        widgets.lbl_won.set_text(&format!(
             "Congratulations! You have won {prize}, don't spend it all at once."
         ));
-        widgets.lbl_info.set_visible(true);
+        drop(state);
+        self.set_phase(Phase::Won);
     }
 
     #[doc(hidden)]

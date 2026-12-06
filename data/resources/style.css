@@ -5,15 +5,16 @@
 
 window {
     background-color: #05071a;
-}
-
-/* The board fills the window (see `window.rs`); the background
-   stretches with it. It is a smooth gradient, so it stays clean at
-   any size. */
-.board {
+    /* The studio backdrop covers the whole window, so every screen
+       (welcome, game, won, lost) shares it. */
     background-image: url("img/background.jpg");
     background-repeat: no-repeat;
     background-size: 100% 100%;
+}
+
+/* The board fills the window (see `window.rs`). */
+.board {
+    background-color: transparent;
 }
 
 /* Money ladder */
@@ -65,6 +66,54 @@ window {
     border: 1px solid rgba(201, 163, 58, 0.7);
     border-radius: 10px;
     color: #cfe0ff;
+}
+
+/* Welcome, won and lost screens: the page fills the window and dims
+   the studio backdrop, while the content sits on a navy panel. */
+.screen-page {
+    background-color: rgba(5, 7, 26, 0.5);
+}
+
+.screen-panel {
+    background-image: linear-gradient(to bottom, #1c2a52, #0b1330);
+    border: 1px solid #c9a33a;
+    border-radius: 16px;
+    padding: 48px 64px;
+}
+
+.welcome-title {
+    color: #e8c34a;
+    font-weight: bold;
+}
+
+.welcome-rules {
+    color: #cfe0ff;
+}
+
+.end-message {
+    color: white;
+    font-weight: bold;
+}
+
+/* The gold action buttons: Start and Play Again. */
+.btn-gold {
+    background-image: linear-gradient(to bottom, #e8b64c 0%, #b67f18 50%, #8a5a08 100%);
+    color: #1c1c1c;
+    padding: 8px 40px;
+    min-height: 44px;
+}
+
+.btn-gold label {
+    font-weight: bold;
+    color: #1c1c1c;
+}
+
+.btn-gold:hover {
+    filter: brightness(1.1);
+}
+
+.btn-gold:hover:active {
+    filter: brightness(0.9);
 }
 
 /* Lifeline buttons */

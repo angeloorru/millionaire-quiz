@@ -1,13 +1,13 @@
 [package]
-name = "who-wants-to-be-a-millionaire"
+name = "millionaire-quiz"
 version = "0.1.0"
 edition = "2021"
-description = "Who Wants To Be a Millionaire, a quiz game for GTK"
+description = "Millionaire Quiz, a quiz game for GTK"
 license = "GPL-2.0-only"
 
 [dependencies]
 gtk = { package = "gtk4", version = "0.11" }
-adw = { package = "libadwaita", version = "0.9" }
+adw = { package = "libadwaita", version = "0.9", features = ["v1_6"] }
 serde = { version = "1", features = ["derive"] }
 toml = "0.9"
 

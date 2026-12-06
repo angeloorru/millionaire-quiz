@@ -18,7 +18,7 @@ struct QuestionsFile {
     questions: Vec<Question>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Question {
     pub question: String,
     pub answers: [String; 4],
@@ -27,11 +27,15 @@ pub struct Question {
     pub lifeline_fifty_fifty_hide: [char; 2],
     pub lifeline_call_answer: String,
     pub lifeline_audience_answer: String,
+    /// The prize is a safe haven: a wrong answer later in the game
+    /// still pays the highest cleared haven.
+    #[serde(default)]
+    pub milestone: bool,
 }
 
 /// The number of questions in one game: bigger sets are sampled down to
 /// this many, smaller sets play in full.
-pub const GAME_QUESTION_COUNT: usize = 10;
+pub const GAME_QUESTION_COUNT: usize = 15;
 
 /// The answer letter ('A'..='D') for an answer button index.
 pub fn answer_letter(index: usize) -> char {
@@ -184,93 +188,79 @@ fn parse_and_validate(text: &str) -> Result<Vec<Question>, String> {
 }
 
 /// The questions compiled into the binary: the last-resort fallback when
-/// neither the user file nor the packaged file is usable.
+/// neither the user file nor the packaged file is usable. Mirrors the
+/// packaged `questions.toml` (see the test that pins this).
 pub fn embedded_questions() -> &'static [Question] {
     static EMBEDDED: LazyLock<Vec<Question>> = LazyLock::new(|| {
         vec![
             Question {
-                question: "Which of these names is not in the title of a Shakespeare play?"
+                question: "Which of these colours is a ripe banana most likely to be?".to_owned(),
+                answers: ["Yellow", "Blue", "Purple", "Orange"].map(str::to_owned),
+                correct_answer: 'A',
+                money_earned_if_answered: "£100".to_owned(),
+                milestone: false,
+                lifeline_fifty_fifty_hide: ['B', 'C'],
+                lifeline_call_answer: "I've never seen a blue or purple\n banana, so I'd say yellow."
                     .to_owned(),
-                answers: ["Hamlet", "Romeo", "Macbeth", "Darren"].map(str::to_owned),
-                correct_answer: 'D',
-                money_earned_if_answered: "£100,000".to_owned(),
-                lifeline_fifty_fifty_hide: ['A', 'B'],
-                lifeline_call_answer: "I know that Hamlet and Romeo\n are but Darren looks like\n it could be the one that is not."
+                lifeline_audience_answer: "The audience has voted:\nA: 96%\nB: 1%\nC: 1%\nD: 2%"
                     .to_owned(),
-                lifeline_audience_answer: "The audience has voted:\nA: 2%\nB: 7%\nC: 38%\nD: 53%"
+            },
+            Question {
+                question: "How many legs does a spider have?".to_owned(),
+                answers: ["Six", "Eight", "Ten", "Twelve"].map(str::to_owned),
+                correct_answer: 'B',
+                money_earned_if_answered: "£200".to_owned(),
+                milestone: false,
+                lifeline_fifty_fifty_hide: ['A', 'C'],
+                lifeline_call_answer: "I've never counted them myself,\n but eight sounds about right."
+                    .to_owned(),
+                lifeline_audience_answer: "The audience has voted:\nA: 3%\nB: 94%\nC: 2%\nD: 1%"
+                    .to_owned(),
+            },
+            Question {
+                question: "What is the capital city of France?".to_owned(),
+                answers: ["Paris", "Lyon", "Marseille", "Nice"].map(str::to_owned),
+                correct_answer: 'A',
+                money_earned_if_answered: "£300".to_owned(),
+                milestone: false,
+                lifeline_fifty_fifty_hide: ['B', 'C'],
+                lifeline_call_answer: "That one is easy, it's Paris\n for sure.".to_owned(),
+                lifeline_audience_answer: "The audience has voted:\nA: 98%\nB: 1%\nC: 1%\nD: 0%"
+                    .to_owned(),
+            },
+            Question {
+                question: "Which planet is known as the Red Planet?".to_owned(),
+                answers: ["Venus", "Mars", "Jupiter", "Saturn"].map(str::to_owned),
+                correct_answer: 'B',
+                money_earned_if_answered: "£500".to_owned(),
+                milestone: false,
+                lifeline_fifty_fifty_hide: ['A', 'C'],
+                lifeline_call_answer: "It's Mars, I'd put money on it.\n Well, if I had any."
+                    .to_owned(),
+                lifeline_audience_answer: "The audience has voted:\nA: 2%\nB: 95%\nC: 2%\nD: 1%"
                     .to_owned(),
             },
             Question {
                 question: "What sort of animal is Walt Disney's Dumbo?".to_owned(),
                 answers: ["Deer", "Rabbit", "Elephant", "Donkey"].map(str::to_owned),
                 correct_answer: 'C',
-                money_earned_if_answered: "£200,000".to_owned(),
+                money_earned_if_answered: "£1,000".to_owned(),
+                milestone: true,
                 lifeline_fifty_fifty_hide: ['A', 'D'],
                 lifeline_call_answer: "Dumbo was the Elephant,\n wasn't it?".to_owned(),
                 lifeline_audience_answer: "The audience has voted:\nA: 7%\nB: 3%\nC: 80%\nD: 10%"
                     .to_owned(),
             },
             Question {
-                question: "What does the word loquacious mean?".to_owned(),
-                answers: ["Angry", "Chatty", "Beautiful", "Shy"].map(str::to_owned),
-                correct_answer: 'B',
-                money_earned_if_answered: "£300,000".to_owned(),
-                lifeline_fifty_fifty_hide: ['C', 'D'],
-                lifeline_call_answer: "Hmm, I don't know... But\n if I had to guess I would\n say chatty."
-                    .to_owned(),
-                lifeline_audience_answer: "The audience has voted:\nA: 3%\nB: 87%\nC: 4%\nD: 6%"
-                    .to_owned(),
-            },
-            Question {
-                question: "The Ancient Incan Ruins Of Machu Picchu Are In Which Country?"
-                    .to_owned(),
-                answers: ["Peru", "Argentina", "Chile", "Mexico"].map(str::to_owned),
+                question: "What do bees produce that people collect from hives?".to_owned(),
+                answers: ["Honey", "Milk", "Syrup", "Jam"].map(str::to_owned),
                 correct_answer: 'A',
-                money_earned_if_answered: "£400,000".to_owned(),
-                lifeline_fifty_fifty_hide: ['C', 'D'],
-                lifeline_call_answer: "I saw this on Discovery channel\n - it's in Peru.".to_owned(),
-                lifeline_audience_answer:
-                    "The audience has voted:\nA: 51%\nB: 30%\nC: 13%\nD: 21%".to_owned(),
-            },
-            Question {
-                question: "Construction of which of these famous landmarks was completed first?"
+                money_earned_if_answered: "£2,000".to_owned(),
+                milestone: false,
+                lifeline_fifty_fifty_hide: ['B', 'D'],
+                lifeline_call_answer: "Bees make honey, everyone\n knows that.".to_owned(),
+                lifeline_audience_answer: "The audience has voted:\nA: 97%\nB: 1%\nC: 1%\nD: 1%"
                     .to_owned(),
-                answers: [
-                    "Empire State Building".to_owned(),
-                    "Royal Albert Hall".to_owned(),
-                    "Eiffel Tower".to_owned(),
-                    "Big Ben Clock Tower".to_owned(),
-                ],
-                correct_answer: 'D',
-                money_earned_if_answered: "£500,000".to_owned(),
-                lifeline_fifty_fifty_hide: ['A', 'B'],
-                lifeline_call_answer: "To be honest, I really don't know.\n My wild guess is the Eiffel Tower."
-                    .to_owned(),
-                lifeline_audience_answer: "The audience has voted:\nA: 9%\nB: 7%\nC: 24%\nD: 62%"
-                    .to_owned(),
-            },
-            Question {
-                question: "What is the Celsius equivalent of 77 degrees Fahrenheit?".to_owned(),
-                answers: ["15", "20", "25", "30"].map(str::to_owned),
-                correct_answer: 'C',
-                money_earned_if_answered: "£600,000".to_owned(),
-                lifeline_fifty_fifty_hide: ['D', 'B'],
-                lifeline_call_answer: "I think that 100 F is about 30 in\n celsius. So I will say 15."
-                    .to_owned(),
-                lifeline_audience_answer:
-                    "The audience has voted:\nA: 11%\nB: 21%\nC: 59%\nD: 9%".to_owned(),
-            },
-            Question {
-                question: "The word \"aristocracy\" literally means power in the hands of whom?"
-                    .to_owned(),
-                answers: ["The few", "The best", "The barons", "The rich"].map(str::to_owned),
-                correct_answer: 'A',
-                money_earned_if_answered: "£700,000".to_owned(),
-                lifeline_fifty_fifty_hide: ['B', 'C'],
-                lifeline_call_answer: "I know it's not the best. I think\n it's the few or the rich."
-                    .to_owned(),
-                lifeline_audience_answer:
-                    "The audience has voted:\nA: 85%\nB: 3%\nC: 27%\nD: 16%".to_owned(),
             },
             Question {
                 question: "A sports team playing in its own arena is said to have what type of advantage?"
@@ -278,7 +268,8 @@ pub fn embedded_questions() -> &'static [Question] {
                 answers: ["Homecoming", "Home depot", "Home court", "Home sweet home"]
                     .map(str::to_owned),
                 correct_answer: 'C',
-                money_earned_if_answered: "£800,000".to_owned(),
+                money_earned_if_answered: "£4,000".to_owned(),
+                milestone: false,
                 lifeline_fifty_fifty_hide: ['D', 'A'],
                 lifeline_call_answer: "I'm pretty sure it's home court.".to_owned(),
                 lifeline_audience_answer:
@@ -290,7 +281,8 @@ pub fn embedded_questions() -> &'static [Question] {
                 answers: ["Ping-Pong", "Water polo", "Shuffleboard", "Football"]
                     .map(str::to_owned),
                 correct_answer: 'A',
-                money_earned_if_answered: "£900,000".to_owned(),
+                money_earned_if_answered: "£8,000".to_owned(),
+                milestone: false,
                 lifeline_fifty_fifty_hide: ['B', 'D'],
                 lifeline_call_answer: "I don't know what Shuffleboard\n is but that would be my answer."
                     .to_owned(),
@@ -302,12 +294,93 @@ pub fn embedded_questions() -> &'static [Question] {
                     .to_owned(),
                 answers: ["Headache", "Cavity", "Heart murmur", "Skin rash"].map(str::to_owned),
                 correct_answer: 'D',
-                money_earned_if_answered: "£1,000,000".to_owned(),
+                money_earned_if_answered: "£16,000".to_owned(),
+                milestone: false,
                 lifeline_fifty_fifty_hide: ['C', 'A'],
                 lifeline_call_answer: "It's definitely a heart murmur.\n Just kidding, I think derma\n means skin."
                     .to_owned(),
                 lifeline_audience_answer:
                     "The audience has voted:\nA: 19%\nB: 28%\nC: 14%\nD: 58%".to_owned(),
+            },
+            Question {
+                question: "The ancient Incan ruins of Machu Picchu are in which country?"
+                    .to_owned(),
+                answers: ["Peru", "Argentina", "Chile", "Mexico"].map(str::to_owned),
+                correct_answer: 'A',
+                money_earned_if_answered: "£32,000".to_owned(),
+                milestone: true,
+                lifeline_fifty_fifty_hide: ['C', 'D'],
+                lifeline_call_answer: "I saw this on Discovery channel\n - it's in Peru.".to_owned(),
+                lifeline_audience_answer:
+                    "The audience has voted:\nA: 51%\nB: 30%\nC: 13%\nD: 21%".to_owned(),
+            },
+            Question {
+                question: "What is the Celsius equivalent of 77 degrees Fahrenheit?".to_owned(),
+                answers: ["15", "20", "25", "30"].map(str::to_owned),
+                correct_answer: 'C',
+                money_earned_if_answered: "£64,000".to_owned(),
+                milestone: false,
+                lifeline_fifty_fifty_hide: ['D', 'B'],
+                lifeline_call_answer: "I think that 100 F is about 30 in\n celsius. So I will say 15."
+                    .to_owned(),
+                lifeline_audience_answer:
+                    "The audience has voted:\nA: 11%\nB: 21%\nC: 59%\nD: 9%".to_owned(),
+            },
+            Question {
+                question: "Which of these names is not in the title of a Shakespeare play?"
+                    .to_owned(),
+                answers: ["Hamlet", "Romeo", "Macbeth", "Darren"].map(str::to_owned),
+                correct_answer: 'D',
+                money_earned_if_answered: "£125,000".to_owned(),
+                milestone: false,
+                lifeline_fifty_fifty_hide: ['A', 'B'],
+                lifeline_call_answer: "I know that Hamlet and Romeo\n are but Darren looks like\n it could be the one that is not."
+                    .to_owned(),
+                lifeline_audience_answer: "The audience has voted:\nA: 2%\nB: 7%\nC: 38%\nD: 53%"
+                    .to_owned(),
+            },
+            Question {
+                question: "What does the word loquacious mean?".to_owned(),
+                answers: ["Angry", "Chatty", "Beautiful", "Shy"].map(str::to_owned),
+                correct_answer: 'B',
+                money_earned_if_answered: "£250,000".to_owned(),
+                milestone: false,
+                lifeline_fifty_fifty_hide: ['C', 'D'],
+                lifeline_call_answer: "Hmm, I don't know... But\n if I had to guess I would\n say chatty."
+                    .to_owned(),
+                lifeline_audience_answer: "The audience has voted:\nA: 3%\nB: 87%\nC: 4%\nD: 6%"
+                    .to_owned(),
+            },
+            Question {
+                question: "The word \"aristocracy\" literally means power in the hands of whom?"
+                    .to_owned(),
+                answers: ["The few", "The best", "The barons", "The rich"].map(str::to_owned),
+                correct_answer: 'A',
+                money_earned_if_answered: "£500,000".to_owned(),
+                milestone: false,
+                lifeline_fifty_fifty_hide: ['B', 'C'],
+                lifeline_call_answer: "I know it's not the best. I think\n it's the few or the rich."
+                    .to_owned(),
+                lifeline_audience_answer:
+                    "The audience has voted:\nA: 85%\nB: 3%\nC: 27%\nD: 16%".to_owned(),
+            },
+            Question {
+                question: "Construction of which of these famous landmarks was completed first?"
+                    .to_owned(),
+                answers: [
+                    "Empire State Building".to_owned(),
+                    "Royal Albert Hall".to_owned(),
+                    "Eiffel Tower".to_owned(),
+                    "Big Ben Clock Tower".to_owned(),
+                ],
+                correct_answer: 'D',
+                money_earned_if_answered: "£1,000,000".to_owned(),
+                milestone: true,
+                lifeline_fifty_fifty_hide: ['A', 'B'],
+                lifeline_call_answer: "To be honest, I really don't know.\n My wild guess is the Eiffel Tower."
+                    .to_owned(),
+                lifeline_audience_answer: "The audience has voted:\nA: 9%\nB: 7%\nC: 24%\nD: 62%"
+                    .to_owned(),
             },
         ]
     });

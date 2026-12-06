@@ -15,7 +15,7 @@ project is:
    `main()` (`setlocale`, `bindtextdomain`, `textdomain`).
 2. Wrap user-visible strings with `gettextrs::gettext("...")`.
 3. Extract them into a translation template:
-   `xtr src/main.rs src/window.rs -o translations/who-wants-to-be-a-millionaire.pot`
+   `xtr src/main.rs src/window.rs -o translations/millionaire-quiz.pot`
 4. Add each language code to `Languages` and create
    `translations/<lang>.po`.
 5. Compile the catalogs with `msgfmt` and install them to

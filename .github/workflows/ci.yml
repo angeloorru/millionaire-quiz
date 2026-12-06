@@ -25,7 +25,7 @@ jobs:
       - name: Install GTK dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtk-4-dev libadwaita-1-dev xvfb dbus
+          sudo apt-get install -y libgtk-4-dev libadwaita-1-dev xvfb dbus gdb
 
       - name: Check formatting
         run: cargo fmt --check
@@ -34,7 +34,14 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
 
       # The integration tests build real GTK windows, so they need a
-      # display (xvfb) and a D-Bus session bus.
+      # display (xvfb) and a D-Bus session bus. `--nocapture` streams
+      # the per-scenario progress lines into the log, so a stalled
+      # scenario can be identified.
+      #
+      # TEMPORARY DIAGNOSTIC: the gameplay test hangs in CI
+      # (`answer_flow_runs_with_real_timers`). Run it under a
+      # watchdog that dumps a backtrace of every thread when it
+      # stalls, then remove this and restore the plain cargo test.
       - name: Run tests
         run: xvfb-run -a dbus-run-session -- cargo test
 

@@ -1,14 +1,14 @@
 //! Integration tests for the question data and the TOML loader.
 
-use std::path::{Path, PathBuf};
-use who_wants_to_be_a_millionaire::questions::{
+use millionaire_quiz::questions::{
     embedded_questions, load_questions_from_path, pick_questions, Question, GAME_QUESTION_COUNT,
 };
+use std::path::{Path, PathBuf};
 
 /// A unique scratch path in the temp dir, so parallel tests never
 /// collide.
 fn temp_file(name: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("wwtbam-{}-{name}", std::process::id()))
+    std::env::temp_dir().join(format!("millionaire-quiz-{}-{name}", std::process::id()))
 }
 
 fn write_temp(name: &str, contents: &str) -> PathBuf {
@@ -35,12 +35,13 @@ money_earned_if_answered = \"£2\"
 lifeline_fifty_fifty_hide = [\"A\", \"B\"]
 lifeline_call_answer = \"call a friend\"
 lifeline_audience_answer = \"ask the audience\"
+milestone = true
 ";
 
 #[test]
 fn embedded_questions_are_consistent() {
     let questions = embedded_questions();
-    assert_eq!(questions.len(), 10);
+    assert_eq!(questions.len(), 15);
 
     for (index, question) in questions.iter().enumerate() {
         if let Err(error) = question.validate() {
@@ -48,9 +49,31 @@ fn embedded_questions_are_consistent() {
         }
     }
 
+    // The show's safe havens: £1,000 (question 5), £32,000 (question 10)
+    // and £1,000,000 (question 15).
+    let milestones: Vec<usize> = questions
+        .iter()
+        .enumerate()
+        .filter_map(|(index, question)| question.milestone.then_some(index))
+        .collect();
+    assert_eq!(milestones, [4, 9, 14]);
+
     assert_eq!(
         questions.last().unwrap().money_earned_if_answered,
         "£1,000,000"
+    );
+}
+
+#[test]
+fn packaged_toml_matches_the_embedded_questions() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/resources/questions.toml");
+
+    let packaged = load_questions_from_path(&path).expect("the packaged TOML must load");
+
+    assert_eq!(
+        &packaged,
+        embedded_questions(),
+        "the packaged TOML and the embedded set drifted apart"
     );
 }
 
@@ -64,6 +87,11 @@ fn questions_load_from_a_valid_toml_file() {
     assert_eq!(questions[0].answers[1], "two");
     assert_eq!(questions[0].correct_answer, 'B');
     assert_eq!(questions[1].money_earned_if_answered, "£2");
+    assert!(
+        !questions[0].milestone,
+        "an absent milestone should default to false"
+    );
+    assert!(questions[1].milestone, "an explicit milestone should load");
 
     std::fs::remove_file(&path).ok();
 }
@@ -80,6 +108,79 @@ fn a_question_that_fails_validation_rejects_the_file() {
     );
 
     std::fs::remove_file(&path).ok();
+}
+
+/// Every validation rule rejects its question: the checks are the guard
+/// between a user's questions file and the game (a bad `correct_answer`
+/// would otherwise panic in `answer_index`).
+#[test]
+fn validation_rejects_each_bad_question() {
+    let base = embedded_questions()[0].clone();
+    assert!(base.validate().is_ok(), "the base question must be valid");
+
+    let mutate = |change: fn(&mut Question)| {
+        let mut question = base.clone();
+        change(&mut question);
+        question
+    };
+
+    let cases: [(&str, Question, &str); 9] = [
+        (
+            "empty question text",
+            mutate(|q| q.question = "   ".to_owned()),
+            "the question text is empty",
+        ),
+        (
+            "empty answer",
+            mutate(|q| q.answers[1] = "".to_owned()),
+            "an answer is empty",
+        ),
+        (
+            "correct answer outside A-D",
+            mutate(|q| q.correct_answer = 'E'),
+            "is not A-D",
+        ),
+        (
+            "money without the pound sign",
+            mutate(|q| q.money_earned_if_answered = "100".to_owned()),
+            "does not start with '£'",
+        ),
+        (
+            "50/50 hides the same answer twice",
+            mutate(|q| q.lifeline_fifty_fifty_hide = ['B', 'B']),
+            "hides the same answer twice",
+        ),
+        (
+            "50/50 hides an invalid answer",
+            mutate(|q| q.lifeline_fifty_fifty_hide = ['B', 'E']),
+            "hides invalid answer E",
+        ),
+        (
+            "50/50 hides the correct answer",
+            mutate(|q| q.lifeline_fifty_fifty_hide = ['A', 'B']),
+            "hides the correct answer",
+        ),
+        (
+            "empty call answer",
+            mutate(|q| q.lifeline_call_answer = "".to_owned()),
+            "a lifeline answer is empty",
+        ),
+        (
+            "whitespace-only audience answer",
+            mutate(|q| q.lifeline_audience_answer = "  ".to_owned()),
+            "a lifeline answer is empty",
+        ),
+    ];
+
+    for (name, question, expected) in cases {
+        let error = question
+            .validate()
+            .expect_err("the bad question must not validate");
+        assert!(
+            error.contains(expected),
+            "{name}: expected \"{expected}\" in the error, got: {error}"
+        );
+    }
 }
 
 #[test]
@@ -107,7 +208,7 @@ fn an_empty_question_set_is_rejected() {
 
 #[test]
 fn a_missing_file_is_an_error() {
-    let missing = Path::new("/nonexistent/wwtbam-questions.toml");
+    let missing = Path::new("/nonexistent/millionaire-quiz-questions.toml");
     assert!(load_questions_from_path(missing).is_err());
 }
 
@@ -137,6 +238,7 @@ fn a_large_pool_is_sampled_down_to_the_game_size() {
             lifeline_fifty_fifty_hide: ['B', 'C'],
             lifeline_call_answer: "call".to_owned(),
             lifeline_audience_answer: "audience".to_owned(),
+            milestone: false,
         });
     }
     assert!(pool.len() > GAME_QUESTION_COUNT);

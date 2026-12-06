@@ -1,0 +1,102 @@
+//! Integration test for the custom questions feature: a user file in
+//! the data directory overrides the packaged question set.
+//!
+//! This lives in its own file so it runs in its own process: the
+//! question bank is loaded once per process (a `OnceLock`), so the
+//! user file must be in place before the first game starts — after
+//! that, the bank is fixed.
+
+use gtk::prelude::*;
+use millionaire_quiz::window::{MillionaireQuizWindow, Phase};
+use std::path::PathBuf;
+
+/// Point the user data dir at a scratch dir holding a custom
+/// `questions.toml`, then initialize GTK. Returns the scratch dir so
+/// the test can clean it up.
+fn init() -> PathBuf {
+    static INIT: std::sync::Once = std::sync::Once::new();
+    let data_dir = std::env::temp_dir().join(format!(
+        "millionaire-quiz-user-questions-{}",
+        std::process::id()
+    ));
+    INIT.call_once(|| {
+        std::env::set_var("XDG_DATA_HOME", &data_dir);
+        let questions_dir = data_dir.join("io.github.angeloorru.millionaire-quiz");
+        std::fs::create_dir_all(&questions_dir).expect("could not create the scratch data dir");
+        std::fs::write(questions_dir.join("questions.toml"), CUSTOM_TOML)
+            .expect("could not write the custom questions file");
+        // Mute the sounds like the other test binaries.
+        std::env::set_var("MILLIONAIRE_QUIZ_SILENT", "1");
+        gtk::init().expect("failed to initialize GTK");
+        adw::init().expect("failed to initialize Adwaita");
+    });
+    data_dir
+}
+
+const CUSTOM_TOML: &str = "\
+[[questions]]
+question = \"Custom question one?\"
+answers = [\"one\", \"two\", \"three\", \"four\"]
+correct_answer = \"B\"
+money_earned_if_answered = \"£42\"
+lifeline_fifty_fifty_hide = [\"A\", \"D\"]
+lifeline_call_answer = \"call a friend\"
+lifeline_audience_answer = \"ask the audience\"
+
+[[questions]]
+question = \"Custom question two?\"
+answers = [\"1\", \"2\", \"3\", \"4\"]
+correct_answer = \"C\"
+money_earned_if_answered = \"£43\"
+lifeline_fifty_fifty_hide = [\"A\", \"B\"]
+lifeline_call_answer = \"call a friend\"
+lifeline_audience_answer = \"ask the audience\"
+milestone = true
+";
+
+/// A custom questions file in the user data dir is what the game
+/// plays: the bank loads it before the packaged set, and the ladder
+/// follows the custom prizes.
+#[test]
+fn a_user_questions_file_overrides_the_packaged_set() {
+    let data_dir = init();
+    let app = adw::Application::builder()
+        .application_id("io.github.angeloorru.millionaire-quiz.test")
+        .build();
+    let _ = app.register(gtk::gio::Cancellable::NONE);
+
+    let window = MillionaireQuizWindow::new(&app);
+    window.widgets().btn_start.emit_clicked();
+
+    let state = window.state().borrow();
+    assert_eq!(state.phase, Phase::Playing, "Start did not begin the game");
+    assert_eq!(
+        state.game_questions.len(),
+        2,
+        "the custom set did not replace the 15-question packaged set"
+    );
+    assert_eq!(state.game_questions[0].question, "Custom question one?");
+    drop(state);
+
+    let widgets = window.widgets();
+    assert_eq!(
+        widgets.lbl_question.text().as_str(),
+        "Custom question one?",
+        "the board shows the packaged question instead of the custom one"
+    );
+    assert_eq!(
+        widgets.answer_labels[1].text().as_str(),
+        "two",
+        "the board does not show the custom answers"
+    );
+
+    // The ladder follows the custom set, highest prize first.
+    let ladder = widgets.lbl_ladder.borrow();
+    assert_eq!(ladder.len(), 2, "the ladder does not match the custom set");
+    assert_eq!(ladder[0].text().as_str(), "£43");
+    assert_eq!(ladder[1].text().as_str(), "£42");
+    drop(ladder);
+
+    window.close();
+    std::fs::remove_dir_all(&data_dir).ok();
+}

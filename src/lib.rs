@@ -1,6 +1,6 @@
-//! Who Wants To Be a Millionaire — a quiz game for GTK.
+//! Millionaire Quiz — a quiz game for GTK.
 //!
-//! This crate is the game library, used by the `who-wants-to-be-a-millionaire` binary and
+//! This crate is the game library, used by the `millionaire-quiz` binary and
 //! by the integration tests in `tests/`.
 
 mod board_layout;
@@ -10,17 +10,17 @@ mod sound;
 mod widgets;
 pub mod window;
 
+use adw::prelude::*;
 use gtk::gio;
 use gtk::glib;
-use gtk::prelude::*;
-use window::WhoWantsToBeAMillionaireWindow;
+use window::MillionaireQuizWindow;
 
-pub(crate) const APPLICATION_ID: &str = "io.github.angeloorru.whoWantsToBeAMillionaire";
+pub(crate) const APPLICATION_ID: &str = "io.github.angeloorru.millionaire-quiz";
 
 /// The GResource path prefix of the assets compiled in by `build.rs`;
 /// must match `data/resources.gresource.xml`.
 #[doc(hidden)]
-pub const RESOURCE_BASE: &str = "/io/github/angeloorru/whoWantsToBeAMillionaire";
+pub const RESOURCE_BASE: &str = "/io/github/angeloorru/millionaire-quiz";
 
 /// Run the game application. GTK picks the Wayland backend
 /// automatically when running in a Wayland session.
@@ -54,6 +54,24 @@ pub fn build_app_with_id(application_id: &str) -> adw::Application {
     app.add_action(&quit_action);
     app.set_accels_for_action("app.quit", &["<primary>q"]);
 
+    // The Help menu's About entry.
+    let about_action = gtk::gio::SimpleAction::new("about", None);
+    about_action.connect_activate(glib::clone!(
+        #[weak]
+        app,
+        move |_, _| {
+            let about = adw::AboutDialog::builder()
+                .application_name("Millionaire Quiz")
+                .application_icon("millionaire-quiz")
+                .version(env!("CARGO_PKG_VERSION"))
+                .license_type(gtk::License::Gpl20)
+                .developers(vec!["Angelo Orru"])
+                .build();
+            about.present(app.active_window().as_ref());
+        }
+    ));
+    app.add_action(&about_action);
+
     app.connect_activate(|app| {
         activate(app).present();
     });
@@ -63,13 +81,13 @@ pub fn build_app_with_id(application_id: &str) -> adw::Application {
 
 /// Apply the app-wide look (dark color scheme, stylesheet) and build
 /// the game window. The caller decides when to show the window.
-pub fn activate(app: &adw::Application) -> WhoWantsToBeAMillionaireWindow {
+pub fn activate(app: &adw::Application) -> MillionaireQuizWindow {
     // The game always runs with the dark color scheme.
     adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark);
 
     load_stylesheet();
 
-    WhoWantsToBeAMillionaireWindow::new(app)
+    MillionaireQuizWindow::new(app)
 }
 
 /// Register the stylesheet and images compiled into the binary by
@@ -84,6 +102,42 @@ pub(crate) fn ensure_resources_registered() {
     REGISTERED.call_once(|| {
         gio::resources_register_include!("resources.gresource")
             .expect("could not register the embedded resources");
+
+        // Resolve the "millionaire-quiz" icon name (window icon, About
+        // dialog) to the bundled logo: look unthemed icons up in the
+        // bundle's img/ directory.
+        gtk::IconTheme::for_display(
+            &gtk::gdk::Display::default().expect("could not connect to a display"),
+        )
+        .add_resource_path(&format!("{RESOURCE_BASE}/img"));
+    });
+}
+
+/// Quiet GTK's transient "Trying to measure" warnings. The board's
+/// scaled styles refresh when the window size changes, but the widget
+/// size caches can lag one frame behind a resize (notably when
+/// unmaximizing), so GTK warns about a measurement it redoes correctly
+/// right after. The warning is benign — drop only it and let any other
+/// warning through.
+///
+/// Both the app and the tests build windows, so both go through
+/// `Widgets::build`, which calls this. `Once` installs the writer at
+/// most once per process.
+pub(crate) fn quiet_transient_measure_warnings() {
+    static QUIETED: std::sync::Once = std::sync::Once::new();
+
+    QUIETED.call_once(|| {
+        glib::log_set_writer_func(|level, fields| {
+            let measuring = fields
+                .iter()
+                .find(|field| field.key() == "MESSAGE")
+                .and_then(|field| field.value_str())
+                .is_some_and(|message| message.contains("Trying to measure"));
+            if level == glib::LogLevel::Warning && measuring {
+                return glib::LogWriterOutput::Handled;
+            }
+            glib::log_writer_default(level, fields)
+        });
     });
 }
 
