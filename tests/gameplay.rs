@@ -20,16 +20,6 @@ fn init() {
         // The tests play the game's sounds; mute them so a test run is
         // silent. The streams still play, only at zero volume.
         std::env::set_var("MILLIONAIRE_QUIZ_SILENT", "1");
-        // CI has no audio hardware: autoaudiosink would probe the
-        // device sinks and stall the pipeline state changes the mute
-        // toggle scenarios make. Rank every realistic hardware sink
-        // out so autoaudiosink falls back to its fakesink on any
-        // machine, keeping playback state transitions deterministic —
-        // the run is silent anyway.
-        std::env::set_var(
-            "GST_PLUGIN_FEATURE_RANK",
-            "pulsesink:0,alsasink:0,openalsink:0,pipewiresink:0,jackaudiosink:0,osssink:0",
-        );
         gtk::init().expect("failed to initialize GTK");
         adw::init().expect("failed to initialize Adwaita");
         // The transient "Trying to measure" warnings are filtered by the

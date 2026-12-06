@@ -54,7 +54,7 @@ jobs:
             if kill -0 "$TESTPID" 2>/dev/null; then
               echo "=== TEST HUNG AFTER 150s — dumping all thread backtraces ==="
               GAMEPID=$(pgrep -f "gameplay-" | head -1)
-              gdb -p "$GAMEPID" -batch \
+              sudo gdb -p "$GAMEPID" -batch \
                 -ex "set pagination off" \
                 -ex "thread apply all bt"
               kill -9 "$TESTPID"
