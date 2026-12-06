@@ -164,6 +164,11 @@ fn gameplay_scenarios() {
     );
     run_scenario(
         &app,
+        "the_board_keeps_its_design_geometry",
+        the_board_keeps_its_design_geometry,
+    );
+    run_scenario(
+        &app,
         "window_measures_below_the_design_size_for_snapped_windows",
         window_measures_below_the_design_size_for_snapped_windows,
     );
@@ -1872,6 +1877,113 @@ fn resize_near_the_square_boundary_flips_once(app: &adw::Application) {
 
 /// When the board is taller than the landscape design, the extra
 /// vertical space is distributed the way the show's set is arranged:
+/// The settled board design at the design scale: the question spans
+/// the answer section's width bottom-pinned above the answers, the
+/// ladder and the money counter share the walk-away icon's 15 px
+/// right margin with the ladder ending inline with the answers, the
+/// money counter sits 15 px above the ladder, the clock is centered
+/// on the board, the lifeline message hangs 40 px above the
+/// question, and the timer's label paints over its disc.
+fn the_board_keeps_its_design_geometry(app: &adw::Application) {
+    let window = millionaire_quiz::activate(app);
+    let widgets = window.widgets();
+    widgets.btn_start.emit_clicked();
+    window.present();
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), || window.width()
+            > 0),
+        "window was not allocated"
+    );
+    wait_until(Instant::now() + Duration::from_millis(300), || false);
+
+    // The default window opens at the design scale: the checks pin
+    // the design geometry exactly there (scaling is covered by the
+    // resizing scenarios).
+    if (window.font_scale() - 1.0).abs() >= 0.01 {
+        window.close();
+        return;
+    }
+
+    fn right(widget: &impl IsA<gtk::Widget>) -> i32 {
+        widget.allocation().x() + widget.allocation().width()
+    }
+    fn bottom(widget: &impl IsA<gtk::Widget>) -> i32 {
+        widget.allocation().y() + widget.allocation().height()
+    }
+
+    // The question spans the answer section's width, bottom-pinned
+    // 16 px above the first answer row.
+    let question = widgets.lbl_question.allocation();
+    assert_eq!(question.x(), 42, "the question lost its left edge");
+    assert_eq!(question.width(), 990, "the question lost its width");
+    assert_eq!(
+        bottom(&widgets.lbl_question),
+        504,
+        "the question lost its bottom edge"
+    );
+
+    // The ladder shares the icon's 15 px right margin and ends
+    // inline with the answers' bottom.
+    assert_eq!(
+        right(widgets.ladder_box()),
+        1283,
+        "the ladder lost its right margin"
+    );
+    assert_eq!(
+        bottom(widgets.ladder_box()),
+        652,
+        "the ladder lost the answer alignment"
+    );
+    assert_eq!(
+        bottom(&widgets.answer_buttons[2]),
+        652,
+        "the bottom answer row moved"
+    );
+
+    // The money counter sits 15 px above the ladder's top.
+    assert_eq!(bottom(&widgets.lbl_money), 137, "the money counter moved");
+
+    // The walk-away icon hugs the top right corner.
+    let icon = widgets.btn_walk_away.allocation();
+    assert_eq!(
+        right(&widgets.btn_walk_away),
+        1283,
+        "the icon lost its right margin"
+    );
+    assert_eq!(icon.y(), 15, "the icon lost its top margin");
+    assert_eq!(icon.width(), 26, "the icon lost its size");
+
+    // The clock is centered on the board.
+    assert_eq!(
+        widgets.timer.widget().allocation().x(),
+        607,
+        "the clock lost its center"
+    );
+
+    // The lifeline message hangs 40 px above the question's top.
+    widgets.btn_call.emit_clicked();
+    wait_until(Instant::now() + Duration::from_millis(300), || false);
+    assert_eq!(
+        bottom(&widgets.lbl_lifeline_answer),
+        374,
+        "the lifeline message lost its anchor"
+    );
+
+    // The timer's drawing area is the main child and the label the
+    // overlay, so the disc behind the number never tints it.
+    let timer_main = widgets
+        .timer
+        .widget()
+        .first_child()
+        .expect("the timer has a main child");
+    assert!(
+        timer_main.is::<gtk::DrawingArea>(),
+        "the timer's stacking order changed"
+    );
+
+    window.close();
+}
+
 /// the top strip anchors to the top, the answers keep the bottom,
 /// and the ladder stretches between.
 fn a_taller_window_keeps_sections_at_their_edges(app: &adw::Application) {
