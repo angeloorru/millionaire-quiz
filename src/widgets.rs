@@ -375,13 +375,14 @@ impl Widgets {
         lbl_lifeline_answer.set_visible(false);
         // In the portrait layout the lifeline message sits above the
         // question, like the landscape board (where it appears above
-        // the question and the answer section).
+        // the question and the answer section): its bottom edge is
+        // 110 design px above the question, the landscape spacing.
         Self::place_growing(
             &board,
             &layout,
             &lbl_lifeline_answer,
             (368.0, 240.0, 337.0, 64.0),
-            (180.0, 190.0, 720.0, 90.0),
+            (180.0, 714.0, 720.0, 90.0),
         );
 
         let btn_fifty_fifty = Self::lifeline_button("btn-lifeline-fifty-fifty");
@@ -433,12 +434,15 @@ impl Widgets {
         lbl_question.set_justify(gtk::Justification::Center);
         lbl_question.set_wrap(true);
         lbl_question.add_css_class("question");
+        // In the portrait layout the question sits directly above the
+        // answer section, like the landscape board: its bottom edge
+        // is 16 design px above the first answer row.
         Self::place_growing(
             &board,
             &layout,
             &lbl_question,
             (147.0, 414.0, 780.0, 90.0),
-            (60.0, 300.0, 950.0, 300.0),
+            (60.0, 914.0, 950.0, 240.0),
         );
 
         let (answer_buttons, answer_labels, letter_labels) =
