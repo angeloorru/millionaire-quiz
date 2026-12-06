@@ -105,7 +105,7 @@ fn a_question_that_fails_validation_rejects_the_file() {
 
     let error = load_questions_from_path(&path).expect_err("the invalid file must not load");
     assert!(
-        error.contains("question 0"),
+        error.contains("question 1"),
         "the error does not name the offending question: {error}"
     );
 
@@ -345,9 +345,9 @@ fn a_large_pool_is_sampled_down_to_the_game_size() {
 fn length_caps_pass_at_the_limit() {
     let mut question = embedded_questions()[0].clone();
     question.question = "q".repeat(406);
-    question.answers[2] = "a".repeat(80);
-    question.lifeline_call_answer = "c".repeat(200);
-    question.lifeline_audience_answer = format!("{} A: 1% B: 2% C: 3% D: 4%", "x".repeat(176));
+    question.answers[2] = "a".repeat(38);
+    question.lifeline_call_answer = "c".repeat(120);
+    question.lifeline_audience_answer = format!("{} A: 1% B: 2% C: 3% D: 4%", "x".repeat(96));
     assert!(question.validate().is_ok(), "the limits should pass");
 }
 
@@ -363,24 +363,24 @@ fn length_caps_reject_one_char_over() {
     );
 
     let mut question = base.clone();
-    question.answers[2] = "a".repeat(81);
+    question.answers[2] = "a".repeat(39);
     assert_eq!(
         question.validate().unwrap_err(),
-        "answer C is longer than 80 characters"
+        "answer C is longer than 38 characters"
     );
 
     let mut question = base.clone();
-    question.lifeline_call_answer = "c".repeat(201);
+    question.lifeline_call_answer = "c".repeat(121);
     assert_eq!(
         question.validate().unwrap_err(),
-        "the call lifeline text is longer than 200 characters"
+        "the call lifeline text is longer than 120 characters"
     );
 
     let mut question = base.clone();
-    question.lifeline_audience_answer = format!("{} A: 1% B: 2% C: 3% D: 4%", "x".repeat(178));
+    question.lifeline_audience_answer = format!("{} A: 1% B: 2% C: 3% D: 4%", "x".repeat(97));
     assert_eq!(
         question.validate().unwrap_err(),
-        "the audience lifeline text is longer than 200 characters"
+        "the audience lifeline text is longer than 120 characters"
     );
 }
 
@@ -456,8 +456,9 @@ fn collect_questions_errors_reports_every_problem() {
     invalid = invalid.replace("correct_answer = \"C\"", "correct_answer = \"F\"");
     let errors = collect_questions_errors(&invalid);
     assert_eq!(errors.len(), 2);
-    assert!(errors[0].starts_with("question 0: "));
-    assert!(errors[1].starts_with("question 1: "));
+    // Questions are numbered from one: that is what people expect.
+    assert!(errors[0].starts_with("question 1: "));
+    assert!(errors[1].starts_with("question 2: "));
 
     // A malformed file reports the TOML error alone; an empty set its
     // own message.

@@ -45,12 +45,15 @@ pub const GAME_QUESTION_COUNT: usize = 15;
 const MAX_QUESTION_CHARS: usize = 406;
 
 /// The longest answer: the answer buttons do not wrap, so longer texts
-/// would clip.
-const MAX_ANSWER_CHARS: usize = 80;
+/// would clip. 38 characters — the length of "Answer one is
+/// deliberately long so you" — is the longest that sits comfortably.
+const MAX_ANSWER_CHARS: usize = 38;
 
-/// The longest lifeline text: the lifeline box grows upward from the
-/// question, and this keeps it clear of the lifeline buttons.
-const MAX_LIFELINE_CHARS: usize = 200;
+/// The longest lifeline text: the lifeline box is compact (a couple
+/// of lines at the design size), so a wall of text would not fit the
+/// game-show look. The longest text in the bundled game is 89
+/// characters; 120 leaves comfortable headroom.
+const MAX_LIFELINE_CHARS: usize = 120;
 
 /// The answer letter ('A'..='D') for an answer button index.
 pub fn answer_letter(index: usize) -> char {
@@ -356,10 +359,10 @@ fn parse_questions(text: &str) -> Result<Vec<Question>, Vec<String>> {
         .iter()
         .enumerate()
         .filter_map(|(index, question)| {
-            question
-                .validate()
-                .err()
-                .map(|error| format!("question {index}: {error}"))
+            question.validate().err().map(|error| {
+                // People count questions from one, not zero.
+                format!("question {}: {error}", index + 1)
+            })
         })
         .collect();
     if errors.is_empty() {

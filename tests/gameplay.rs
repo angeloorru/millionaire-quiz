@@ -382,8 +382,8 @@ fn welcome_panel_fits_the_window_at_any_size(app: &adw::Application) {
     // The import feedback shares the notes' slot; the panel must fit
     // with it too, and clearing it brings the logo back.
     widgets.show_feedback(
-        "question 0: the question text is longer than 406 characters\n\
-         question 1: answer C is longer than 80 characters\n\
+        "question 1: the question text is longer than 406 characters\n\
+         question 2: answer C is longer than 38 characters\n\
          and 3 more",
         false,
     );

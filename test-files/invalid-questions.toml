@@ -1,0 +1,205 @@
+# A test file for the import feedback: every question breaks exactly
+# one validation rule, in the order the game checks them. Import it
+# with the "Import questions…" button and the start screen lists the
+# first two problems plus how many more there are.
+#
+#   question 0  — the question text is empty
+#   question 1  — the question text is longer than 406 characters
+#   question 2  — an answer is empty
+#   question 3  — answer C is longer than 80 characters
+#   question 4  — the correct answer E is not A-D
+#   question 5  — the money does not start with a supported symbol
+#   question 6  — the money does not start with a supported symbol (¥)
+#   question 7  — the money has no number right after the symbol (£)
+#   question 8  — the money is not a number (£100A)
+#   question 9  — the 50/50 lifeline hides the same answer twice
+#   question 10 — the 50/50 lifeline hides invalid answer E
+#   question 11 — the 50/50 lifeline hides the correct answer
+#   question 12 — a lifeline answer is empty (call)
+#   question 13 — a lifeline answer is empty (audience)
+#   question 14 — the call lifeline text is longer than 120 characters
+#   question 15 — the audience lifeline text is longer than 120 characters
+#   question 16 — the audience answer has no A entry (plain sentence)
+#   question 17 — the audience answer has no A entry (percent junk)
+#   question 18 — the audience answer has no A entry (entry without a number)
+#   question 19 — the audience answer has no D entry (three entries only)
+
+[[questions]]
+question = ""
+answers = ["one", "two", "three", "four"]
+correct_answer = "B"
+money_earned_if_answered = "£100"
+lifeline_fifty_fifty_hide = ["A", "D"]
+lifeline_call_answer = "call a friend"
+lifeline_audience_answer = "A: 96% B: 1% C: 1% D: 2%"
+
+[[questions]]
+question = "This question is deliberately far too long to be accepted, it just keeps going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going and going?"
+answers = ["one", "two", "three", "four"]
+correct_answer = "B"
+money_earned_if_answered = "£100"
+lifeline_fifty_fifty_hide = ["A", "D"]
+lifeline_call_answer = "call a friend"
+lifeline_audience_answer = "A: 96% B: 1% C: 1% D: 2%"
+
+[[questions]]
+question = "A question with an empty answer."
+answers = ["", "two", "three", "four"]
+correct_answer = "B"
+money_earned_if_answered = "£100"
+lifeline_fifty_fifty_hide = ["A", "D"]
+lifeline_call_answer = "call a friend"
+lifeline_audience_answer = "A: 96% B: 1% C: 1% D: 2%"
+
+[[questions]]
+question = "A question with an answer that is too long."
+answers = ["one", "two", "this answer is deliberately far too long and keeps going and going and going and going and going", "four"]
+correct_answer = "B"
+money_earned_if_answered = "£100"
+lifeline_fifty_fifty_hide = ["A", "D"]
+lifeline_call_answer = "call a friend"
+lifeline_audience_answer = "A: 96% B: 1% C: 1% D: 2%"
+
+[[questions]]
+question = "A question whose correct answer is not A-D."
+answers = ["one", "two", "three", "four"]
+correct_answer = "E"
+money_earned_if_answered = "£100"
+lifeline_fifty_fifty_hide = ["A", "D"]
+lifeline_call_answer = "call a friend"
+lifeline_audience_answer = "A: 96% B: 1% C: 1% D: 2%"
+
+[[questions]]
+question = "A question whose prize has no currency symbol."
+answers = ["one", "two", "three", "four"]
+correct_answer = "B"
+money_earned_if_answered = "100"
+lifeline_fifty_fifty_hide = ["A", "D"]
+lifeline_call_answer = "call a friend"
+lifeline_audience_answer = "A: 96% B: 1% C: 1% D: 2%"
+
+[[questions]]
+question = "A question whose prize uses an unsupported symbol."
+answers = ["one", "two", "three", "four"]
+correct_answer = "B"
+money_earned_if_answered = "¥100"
+lifeline_fifty_fifty_hide = ["A", "D"]
+lifeline_call_answer = "call a friend"
+lifeline_audience_answer = "A: 96% B: 1% C: 1% D: 2%"
+
+[[questions]]
+question = "A question whose prize is just a symbol."
+answers = ["one", "two", "three", "four"]
+correct_answer = "B"
+money_earned_if_answered = "£"
+lifeline_fifty_fifty_hide = ["A", "D"]
+lifeline_call_answer = "call a friend"
+lifeline_audience_answer = "A: 96% B: 1% C: 1% D: 2%"
+
+[[questions]]
+question = "A question whose prize has letters after the number."
+answers = ["one", "two", "three", "four"]
+correct_answer = "B"
+money_earned_if_answered = "£100A"
+lifeline_fifty_fifty_hide = ["A", "D"]
+lifeline_call_answer = "call a friend"
+lifeline_audience_answer = "A: 96% B: 1% C: 1% D: 2%"
+
+[[questions]]
+question = "A question whose 50/50 hides the same answer twice."
+answers = ["one", "two", "three", "four"]
+correct_answer = "B"
+money_earned_if_answered = "£100"
+lifeline_fifty_fifty_hide = ["B", "B"]
+lifeline_call_answer = "call a friend"
+lifeline_audience_answer = "A: 96% B: 1% C: 1% D: 2%"
+
+[[questions]]
+question = "A question whose 50/50 hides an invalid answer."
+answers = ["one", "two", "three", "four"]
+correct_answer = "B"
+money_earned_if_answered = "£100"
+lifeline_fifty_fifty_hide = ["B", "E"]
+lifeline_call_answer = "call a friend"
+lifeline_audience_answer = "A: 96% B: 1% C: 1% D: 2%"
+
+[[questions]]
+question = "A question whose 50/50 hides the correct answer."
+answers = ["one", "two", "three", "four"]
+correct_answer = "B"
+money_earned_if_answered = "£100"
+lifeline_fifty_fifty_hide = ["A", "B"]
+lifeline_call_answer = "call a friend"
+lifeline_audience_answer = "A: 96% B: 1% C: 1% D: 2%"
+
+[[questions]]
+question = "A question with an empty call answer."
+answers = ["one", "two", "three", "four"]
+correct_answer = "B"
+money_earned_if_answered = "£100"
+lifeline_fifty_fifty_hide = ["A", "D"]
+lifeline_call_answer = ""
+lifeline_audience_answer = "A: 96% B: 1% C: 1% D: 2%"
+
+[[questions]]
+question = "A question with an empty audience answer."
+answers = ["one", "two", "three", "four"]
+correct_answer = "B"
+money_earned_if_answered = "£100"
+lifeline_fifty_fifty_hide = ["A", "D"]
+lifeline_call_answer = "call a friend"
+lifeline_audience_answer = ""
+
+[[questions]]
+question = "A question whose call answer is too long."
+answers = ["one", "two", "three", "four"]
+correct_answer = "B"
+money_earned_if_answered = "£100"
+lifeline_fifty_fifty_hide = ["A", "D"]
+lifeline_call_answer = "I remember this one from school, although it was quite a long time ago now, and I have to admit that my memory is not what it used to be, but I am fairly confident that the answer you are looking for is B."
+lifeline_audience_answer = "A: 96% B: 1% C: 1% D: 2%"
+
+[[questions]]
+question = "A question whose audience answer is too long."
+answers = ["one", "two", "three", "four"]
+correct_answer = "B"
+money_earned_if_answered = "£100"
+lifeline_fifty_fifty_hide = ["A", "D"]
+lifeline_call_answer = "call a friend"
+lifeline_audience_answer = "The audience has voted, and here is the full and complete result of the poll, reported in very great detail for everyone to read carefully and slowly at their own comfortable pace: A: 96 percent of the people B: 1 percent C: 1 percent D: 2 percent"
+
+[[questions]]
+question = "A question whose audience answer is a plain sentence."
+answers = ["one", "two", "three", "four"]
+correct_answer = "B"
+money_earned_if_answered = "£100"
+lifeline_fifty_fifty_hide = ["A", "D"]
+lifeline_call_answer = "call a friend"
+lifeline_audience_answer = "ask the audience"
+
+[[questions]]
+question = "A question whose audience answer is percent junk."
+answers = ["one", "two", "three", "four"]
+correct_answer = "B"
+money_earned_if_answered = "£100"
+lifeline_fifty_fifty_hide = ["A", "D"]
+lifeline_call_answer = "call a friend"
+lifeline_audience_answer = "%40"
+
+[[questions]]
+question = "A question whose audience entry has no number."
+answers = ["one", "two", "three", "four"]
+correct_answer = "B"
+money_earned_if_answered = "£100"
+lifeline_fifty_fifty_hide = ["A", "D"]
+lifeline_call_answer = "call a friend"
+lifeline_audience_answer = "A: many B: 1% C: 1% D: 1%"
+
+[[questions]]
+question = "A question whose audience answer has only three entries."
+answers = ["one", "two", "three", "four"]
+correct_answer = "B"
+money_earned_if_answered = "£100"
+lifeline_fifty_fifty_hide = ["A", "D"]
+lifeline_call_answer = "call a friend"
+lifeline_audience_answer = "A: 96% B: 1% C: 1%"

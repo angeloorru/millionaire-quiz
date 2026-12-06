@@ -146,7 +146,7 @@ fn import_scenarios() {
     assert!(widgets.welcome_feedback.has_css_class("error"));
     let text = widgets.welcome_feedback.text();
     assert!(
-        text.starts_with("question 0: "),
+        text.starts_with("question 1: "),
         "the first error is not named: {text}"
     );
     assert!(
