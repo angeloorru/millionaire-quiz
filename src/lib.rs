@@ -113,12 +113,22 @@ pub(crate) fn ensure_resources_registered() {
     });
 }
 
-/// Quiet GTK's transient "Trying to measure" warnings. The board's
-/// scaled styles refresh when the window size changes, but the widget
-/// size caches can lag one frame behind a resize (notably when
-/// unmaximizing), so GTK warns about a measurement it redoes correctly
-/// right after. The warning is benign — drop only it and let any other
-/// warning through.
+/// Quiet warnings that are noise, not problems.
+///
+/// * GTK's transient "Trying to measure" warnings: the board's scaled
+///   styles refresh when the window size changes, but the widget size
+///   caches can lag one frame behind a resize (notably when
+///   unmaximizing), so GTK warns about a measurement it redoes
+///   correctly right after.
+/// * GStreamer's `GST_IS_PLAY` criticals: GTK 4.24's `MediaFile` sets
+///   volume and mute on the GStreamer player before the pipeline is
+///   prepared, which newer GStreamer (1.28+) reports as criticals.
+///   The player state is reconciled once the pipeline is ready, so the
+///   warning is benign — but it lives in GTK's media backend, where
+///   application code cannot avoid it (setting the volume any earlier
+///   makes GTK dereference a player that does not exist yet and
+///   segfaults). Drop only this known signature and let any other
+///   GStreamer critical through.
 ///
 /// Both the app and the tests build windows, so both go through
 /// `Widgets::build`, which calls this. `Once` installs the writer at
@@ -128,12 +138,18 @@ pub(crate) fn quiet_transient_measure_warnings() {
 
     QUIETED.call_once(|| {
         glib::log_set_writer_func(|level, fields| {
-            let measuring = fields
+            let message = fields
                 .iter()
                 .find(|field| field.key() == "MESSAGE")
-                .and_then(|field| field.value_str())
-                .is_some_and(|message| message.contains("Trying to measure"));
-            if level == glib::LogLevel::Warning && measuring {
+                .and_then(|field| field.value_str());
+            if level == glib::LogLevel::Warning
+                && message.is_some_and(|message| message.contains("Trying to measure"))
+            {
+                return glib::LogWriterOutput::Handled;
+            }
+            if level == glib::LogLevel::Critical
+                && message.is_some_and(|message| message.contains("GST_IS_PLAY (self)"))
+            {
                 return glib::LogWriterOutput::Handled;
             }
             glib::log_writer_default(level, fields)
