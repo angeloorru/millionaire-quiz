@@ -540,6 +540,10 @@ impl Widgets {
         title.add_css_class("welcome-title");
         title.set_halign(gtk::Align::Center);
 
+        let logo = gtk::Image::from_resource(&format!("{RESOURCE_BASE}/img/logo.svg"));
+        logo.set_pixel_size(140);
+        logo.set_halign(gtk::Align::Center);
+
         let rules = gtk::Label::new(Some(
             "Answer fifteen questions to win £1 million.\n\
              Three lifelines can help you along the way: 50:50, phone a friend\n\
@@ -562,6 +566,7 @@ impl Widgets {
 
         let panel = gtk::Box::new(gtk::Orientation::Vertical, 24);
         panel.add_css_class("screen-panel");
+        panel.append(&logo);
         panel.append(&title);
         panel.append(&rules);
         panel.append(&btn_start);

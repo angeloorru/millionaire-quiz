@@ -1,6 +1,6 @@
 <!--suppress HtmlDeprecatedAttribute -->
 <div align="center">
-    <img src="data/icons/hicolor/scalable/apps/millionaire-quiz.svg" width="100px" alt="Millionaire Quiz" />
+    <img src="data/resources/img/logo.svg" width="100px" alt="Millionaire Quiz" />
 </div>
 
 # Millionaire Quiz
@@ -154,8 +154,8 @@ every push and pull request — see `.github/workflows/ci.yml`.
 - `src/questions.rs` — the questions: loaded from the user's data directory or the bundled TOML file, with the embedded set as fallback
 - `build.rs` — compiles `data/resources.gresource.xml` into the GResource bundle embedded in the binary
 - `tests/` — integration tests that drive the game through its public API (`cargo test`)
-- `data/resources/` — source assets compiled into the binary: the stylesheet, the generated studio background, the letter badges, the lifeline icons (Kenney CC0 — see `img/KENNEY-CREDITS.txt`), the sounds and the packaged `questions.toml`
-- `data/` — desktop file, appdata and icons for packaging
+- `data/resources/` — source assets compiled into the binary: the stylesheet, the generated studio background, the letter badges, the app logo (`img/logo.svg`), the lifeline icons (Kenney CC0 — see `img/KENNEY-CREDITS.txt`), the sounds and the packaged `questions.toml`
+- `data/` — desktop file, appdata and gschema for packaging; install `data/resources/img/logo.svg` as the `millionaire-quiz` hicolor icon
 - `translations/` — gettext scaffolding (currently empty)
 
 ## Screenshot
