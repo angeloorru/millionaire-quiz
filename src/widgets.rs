@@ -41,6 +41,7 @@ pub struct Widgets {
     font_scale: Cell<f64>,
     pub icon_call: gtk::Image,
     pub icon_audience: gtk::Image,
+    pub icon_walk_away: gtk::Image,
     pub lbl_money: gtk::Label,
     /// The money ladder box the prize labels hang from.
     ladder: gtk::Box,
@@ -317,6 +318,8 @@ impl Widgets {
         let icon_size = (34.0 * new_scale).round() as i32;
         self.icon_call.set_pixel_size(icon_size);
         self.icon_audience.set_pixel_size(icon_size);
+        let walk_icon_size = (16.0 * new_scale).round() as i32;
+        self.icon_walk_away.set_pixel_size(walk_icon_size);
         // The welcome screen scales with the board too: the logo and
         // the panel spacing follow the uniform scale, and the scaled
         // styles carry the panel paddings and button sizing. The
@@ -477,13 +480,13 @@ impl Widgets {
             &layout,
             &lbl_money,
             Rect {
-                x: 1080.0,
+                x: 1093.0,
                 y: 45.0,
                 width: 190.0,
                 height: 48.0,
             },
             Rect {
-                x: 1062.0,
+                x: 1093.0,
                 y: 45.0,
                 width: 190.0,
                 height: 48.0,
@@ -502,21 +505,22 @@ impl Widgets {
         // between the window edge and the answer buttons. Both
         // designs end the ladder in line with the answer section's
         // bottom edge (652 in the landscape design; the portrait
-        // ladder already ends at 1360 with its answers). When the
-        // board is taller than the design, the ladder stretches over
-        // the extra space.
+        // ladder already ends at 1360 with its answers), and both
+        // keep the walk-away icon's 15 design px margin off the
+        // window's right edge. When the board is taller than the
+        // design, the ladder stretches over the extra space.
         Self::place_stretch(
             &board,
             &layout,
             &ladder,
             Rect {
-                x: 1080.0,
+                x: 1093.0,
                 y: 110.0,
                 width: 190.0,
                 height: 542.0,
             },
             Rect {
-                x: 1062.0,
+                x: 1093.0,
                 y: 110.0,
                 width: 190.0,
                 height: 1250.0,
@@ -614,25 +618,29 @@ impl Widgets {
         );
 
         // Walk away: stop before answering the current question and keep
-        // the prize of the last correct answer.
-        let btn_walk_away = gtk::Button::with_label("Walk Away");
-        btn_walk_away.add_css_class("btn-gold");
-        btn_walk_away.add_css_class("pill");
+        // the prize of the last correct answer. A small icon button in
+        // the window's top right corner, 15 design px off both edges,
+        // its meaning spelled out by the tooltip.
+        let icon_walk_away = gtk::Image::from_icon_name("system-log-out-symbolic");
+        icon_walk_away.set_pixel_size(16);
+        let btn_walk_away = Self::lifeline_button("btn-lifeline-walk-away");
+        btn_walk_away.set_child(Some(&icon_walk_away));
+        btn_walk_away.set_tooltip_text(Some("Walk Away"));
         Self::place(
             &board,
             &layout,
             &btn_walk_away,
             Rect {
-                x: 440.0,
-                y: 45.0,
-                width: 180.0,
-                height: 48.0,
+                x: 1259.0,
+                y: 15.0,
+                width: 24.0,
+                height: 24.0,
             },
             Rect {
-                x: 440.0,
-                y: 45.0,
-                width: 180.0,
-                height: 48.0,
+                x: 1259.0,
+                y: 15.0,
+                width: 24.0,
+                height: 24.0,
             },
         );
 
@@ -736,6 +744,7 @@ impl Widgets {
             font_scale: Cell::new(1.0),
             icon_call,
             icon_audience,
+            icon_walk_away,
             lbl_money,
             ladder,
             lbl_ladder,

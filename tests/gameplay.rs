@@ -1356,6 +1356,14 @@ fn walking_away_keeps_the_last_correct_prize(app: &adw::Application) {
     window.use_fifty_fifty_lifeline();
     window.use_call_lifeline();
 
+    // The walk-away button is an icon, so its meaning lives in the
+    // tooltip.
+    assert_eq!(
+        widgets.btn_walk_away.tooltip_text().as_deref(),
+        Some("Walk Away"),
+        "the walk-away tooltip is missing"
+    );
+
     widgets.btn_walk_away.emit_clicked();
 
     assert_eq!(window.state().borrow().phase(), Phase::WalkedAway);
