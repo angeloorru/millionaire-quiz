@@ -39,6 +39,23 @@ window {
     color: #e8c34a;
 }
 
+/* The answer clock: the seconds inside the draining ring. The ring
+   itself is drawn by `timer.rs`; the label only carries the text. */
+.timer-label {
+    font-weight: bold;
+    color: #e8c34a;
+}
+
+/* The low-time pulse: `timer.rs` alternates these two shades every
+   half second. */
+.timer-label-low {
+    color: #ff9d8a;
+}
+
+.timer-label-low.timer-label-low-dim {
+    color: #c4534a;
+}
+
 /* Question */
 .question {
     color: white;

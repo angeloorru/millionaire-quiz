@@ -60,6 +60,24 @@ pub struct GameState {
     game_questions: Vec<Question>,
 }
 
+/// The answer clock for the question at `index` in a game of
+/// `question_count` questions, in seconds — the UK 2010 clock format:
+/// 15 for the first five questions, 30 until the final five, which
+/// are untimed. The tiers follow the ladder position, not the
+/// questions, so sampling or reordering the bank cannot move them.
+/// Public (doc-hidden) for the tests.
+#[doc(hidden)]
+pub fn time_limit(index: usize, question_count: usize) -> Option<u64> {
+    let final_five = question_count.saturating_sub(5);
+    if index < 5 {
+        Some(15)
+    } else if index < final_five {
+        Some(30)
+    } else {
+        None
+    }
+}
+
 impl GameState {
     pub fn current_question(&self) -> usize {
         self.current_question
@@ -131,7 +149,10 @@ impl MillionaireQuizWindow {
             .set_label(if playing { "Continue" } else { "Start" });
         if playing {
             // Suspend: change the page only, leaving the game state
-            // (and any pending verdict timer) untouched.
+            // (and any pending verdict timer) untouched. The clock
+            // freezes while the board is hidden and resumes from
+            // `set_phase(Playing)` on Continue.
+            widgets.timer.pause();
             widgets
                 .stack
                 .set_visible_child_name(Phase::Welcome.page_name());
@@ -142,6 +163,11 @@ impl MillionaireQuizWindow {
 
     /// Switch to `phase`: record it in the state and show its page.
     pub(crate) fn set_phase(&self, phase: Phase) {
+        if phase == Phase::Playing {
+            // Back from the suspended rules page: the clock resumes
+            // where it froze (a no-op when it was not paused).
+            self.widgets().timer.resume();
+        }
         // Leaving the game screen abandons any pending verdict chain:
         // the How to Play menu works while an answer is pending, and
         // its timer must not resolve against a later board. The
@@ -217,6 +243,7 @@ impl MillionaireQuizWindow {
         // pending verdict timer. The new game starts from a clean
         // board, whatever way the previous one ended.
         self.cancel_pending_timer();
+        self.widgets().timer.stop();
         self.reset_view();
 
         let widgets = self.widgets();
@@ -266,6 +293,13 @@ impl MillionaireQuizWindow {
                 label.remove_css_class("current");
             }
         }
+
+        // The answer clock for this question: 15 or 30 seconds by
+        // ladder position, nothing on the untimed final five.
+        match time_limit(current, state.game_questions().len()) {
+            Some(seconds) => widgets.timer.start(seconds),
+            None => widgets.timer.stop(),
+        }
     }
 
     /// Clear the highlight classes and restore hidden widgets, readying
@@ -297,6 +331,8 @@ impl MillionaireQuizWindow {
         drop(state);
 
         let widgets = self.widgets();
+        // The clock stops the moment an answer is locked in.
+        widgets.timer.stop();
         widgets.answer_buttons[index].add_css_class("btn-answer-pulse");
         widgets.answer_sound.play();
 
@@ -361,6 +397,32 @@ impl MillionaireQuizWindow {
         self.set_phase(Phase::Lost);
     }
 
+    /// The clock hit zero: the UK clock format treats running out of
+    /// time as a wrong answer, so the prize is the highest cleared
+    /// safe haven.
+    #[doc(hidden)]
+    pub fn on_timeout(&self) {
+        let mut state = self.state().borrow_mut();
+        if state.is_locked() {
+            return;
+        }
+        state.lock();
+        drop(state);
+
+        self.widgets().timer.stop();
+
+        let state = self.state().borrow();
+        let prize = Self::kept_prize(state.game_questions(), state.current_question());
+        drop(state);
+
+        self.reset_view();
+        self.widgets()
+            .lost
+            .message
+            .set_text(&format!("Time's up. You leave with {prize}."));
+        self.set_phase(Phase::Lost);
+    }
+
     /// Walk away before answering the current question: the game ends
     /// and the player keeps the prize of the last correct answer, or
     /// £0 when no question was answered yet.
@@ -379,6 +441,7 @@ impl MillionaireQuizWindow {
         state.lock();
         drop(state);
 
+        self.widgets().timer.stop();
         self.reset_view();
         self.widgets()
             .walked_away
@@ -415,6 +478,9 @@ impl MillionaireQuizWindow {
             return;
         }
 
+        // Using a lifeline restarts the clock (a no-op on the
+        // untimed final five).
+        self.widgets().timer.restart();
         self.widgets().lifeline_sound.play();
 
         let state = self.state().borrow();
@@ -431,6 +497,9 @@ impl MillionaireQuizWindow {
             return;
         }
 
+        // Using a lifeline restarts the clock (a no-op on the
+        // untimed final five).
+        self.widgets().timer.restart();
         self.widgets().lifeline_sound.play();
 
         let state = self.state().borrow();
@@ -454,6 +523,9 @@ impl MillionaireQuizWindow {
             return;
         }
 
+        // Using a lifeline restarts the clock (a no-op on the
+        // untimed final five).
+        self.widgets().timer.restart();
         self.widgets().lifeline_sound.play();
 
         let state = self.state().borrow();

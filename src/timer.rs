@@ -1,0 +1,304 @@
+//! The answer clock: a gold ring that drains with the countdown and
+//! the seconds left in the middle. The clock advances on frame ticks,
+//! so it only runs while the board is on screen: suspending the game
+//! (How to Play) freezes it, and `pause`/`resume` park the remaining
+//! time across the suspension.
+
+use gtk::glib;
+use gtk::prelude::*;
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+/// The gold ring color, the palette's `#e8c34a`.
+const GOLD: (f64, f64, f64) = (232.0 / 255.0, 195.0 / 255.0, 74.0 / 255.0);
+/// The ring color in the last third of the countdown, the palette's
+/// `#c43a3a`.
+const RED: (f64, f64, f64) = (196.0 / 255.0, 58.0 / 255.0, 58.0 / 255.0);
+/// The fraction of the countdown left that switches to the low (red,
+/// pulsing) state.
+const LOW_FRACTION: f64 = 1.0 / 3.0;
+
+/// The countdown state shared between the tick callback and the draw
+/// function.
+type SharedState = Rc<RefCell<State>>;
+/// The callback fired when the countdown hits zero.
+type TimeoutHandler = Box<dyn Fn() + 'static>;
+
+/// The mutable countdown state, shared between the tick callback and
+/// the draw function.
+#[derive(Default)]
+struct State {
+    /// Whether a countdown is active (the widget is visible then).
+    running: bool,
+    /// The countdown length in seconds.
+    duration: f64,
+    /// The instant the countdown ends, while it runs.
+    deadline: Option<Instant>,
+    /// The time left when the game was suspended: the clock does not
+    /// advance while the board is hidden (see `pause`/`resume`).
+    paused_remaining: Option<Duration>,
+    /// The seconds shown on the label, updated on whole-second
+    /// changes.
+    shown: u64,
+    /// Whether the label wears the low-time style.
+    low_shown: bool,
+    /// Whether the label wears the dim half of the low-time pulse.
+    low_dim_shown: bool,
+}
+
+/// The answer clock: the ring widget and its countdown state. The
+/// countdown only advances on frame ticks, so a hidden board (the How
+/// to Play page, a minimized window) freezes it; `pause`/`resume`
+/// shift the deadline so the displayed time survives a suspension.
+pub struct Timer {
+    widget: gtk::Overlay,
+    label: gtk::Label,
+    state: SharedState,
+    /// The callback fired when the countdown hits zero, set once at
+    /// build time.
+    timeout_handler: Rc<RefCell<Option<TimeoutHandler>>>,
+    /// Kept alive like a `SourceId`: the tick callback id is
+    /// non-owning and dies with the widget.
+    _tick: gtk::TickCallbackId,
+}
+
+impl Timer {
+    pub(crate) fn new() -> Self {
+        let label = gtk::Label::new(None);
+        label.add_css_class("timer-label");
+        label.set_halign(gtk::Align::Center);
+        label.set_valign(gtk::Align::Center);
+
+        let area = gtk::DrawingArea::new();
+        area.set_can_target(false);
+        area.set_hexpand(true);
+        area.set_vexpand(true);
+
+        let widget = gtk::Overlay::new();
+        widget.set_child(Some(&label));
+        widget.add_overlay(&area);
+        widget.set_visible(false);
+
+        let state: SharedState = Rc::new(RefCell::new(State::default()));
+        let timeout_handler: Rc<RefCell<Option<TimeoutHandler>>> = Rc::new(RefCell::new(None));
+
+        let draw_state = state.clone();
+        area.set_draw_func(move |_, cr, width, height| {
+            let state = draw_state.borrow();
+            draw_ring(&state, cr, width, height);
+        });
+
+        let tick_state = state.clone();
+        let tick_label = label.clone();
+        let tick_widget = widget.downgrade();
+        let tick_handler = timeout_handler.clone();
+        let tick = area.add_tick_callback(move |area, _clock| {
+            let mut state = tick_state.borrow_mut();
+            // Suspended: the board is off screen and the deadline is
+            // parked (see `pause`).
+            if !state.running || state.paused_remaining.is_some() {
+                return glib::ControlFlow::Continue;
+            }
+            let Some(deadline) = state.deadline else {
+                return glib::ControlFlow::Continue;
+            };
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                // The clock hit zero: hide it and fire the timeout
+                // once.
+                state.running = false;
+                state.deadline = None;
+                state.paused_remaining = None;
+                drop(state);
+                if let Some(widget) = tick_widget.upgrade() {
+                    widget.set_visible(false);
+                }
+                if let Some(handler) = tick_handler.borrow().as_ref() {
+                    handler();
+                }
+                return glib::ControlFlow::Continue;
+            }
+            let seconds = remaining.as_secs_f64().ceil() as u64;
+            if seconds != state.shown {
+                state.shown = seconds;
+                tick_label.set_text(&seconds.to_string());
+            }
+            let low = remaining.as_secs_f64() < state.duration * LOW_FRACTION;
+            if low != state.low_shown {
+                state.low_shown = low;
+                state.low_dim_shown = false;
+                if low {
+                    tick_label.add_css_class("timer-label-low");
+                } else {
+                    tick_label.remove_css_class("timer-label-low");
+                    tick_label.remove_css_class("timer-label-low-dim");
+                }
+            }
+            // The pulse: alternate two red shades every half second.
+            // Driven by the tick, so the animation follows the
+            // countdown and the shades are plain CSS colors.
+            if low {
+                let dim = (remaining.as_secs_f64() * 2.0).fract() >= 0.5;
+                if dim != state.low_dim_shown {
+                    state.low_dim_shown = dim;
+                    if dim {
+                        tick_label.add_css_class("timer-label-low-dim");
+                    } else {
+                        tick_label.remove_css_class("timer-label-low-dim");
+                    }
+                }
+            }
+            drop(state);
+            // Invalidate the drawing area itself: its render node is
+            // cached and only re-runs the draw function when the area
+            // is damaged, so invalidating the overlay would keep
+            // showing the stale ring.
+            area.queue_draw();
+            glib::ControlFlow::Continue
+        });
+
+        Self {
+            widget,
+            label,
+            state,
+            timeout_handler,
+            _tick: tick,
+        }
+    }
+
+    /// The board child to place: the overlay with the ring and the
+    /// seconds label. Public (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub fn widget(&self) -> &gtk::Overlay {
+        &self.widget
+    }
+
+    /// The seconds label. Public (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub fn label(&self) -> &gtk::Label {
+        &self.label
+    }
+
+    /// Set the callback fired when the countdown hits zero.
+    pub(crate) fn set_timeout_handler(&self, handler: impl Fn() + 'static) {
+        *self.timeout_handler.borrow_mut() = Some(Box::new(handler));
+    }
+
+    /// Start (or restart) a `seconds` countdown and show the clock.
+    pub(crate) fn start(&self, seconds: u64) {
+        let mut state = self.state.borrow_mut();
+        state.running = true;
+        state.duration = seconds as f64;
+        state.deadline = Some(Instant::now() + Duration::from_secs(seconds));
+        state.paused_remaining = None;
+        state.shown = seconds;
+        state.low_shown = false;
+        self.label.set_text(&seconds.to_string());
+        self.label.remove_css_class("timer-label-low");
+        self.label.remove_css_class("timer-label-low-dim");
+        self.widget.set_visible(true);
+        self.widget.queue_draw();
+    }
+
+    /// Stop the countdown and hide the clock.
+    pub(crate) fn stop(&self) {
+        let mut state = self.state.borrow_mut();
+        state.running = false;
+        state.deadline = None;
+        state.paused_remaining = None;
+        self.widget.set_visible(false);
+    }
+
+    /// Restart the running countdown at its full length: using a
+    /// lifeline resets the clock. A no-op when no countdown runs —
+    /// the untimed final five.
+    pub(crate) fn restart(&self) {
+        let seconds = {
+            let state = self.state.borrow();
+            state.running.then_some(state.duration as u64)
+        };
+        if let Some(seconds) = seconds {
+            self.start(seconds);
+        }
+    }
+
+    /// Freeze the countdown while the game is suspended: the
+    /// remaining time is parked and restored by `resume`.
+    pub(crate) fn pause(&self) {
+        let mut state = self.state.borrow_mut();
+        if state.running {
+            state.paused_remaining = state
+                .deadline
+                .map(|deadline| deadline.saturating_duration_since(Instant::now()));
+        }
+    }
+
+    /// Resume a suspended countdown from its parked remaining time.
+    /// A no-op when the clock was not paused.
+    pub(crate) fn resume(&self) {
+        let mut state = self.state.borrow_mut();
+        if state.running {
+            if let Some(remaining) = state.paused_remaining.take() {
+                state.deadline = Some(Instant::now() + remaining);
+            }
+        }
+    }
+
+    /// Whether a countdown is active. Public (doc-hidden) for the
+    /// tests.
+    #[doc(hidden)]
+    pub fn running(&self) -> bool {
+        self.state.borrow().running
+    }
+
+    /// The time left, when a countdown is active. Public (doc-hidden)
+    /// for the tests.
+    #[doc(hidden)]
+    pub fn remaining(&self) -> Option<Duration> {
+        let state = self.state.borrow();
+        if let Some(remaining) = state.paused_remaining {
+            return Some(remaining);
+        }
+        state
+            .deadline
+            .map(|deadline| deadline.saturating_duration_since(Instant::now()))
+    }
+}
+
+/// Paint the ring: a dim gold track with the remaining time as a gold
+/// arc from the top, red in the last third of the countdown.
+fn draw_ring(state: &State, cr: &gtk::cairo::Context, width: i32, height: i32) {
+    let (width, height) = (width as f64, height as f64);
+    let line = (width.min(height) * 0.09).max(2.0);
+    let (cx, cy) = (width / 2.0, height / 2.0);
+    let radius = width.min(height) / 2.0 - line / 2.0 - 1.0;
+
+    let (r, g, b) = GOLD;
+    cr.set_source_rgba(r, g, b, 0.35);
+    cr.set_line_width(line);
+    cr.arc(cx, cy, radius, 0.0, 2.0 * std::f64::consts::PI);
+    let _ = cr.stroke();
+
+    let Some(deadline) = state.deadline else {
+        return;
+    };
+    let fraction = (deadline
+        .saturating_duration_since(Instant::now())
+        .as_secs_f64()
+        / state.duration)
+        .clamp(0.0, 1.0);
+    if fraction <= 0.0 {
+        return;
+    }
+    let (r, g, b) = if fraction < LOW_FRACTION { RED } else { GOLD };
+    cr.set_source_rgb(r, g, b);
+    cr.arc(
+        cx,
+        cy,
+        radius,
+        -std::f64::consts::FRAC_PI_2,
+        -std::f64::consts::FRAC_PI_2 + fraction * 2.0 * std::f64::consts::PI,
+    );
+    let _ = cr.stroke();
+}

@@ -8,10 +8,13 @@
 A simple version of the popular quiz game, written in **Rust** with
 **gtk-rs** and **libadwaita**.
 
-The game ships with 15 questions played in a fixed order, no time limit,
-and three lifelines: 50/50, phone a friend and ask the audience. The
-prize ladder follows the show, from £100 to £1,000,000, with safe havens
-at £1,000 and £32,000: a wrong answer ends the game and pays the highest
+The game ships with 15 questions played in a fixed order, and three
+lifelines: 50/50, phone a friend and ask the audience. The UK clock
+format times the questions: 15 seconds for the first five, 30 for the
+next five, and the final five are untimed. Using a lifeline restarts the
+clock, and running out of time counts as a wrong answer. The prize
+ladder follows the show, from £100 to £1,000,000, with safe havens at
+£1,000 and £32,000: a wrong answer ends the game and pays the highest
 haven you cleared (£0 before the first one). You can also walk away
 before answering and keep the prize of your last correct answer. The
 questions can be replaced with your own — see
@@ -158,6 +161,7 @@ every push and pull request — see `.github/workflows/ci.yml`.
 - `src/widgets.rs` — the UI, built in code
 - `src/game.rs` — the game state and flow (answers, verdicts, lifelines)
 - `src/board_layout.rs` — the custom layout manager that scales the board with the window
+- `src/timer.rs` — the answer clock: a draining gold ring with the seconds left, frozen while the game is suspended
 - `src/sound.rs` — the game sounds: one-shot answer and lifeline effects, the looping music, and the menu mutes
 - `src/questions.rs` — the questions: loaded from the user's data directory or the bundled TOML file, with the embedded set as fallback
 - `build.rs` — compiles `data/resources.gresource.xml` into the GResource bundle embedded in the binary

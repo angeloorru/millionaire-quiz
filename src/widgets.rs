@@ -7,6 +7,7 @@ use std::cell::{Cell, RefCell};
 use crate::board_layout::{BoardLayout, DesignRects, Rect};
 use crate::questions::{answer_letter, Question};
 use crate::sound::Sound;
+use crate::timer::Timer;
 use crate::window::{MillionaireQuizWindow, Phase};
 use crate::RESOURCE_BASE;
 
@@ -51,6 +52,9 @@ pub struct Widgets {
     pub lbl_lifeline_answer: gtk::Label,
     pub btn_start: gtk::Button,
     pub btn_walk_away: gtk::Button,
+    /// The answer clock: the ring with the seconds left, shown while
+    /// a question is timed.
+    pub timer: Timer,
     pub won: EndScreen,
     pub lost: EndScreen,
     pub walked_away: EndScreen,
@@ -304,7 +308,8 @@ impl Widgets {
              .welcome-title {{ font-size: {welcome_title}px; }}\n\
              .welcome-rules {{ font-size: {welcome_rules}px; }}\n\
              .end-message {{ font-size: {end_message}px; }}\n\
-             .btn-gold label {{ font-size: {btn_gold}px; }}\n",
+             .btn-gold label {{ font-size: {btn_gold}px; }}\n\
+             .timer-label {{ font-size: {timer_label}px; }}\n",
             // The portrait counter is left-aligned with the ladder,
             // so its text grows to the right; the smaller font keeps
             // even the biggest prize (£1,000,000) well inside the
@@ -334,6 +339,7 @@ impl Widgets {
             welcome_rules = px(20.0),
             end_message = px(32.0),
             btn_gold = px(22.0),
+            timer_label = px(24.0),
         )
     }
 
@@ -537,6 +543,34 @@ impl Widgets {
             },
         );
 
+        // The answer clock sits in the top strip between Walk Away and
+        // the money counter, centered on the gap. The strip is free in
+        // the portrait design too, so one rect covers both layouts.
+        let timer = Timer::new();
+        let timer_window = window.downgrade();
+        timer.set_timeout_handler(move || {
+            if let Some(window) = timer_window.upgrade() {
+                window.on_timeout();
+            }
+        });
+        Self::place(
+            &board,
+            &layout,
+            timer.widget(),
+            Rect {
+                x: 808.0,
+                y: 28.0,
+                width: 84.0,
+                height: 84.0,
+            },
+            Rect {
+                x: 808.0,
+                y: 28.0,
+                width: 84.0,
+                height: 84.0,
+            },
+        );
+
         let lbl_question = gtk::Label::new(None);
         lbl_question.set_justify(gtk::Justification::Center);
         lbl_question.set_wrap(true);
@@ -618,6 +652,7 @@ impl Widgets {
             lbl_lifeline_answer,
             btn_start,
             btn_walk_away,
+            timer,
             won,
             lost,
             walked_away,
@@ -660,6 +695,9 @@ impl Widgets {
             "Answer fifteen questions to win £1 million.\n\
              Three lifelines can help you along the way: 50:50, phone a friend\n\
              and ask the audience.\n\
+             The first five questions give you 15 seconds each and the next\n\
+             five 30; the final five are untimed. Using a lifeline restarts\n\
+             the clock, and running out of time counts as a wrong answer.\n\
              £1,000 and £32,000 are safe havens: answer wrong after clearing\n\
              one and you still leave with that prize. Answer wrong before them\n\
              and you leave with £0.\n\
