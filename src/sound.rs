@@ -68,7 +68,9 @@ impl Sound {
 
     /// Mute or unmute. Muting stops the stream entirely — the track
     /// is not decoded at zero volume, and the audio device is left to
-    /// the other sounds. Unmuting resumes (or starts) it.
+    /// the other sounds. Unmuting resumes only the looping background
+    /// track; a one-shot sound stays silent until its next play (a
+    /// stale click must not fire on unmute).
     pub(crate) fn set_muted(&self, muted: bool) {
         self.muted.set(muted);
         let stream = self.stream.borrow();
@@ -76,7 +78,9 @@ impl Sound {
             stream.set_playing(false);
         } else {
             stream.set_volume(self.volume);
-            stream.play();
+            if self.looping {
+                stream.play();
+            }
         }
     }
 

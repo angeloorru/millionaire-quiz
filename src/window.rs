@@ -29,6 +29,8 @@ mod imp {
         pub pending_timer: RefCell<Option<glib::SourceId>>,
         /// The burger menu's Music toggle, created in `new()`.
         pub music_toggle: std::cell::OnceCell<gtk::gio::SimpleAction>,
+        /// The burger menu's Effects toggle, created in `new()`.
+        pub effects_toggle: std::cell::OnceCell<gtk::gio::SimpleAction>,
     }
 
     #[glib::object_subclass]
@@ -121,28 +123,52 @@ impl MillionaireQuizWindow {
         });
         window.add_action(&how_to_play);
 
-        // The burger menu's Music toggle: mutes the background music
-        // only (the click and tap sounds keep playing). Enabled only
-        // while the game runs (see `set_phase`), so on the welcome
-        // and end screens the entry is insensitive.
-        let toggle_music =
-            gtk::gio::SimpleAction::new_stateful("toggle-music", None, &true.to_variant());
-        let music_window = window.downgrade();
-        toggle_music.connect_change_state(move |action, value| {
-            let enabled = value.and_then(|value| value.get::<bool>()).unwrap_or(true);
-            action.set_state(&enabled.to_variant());
-            if let Some(window) = music_window.upgrade() {
-                window.widgets().music.set_muted(!enabled);
-            }
+        // The burger menu's Music and Effects toggles: separate, so
+        // the background track and the click/tap sounds mute
+        // independently. Enabled only while the game runs (see
+        // `set_phase`), so on the welcome and end screens the entries
+        // are insensitive.
+        let toggle_music = Self::add_sound_toggle(&window, "toggle-music", |window, enabled| {
+            window.widgets().music.set_muted(!enabled);
         });
-        toggle_music.set_enabled(false);
-        window.add_action(&toggle_music);
+        let toggle_effects =
+            Self::add_sound_toggle(&window, "toggle-effects", |window, enabled| {
+                window.widgets().answer_sound.set_muted(!enabled);
+                window.widgets().lifeline_sound.set_muted(!enabled);
+            });
         assert!(
             window.imp().music_toggle.set(toggle_music).is_ok(),
             "the music toggle is created only once in new()"
         );
+        assert!(
+            window.imp().effects_toggle.set(toggle_effects).is_ok(),
+            "the effects toggle is created only once in new()"
+        );
 
         window
+    }
+
+    /// A stateful toggle action for the burger menu's sound entries:
+    /// `apply` receives the window and the requested state. Disabled
+    /// until the game starts — `set_phase` enables the entries during
+    /// play.
+    fn add_sound_toggle(
+        window: &Self,
+        name: &'static str,
+        apply: impl Fn(&Self, bool) + 'static,
+    ) -> gtk::gio::SimpleAction {
+        let action = gtk::gio::SimpleAction::new_stateful(name, None, &true.to_variant());
+        let window_weak = window.downgrade();
+        action.connect_change_state(move |action, value| {
+            let enabled = value.and_then(|value| value.get::<bool>()).unwrap_or(true);
+            action.set_state(&enabled.to_variant());
+            if let Some(window) = window_weak.upgrade() {
+                apply(&window, enabled);
+            }
+        });
+        action.set_enabled(false);
+        window.add_action(&action);
+        action
     }
 
     /// The game's widgets, for UI customization and for tests.
@@ -175,6 +201,15 @@ impl MillionaireQuizWindow {
             .music_toggle
             .get()
             .expect("the music toggle is created in new()")
+    }
+
+    /// The burger menu's Effects toggle action.
+    #[doc(hidden)]
+    pub fn effects_toggle(&self) -> &gtk::gio::SimpleAction {
+        self.imp()
+            .effects_toggle
+            .get()
+            .expect("the effects toggle is created in new()")
     }
 
     /// The current font scale (board width / design width). Used by the

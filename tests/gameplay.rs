@@ -68,6 +68,7 @@ fn gameplay_scenarios() {
     a_verdict_pending_during_how_to_play_resolves_after_continue(&app);
     how_to_play_after_the_game_ends_starts_a_new_game(&app);
     music_toggle_mutes_the_music_only_during_the_game(&app);
+    effects_toggle_mutes_only_the_effects(&app);
     activate_sets_up_the_game(&app);
     build_app_wires_the_actions();
 }
@@ -490,6 +491,80 @@ fn music_toggle_mutes_the_music_only_during_the_game(app: &adw::Application) {
     assert!(
         !toggle.is_enabled(),
         "the music toggle must not work after the game ends"
+    );
+}
+
+/// The burger menu's Effects toggle mutes the answer click and the
+/// lifeline tap — and only them: the music keeps playing. Like the
+/// Music toggle it is insensitive outside the game, and unmuting
+/// must not replay a click that was swallowed while muted.
+fn effects_toggle_mutes_only_the_effects(app: &adw::Application) {
+    // Before the game starts the toggle is insensitive.
+    let fresh = MillionaireQuizWindow::new(app);
+    assert!(
+        !fresh.effects_toggle().is_enabled(),
+        "the effects toggle must not work before the game starts"
+    );
+
+    let window = started_game(app);
+    let widgets = window.widgets();
+    let toggle = window.effects_toggle();
+
+    assert!(
+        toggle.is_enabled(),
+        "the effects toggle must work during the game"
+    );
+    assert!(!widgets.effects_muted(), "the effects start unmuted");
+    assert!(
+        widgets.music().is_playing(),
+        "the music should be playing for this test"
+    );
+
+    toggle.change_state(&false.to_variant());
+    assert!(
+        widgets.effects_muted(),
+        "the toggle did not mute the effects"
+    );
+    // The music is untouched: still unmuted and playing.
+    assert!(
+        !widgets.music_muted(),
+        "the effects toggle muted the music too"
+    );
+    assert!(
+        widgets.music().is_playing(),
+        "the effects toggle stopped the music"
+    );
+
+    // An answer clicked while muted stays silent (its stream is
+    // never started), and a restart keeps the mute.
+    let correct = embedded_questions()[0].correct_index();
+    widgets.answer_buttons[correct].emit_clicked();
+    assert!(
+        !widgets.answer_sound().is_playing(),
+        "a muted click must stay silent"
+    );
+    window.on_wrong_answer();
+    widgets.btn_play_again_lost.emit_clicked();
+    assert!(
+        widgets.effects_muted(),
+        "the effects mute was lost on restart"
+    );
+
+    toggle.change_state(&true.to_variant());
+    assert!(
+        !widgets.effects_muted(),
+        "the toggle did not unmute the effects"
+    );
+    assert!(
+        !widgets.answer_sound().is_playing(),
+        "unmuting must not replay a stale click"
+    );
+
+    // After the game ends the entry is insensitive again.
+    window.on_wrong_answer();
+    assert!(
+        !toggle.is_enabled(),
+        "the effects toggle must not work after the game ends"
     );
 }
 

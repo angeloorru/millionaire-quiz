@@ -120,6 +120,14 @@ impl Widgets {
         self.music.is_muted()
     }
 
+    /// Whether the effects are muted by the window menu toggle: both
+    /// the answer click and the lifeline tap. Public (doc-hidden) for
+    /// the tests, like `music_muted`.
+    #[doc(hidden)]
+    pub fn effects_muted(&self) -> bool {
+        self.answer_sound.is_muted() && self.lifeline_sound.is_muted()
+    }
+
     /// Rebuild the money ladder for a new game's questions: the prizes
     /// highest first.
     pub(crate) fn set_ladder(&self, game_questions: &[Question]) {
@@ -536,9 +544,10 @@ impl Widgets {
     fn main_menu() -> gtk::gio::Menu {
         let menu = gtk::gio::Menu::new();
         menu.append(Some("How to Play"), Some("win.how-to-play"));
-        // The stateful action renders as a check item: ticked while
-        // the music plays.
+        // The stateful actions render as check items: ticked while
+        // the music or the effects play.
         menu.append(Some("Music"), Some("win.toggle-music"));
+        menu.append(Some("Effects"), Some("win.toggle-effects"));
         menu.append(Some("About Millionaire Quiz"), Some("app.about"));
         menu.append(Some("Quit"), Some("app.quit"));
         menu
