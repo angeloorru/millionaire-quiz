@@ -125,6 +125,9 @@ impl MillionaireQuizWindow {
             self.cancel_pending_timer();
         }
         self.state().borrow_mut().phase = phase;
+        // The burger menu's Music entry applies only while the game
+        // runs; on the welcome and end screens it is insensitive.
+        self.music_toggle().set_enabled(phase == Phase::Playing);
         self.widgets()
             .stack
             .set_visible_child_name(phase.page_name());

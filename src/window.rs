@@ -27,6 +27,8 @@ mod imp {
         /// The pending verdict timer (see `game.rs::after`), canceled
         /// when a game is abandoned or restarted.
         pub pending_timer: RefCell<Option<glib::SourceId>>,
+        /// The burger menu's Music toggle, created in `new()`.
+        pub music_toggle: std::cell::OnceCell<gtk::gio::SimpleAction>,
     }
 
     #[glib::object_subclass]
@@ -119,6 +121,27 @@ impl MillionaireQuizWindow {
         });
         window.add_action(&how_to_play);
 
+        // The burger menu's Music toggle: mutes the background music
+        // only (the click and tap sounds keep playing). Enabled only
+        // while the game runs (see `set_phase`), so on the welcome
+        // and end screens the entry is insensitive.
+        let toggle_music =
+            gtk::gio::SimpleAction::new_stateful("toggle-music", None, &true.to_variant());
+        let music_window = window.downgrade();
+        toggle_music.connect_change_state(move |action, value| {
+            let enabled = value.and_then(|value| value.get::<bool>()).unwrap_or(true);
+            action.set_state(&enabled.to_variant());
+            if let Some(window) = music_window.upgrade() {
+                window.widgets().music.set_muted(!enabled);
+            }
+        });
+        toggle_music.set_enabled(false);
+        window.add_action(&toggle_music);
+        assert!(
+            window.imp().music_toggle.set(toggle_music).is_ok(),
+            "the music toggle is created only once in new()"
+        );
+
         window
     }
 
@@ -143,6 +166,15 @@ impl MillionaireQuizWindow {
     #[doc(hidden)]
     pub fn pending_timer(&self) -> &RefCell<Option<glib::SourceId>> {
         &self.imp().pending_timer
+    }
+
+    /// The burger menu's Music toggle action.
+    #[doc(hidden)]
+    pub fn music_toggle(&self) -> &gtk::gio::SimpleAction {
+        self.imp()
+            .music_toggle
+            .get()
+            .expect("the music toggle is created in new()")
     }
 
     /// The current font scale (board width / design width). Used by the

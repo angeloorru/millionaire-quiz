@@ -112,6 +112,14 @@ impl Widgets {
         self.music.stream()
     }
 
+    /// Whether the music is muted by the window menu toggle. Public
+    /// (doc-hidden) for the tests: the test run is silent, so a
+    /// volume check could not tell muted and unmuted apart.
+    #[doc(hidden)]
+    pub fn music_muted(&self) -> bool {
+        self.music.is_muted()
+    }
+
     /// Rebuild the money ladder for a new game's questions: the prizes
     /// highest first.
     pub(crate) fn set_ladder(&self, game_questions: &[Question]) {
@@ -528,6 +536,9 @@ impl Widgets {
     fn main_menu() -> gtk::gio::Menu {
         let menu = gtk::gio::Menu::new();
         menu.append(Some("How to Play"), Some("win.how-to-play"));
+        // The stateful action renders as a check item: ticked while
+        // the music plays.
+        menu.append(Some("Music"), Some("win.toggle-music"));
         menu.append(Some("About Millionaire Quiz"), Some("app.about"));
         menu.append(Some("Quit"), Some("app.quit"));
         menu

@@ -67,6 +67,7 @@ fn gameplay_scenarios() {
     continuing_after_how_to_play_keeps_the_current_question(&app);
     a_verdict_pending_during_how_to_play_resolves_after_continue(&app);
     how_to_play_after_the_game_ends_starts_a_new_game(&app);
+    music_toggle_mutes_the_music_only_during_the_game(&app);
     activate_sets_up_the_game(&app);
     build_app_wires_the_actions();
 }
@@ -429,6 +430,67 @@ fn how_to_play_after_the_game_ends_starts_a_new_game(app: &adw::Application) {
     for button in &widgets.answer_buttons {
         assert!(button.get_visible(), "a fresh game must show all answers");
     }
+}
+
+/// The burger menu's Music toggle mutes the background music — and
+/// only the music — while the game runs. Before the game starts and
+/// after it ends the entry is insensitive, and a restart keeps the
+/// mute until it is turned back on.
+fn music_toggle_mutes_the_music_only_during_the_game(app: &adw::Application) {
+    // Before the game starts the toggle is insensitive.
+    let fresh = MillionaireQuizWindow::new(app);
+    let fresh_toggle = fresh.music_toggle();
+    assert!(
+        !fresh_toggle.is_enabled(),
+        "the music toggle must not work before the game starts"
+    );
+
+    let window = started_game(app);
+    let widgets = window.widgets();
+    let toggle = window.music_toggle();
+
+    assert!(
+        toggle.is_enabled(),
+        "the music toggle must work during the game"
+    );
+    assert!(!widgets.music_muted(), "the music starts unmuted");
+
+    toggle.change_state(&false.to_variant());
+    assert!(widgets.music_muted(), "the toggle did not mute the music");
+    assert!(
+        !widgets.music().is_playing(),
+        "the muted music keeps playing (and decoding) at zero volume"
+    );
+    assert!(
+        !toggle
+            .state()
+            .expect("the action has a state")
+            .get::<bool>()
+            .expect("a boolean state"),
+        "the toggle state did not follow"
+    );
+
+    // A new game keeps the mute: a restart must not unmute.
+    window.on_wrong_answer();
+    widgets.btn_play_again_lost.emit_clicked();
+    assert!(widgets.music_muted(), "the mute was lost on restart");
+
+    toggle.change_state(&true.to_variant());
+    assert!(
+        !widgets.music_muted(),
+        "the toggle did not unmute the music"
+    );
+    assert!(
+        widgets.music().is_playing(),
+        "the unmuted music did not resume"
+    );
+
+    // After the game ends the entry is insensitive again.
+    window.on_wrong_answer();
+    assert!(
+        !toggle.is_enabled(),
+        "the music toggle must not work after the game ends"
+    );
 }
 
 fn fifty_fifty_hides_exactly_two_wrong_answers(app: &adw::Application) {
