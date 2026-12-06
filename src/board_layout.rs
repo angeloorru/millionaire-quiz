@@ -8,11 +8,18 @@ use std::cell::RefCell;
 
 use crate::widgets::Widgets;
 
-/// A design rectangle: `(x, y, width, height)`.
-pub(crate) type Rect = (f64, f64, f64, f64);
+/// A design rectangle: the position and size of a board child in
+/// design coordinates.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
 
 /// The design rectangle in each layout: landscape and portrait.
-pub(crate) type DesignRects = (Rect, Rect);
+pub type DesignRects = (Rect, Rect);
 
 /// A child with its design rectangles, placed at design coordinates
 /// scaled to the board's allocation. The flag marks children that grow
@@ -25,7 +32,7 @@ mod imp {
 
     #[derive(Default)]
     pub struct BoardLayout {
-        pub children: RefCell<Vec<PlacedChild>>,
+        pub(crate) children: RefCell<Vec<PlacedChild>>,
     }
 
     #[glib::object_subclass]
@@ -56,21 +63,24 @@ mod imp {
             let offset_y = (height - content_h) / 2;
             for (child, (landscape, portrait_rect), grow) in self.children.borrow().iter() {
                 if let Some(child) = child.upgrade() {
-                    let (x, y, w, h) = if portrait { *portrait_rect } else { *landscape };
-                    let alloc_w = (w * scale).round() as i32;
-                    let alloc_h = (h * scale).round() as i32;
+                    let rect = if portrait { *portrait_rect } else { *landscape };
+                    let alloc_w = (rect.width * scale).round() as i32;
+                    let alloc_h = (rect.height * scale).round() as i32;
                     let (alloc_y, alloc_h) = if *grow {
                         // Grow upward from the design bottom edge so the
                         // text always fits inside the box.
                         let (_, natural_h, _, _) =
                             child.measure(gtk::Orientation::Vertical, alloc_w);
                         let height = natural_h.max(alloc_h);
-                        (((y + h) * scale).round() as i32 - height, height)
+                        (
+                            ((rect.y + rect.height) * scale).round() as i32 - height,
+                            height,
+                        )
                     } else {
-                        ((y * scale).round() as i32, alloc_h)
+                        ((rect.y * scale).round() as i32, alloc_h)
                     };
                     let allocation = gtk::Allocation::new(
-                        offset_x + (x * scale).round() as i32,
+                        offset_x + (rect.x * scale).round() as i32,
                         offset_y + alloc_y,
                         alloc_w,
                         alloc_h,

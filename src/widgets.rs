@@ -10,6 +10,18 @@ use crate::sound::Sound;
 use crate::window::{MillionaireQuizWindow, Phase};
 use crate::RESOURCE_BASE;
 
+/// An end screen: the message label over a Play Again / Quit row, on
+/// a navy panel over a dimmed backdrop. The won, lost and walked-away
+/// screens share the shape, so they share the struct.
+pub struct EndScreen {
+    /// The stack page: the panel over the dimmed backdrop.
+    pub page: gtk::Box,
+    /// The message label (the prize text is set by the game flow).
+    pub message: gtk::Label,
+    pub play_again: gtk::Button,
+    pub quit: gtk::Button,
+}
+
 /// The game's widgets.
 pub struct Widgets {
     /// The screen stack: welcome, game, won and lost pages.
@@ -39,15 +51,9 @@ pub struct Widgets {
     pub lbl_lifeline_answer: gtk::Label,
     pub btn_start: gtk::Button,
     pub btn_walk_away: gtk::Button,
-    pub lbl_won: gtk::Label,
-    pub lbl_lost: gtk::Label,
-    pub lbl_walked_away: gtk::Label,
-    pub btn_play_again_won: gtk::Button,
-    pub btn_quit_won: gtk::Button,
-    pub btn_play_again_lost: gtk::Button,
-    pub btn_quit_lost: gtk::Button,
-    pub btn_play_again_walked_away: gtk::Button,
-    pub btn_quit_walked_away: gtk::Button,
+    pub won: EndScreen,
+    pub lost: EndScreen,
+    pub walked_away: EndScreen,
     /// The click sound, rebuilt and replayed on each answer.
     pub(crate) answer_sound: Sound,
     /// The tap sound, rebuilt and replayed on each lifeline use.
@@ -377,8 +383,18 @@ impl Widgets {
             &board,
             &layout,
             &lbl_money,
-            (1080.0, 45.0, 190.0, 48.0),
-            (1062.0, 45.0, 190.0, 48.0),
+            Rect {
+                x: 1080.0,
+                y: 45.0,
+                width: 190.0,
+                height: 48.0,
+            },
+            Rect {
+                x: 1062.0,
+                y: 45.0,
+                width: 190.0,
+                height: 48.0,
+            },
         );
 
         // The money ladder: the prize for each question, highest at the
@@ -395,8 +411,18 @@ impl Widgets {
             &board,
             &layout,
             &ladder,
-            (1080.0, 110.0, 190.0, 490.0),
-            (1062.0, 110.0, 190.0, 1250.0),
+            Rect {
+                x: 1080.0,
+                y: 110.0,
+                width: 190.0,
+                height: 490.0,
+            },
+            Rect {
+                x: 1062.0,
+                y: 110.0,
+                width: 190.0,
+                height: 1250.0,
+            },
         );
 
         let lbl_lifeline_answer = gtk::Label::new(None);
@@ -412,8 +438,18 @@ impl Widgets {
             &board,
             &layout,
             &lbl_lifeline_answer,
-            (368.0, 240.0, 337.0, 64.0),
-            (180.0, 714.0, 720.0, 90.0),
+            Rect {
+                x: 368.0,
+                y: 240.0,
+                width: 337.0,
+                height: 64.0,
+            },
+            Rect {
+                x: 180.0,
+                y: 714.0,
+                width: 720.0,
+                height: 90.0,
+            },
         );
 
         let btn_fifty_fifty = Self::lifeline_button("btn-lifeline-fifty-fifty");
@@ -424,8 +460,18 @@ impl Widgets {
             &board,
             &layout,
             &btn_fifty_fifty,
-            (80.0, 40.0, 61.0, 61.0),
-            (80.0, 40.0, 61.0, 61.0),
+            Rect {
+                x: 80.0,
+                y: 40.0,
+                width: 61.0,
+                height: 61.0,
+            },
+            Rect {
+                x: 80.0,
+                y: 40.0,
+                width: 61.0,
+                height: 61.0,
+            },
         );
         let icon_call = Self::lifeline_icon("icon-phone.png");
         let icon_audience = Self::lifeline_icon("icon-audience.png");
@@ -435,8 +481,18 @@ impl Widgets {
             &board,
             &layout,
             &btn_call,
-            (200.0, 40.0, 61.0, 61.0),
-            (200.0, 40.0, 61.0, 61.0),
+            Rect {
+                x: 200.0,
+                y: 40.0,
+                width: 61.0,
+                height: 61.0,
+            },
+            Rect {
+                x: 200.0,
+                y: 40.0,
+                width: 61.0,
+                height: 61.0,
+            },
         );
         let btn_audience = Self::lifeline_button("btn-lifeline-audience");
         btn_audience.set_child(Some(&icon_audience));
@@ -444,8 +500,18 @@ impl Widgets {
             &board,
             &layout,
             &btn_audience,
-            (320.0, 40.0, 61.0, 61.0),
-            (320.0, 40.0, 61.0, 61.0),
+            Rect {
+                x: 320.0,
+                y: 40.0,
+                width: 61.0,
+                height: 61.0,
+            },
+            Rect {
+                x: 320.0,
+                y: 40.0,
+                width: 61.0,
+                height: 61.0,
+            },
         );
 
         // Walk away: stop before answering the current question and keep
@@ -457,8 +523,18 @@ impl Widgets {
             &board,
             &layout,
             &btn_walk_away,
-            (440.0, 45.0, 180.0, 48.0),
-            (440.0, 45.0, 180.0, 48.0),
+            Rect {
+                x: 440.0,
+                y: 45.0,
+                width: 180.0,
+                height: 48.0,
+            },
+            Rect {
+                x: 440.0,
+                y: 45.0,
+                width: 180.0,
+                height: 48.0,
+            },
         );
 
         let lbl_question = gtk::Label::new(None);
@@ -472,8 +548,18 @@ impl Widgets {
             &board,
             &layout,
             &lbl_question,
-            (147.0, 414.0, 780.0, 90.0),
-            (60.0, 914.0, 950.0, 240.0),
+            Rect {
+                x: 147.0,
+                y: 414.0,
+                width: 780.0,
+                height: 90.0,
+            },
+            Rect {
+                x: 60.0,
+                y: 914.0,
+                width: 950.0,
+                height: 240.0,
+            },
         );
 
         let (answer_buttons, answer_labels, letter_labels) =
@@ -483,19 +569,16 @@ impl Widgets {
         // lost / walked-away end screens. The phase (see `game.rs`)
         // drives which page is visible.
         let (welcome_page, btn_start) = Self::build_welcome_page();
-        let (won_page, lbl_won, btn_play_again_won, btn_quit_won) =
-            Self::build_end_page("Congratulations!");
-        let (lost_page, lbl_lost, btn_play_again_lost, btn_quit_lost) =
-            Self::build_end_page("Game over.");
-        let (walked_away_page, lbl_walked_away, btn_play_again_walked_away, btn_quit_walked_away) =
-            Self::build_end_page("You walk away with £0.");
+        let won = Self::build_end_page("Congratulations!");
+        let lost = Self::build_end_page("Game over.");
+        let walked_away = Self::build_end_page("You walk away with £0.");
         let stack = gtk::Stack::new();
         stack.set_transition_type(gtk::StackTransitionType::Crossfade);
         stack.add_named(&welcome_page, Some("welcome"));
         stack.add_named(&board, Some("game"));
-        stack.add_named(&won_page, Some("won"));
-        stack.add_named(&lost_page, Some("lost"));
-        stack.add_named(&walked_away_page, Some("walked-away"));
+        stack.add_named(&won.page, Some("won"));
+        stack.add_named(&lost.page, Some("lost"));
+        stack.add_named(&walked_away.page, Some("walked-away"));
         stack.set_visible_child_name("welcome");
         content.append(&stack);
         window.set_content(Some(&content));
@@ -535,15 +618,9 @@ impl Widgets {
             lbl_lifeline_answer,
             btn_start,
             btn_walk_away,
-            lbl_won,
-            lbl_lost,
-            lbl_walked_away,
-            btn_play_again_won,
-            btn_quit_won,
-            btn_play_again_lost,
-            btn_quit_lost,
-            btn_play_again_walked_away,
-            btn_quit_walked_away,
+            won,
+            lost,
+            walked_away,
             answer_sound: Sound::new("sounds/click-a.ogg"),
             lifeline_sound: Sound::new("sounds/tap-b.ogg"),
             music: Sound::music("sounds/millionaireQuiz.mp3"),
@@ -619,7 +696,7 @@ impl Widgets {
 
     /// A centred end screen: `message` over a Play Again / Quit row, on
     /// a navy panel over a dimmed backdrop.
-    fn build_end_page(message: &str) -> (gtk::Box, gtk::Label, gtk::Button, gtk::Button) {
+    fn build_end_page(message: &str) -> EndScreen {
         let label = gtk::Label::new(Some(message));
         label.set_justify(gtk::Justification::Center);
         label.set_wrap(true);
@@ -650,7 +727,12 @@ impl Widgets {
         page.set_halign(gtk::Align::Center);
         page.append(&panel);
 
-        (page, label, play_again, quit)
+        EndScreen {
+            page,
+            message: label,
+            play_again,
+            quit,
+        }
     }
 
     fn build_answer_buttons(
@@ -669,10 +751,62 @@ impl Widgets {
         // The portrait rows end at y 1360, in line with the bottom of
         // the ladder (110 + 1250).
         const RECTS: [DesignRects; 4] = [
-            ((42.0, 520.0, 480.0, 60.0), (60.0, 1170.0, 470.0, 90.0)),
-            ((552.0, 520.0, 480.0, 60.0), (540.0, 1170.0, 470.0, 90.0)),
-            ((42.0, 592.0, 480.0, 60.0), (60.0, 1270.0, 470.0, 90.0)),
-            ((552.0, 592.0, 480.0, 60.0), (540.0, 1270.0, 470.0, 90.0)),
+            (
+                Rect {
+                    x: 42.0,
+                    y: 520.0,
+                    width: 480.0,
+                    height: 60.0,
+                },
+                Rect {
+                    x: 60.0,
+                    y: 1170.0,
+                    width: 470.0,
+                    height: 90.0,
+                },
+            ),
+            (
+                Rect {
+                    x: 552.0,
+                    y: 520.0,
+                    width: 480.0,
+                    height: 60.0,
+                },
+                Rect {
+                    x: 540.0,
+                    y: 1170.0,
+                    width: 470.0,
+                    height: 90.0,
+                },
+            ),
+            (
+                Rect {
+                    x: 42.0,
+                    y: 592.0,
+                    width: 480.0,
+                    height: 60.0,
+                },
+                Rect {
+                    x: 60.0,
+                    y: 1270.0,
+                    width: 470.0,
+                    height: 90.0,
+                },
+            ),
+            (
+                Rect {
+                    x: 552.0,
+                    y: 592.0,
+                    width: 480.0,
+                    height: 60.0,
+                },
+                Rect {
+                    x: 540.0,
+                    y: 1270.0,
+                    width: 470.0,
+                    height: 90.0,
+                },
+            ),
         ];
 
         let labels: [gtk::Label; 4] = std::array::from_fn(|_| {
@@ -758,7 +892,7 @@ impl Widgets {
             if let Some(window) = window_start.upgrade() {
                 // Mid-game the button reads Continue: return to the
                 // suspended game. Otherwise Start begins a new game.
-                if window.state().borrow().phase == Phase::Playing {
+                if window.state().borrow().phase() == Phase::Playing {
                     window.set_phase(Phase::Playing);
                 } else {
                     window.start_game();
@@ -774,9 +908,9 @@ impl Widgets {
         });
 
         for play_again in [
-            &self.btn_play_again_won,
-            &self.btn_play_again_lost,
-            &self.btn_play_again_walked_away,
+            &self.won.play_again,
+            &self.lost.play_again,
+            &self.walked_away.play_again,
         ] {
             let window_again = window.downgrade();
             play_again.connect_clicked(move |_| {
@@ -787,11 +921,7 @@ impl Widgets {
         }
 
         // The Quit buttons activate the app's quit action.
-        for quit in [
-            &self.btn_quit_won,
-            &self.btn_quit_lost,
-            &self.btn_quit_walked_away,
-        ] {
+        for quit in [&self.won.quit, &self.lost.quit, &self.walked_away.quit] {
             let window_quit = window.downgrade();
             quit.connect_clicked(move |_| {
                 if let Some(window) = window_quit.upgrade() {

@@ -47,20 +47,46 @@ impl Phase {
 }
 
 /// Mutable game state: the current question, whether the game is
-/// locked, the phase, and the question set of the running game.
+/// locked, the phase, and the question set of the running game. The
+/// fields are private: the state changes only through its methods, so
+/// every transition goes through one place.
 #[derive(Default)]
 pub struct GameState {
-    pub current_question: usize,
-    pub game_locked: bool,
-    pub phase: Phase,
+    current_question: usize,
+    game_locked: bool,
+    phase: Phase,
     /// The questions of the running game, sampled from the bank at
     /// `start_game`.
-    pub game_questions: Vec<Question>,
+    game_questions: Vec<Question>,
 }
 
 impl GameState {
     pub fn current_question(&self) -> usize {
         self.current_question
+    }
+
+    /// Jump to `index`, for the tests that set up a game part-way
+    /// through the question list.
+    pub fn set_current_question(&mut self, index: usize) {
+        self.current_question = index;
+    }
+
+    pub fn phase(&self) -> Phase {
+        self.phase
+    }
+
+    pub fn set_phase(&mut self, phase: Phase) {
+        self.phase = phase;
+    }
+
+    /// The questions of the running game.
+    pub fn game_questions(&self) -> &[Question] {
+        &self.game_questions
+    }
+
+    /// Replace the question set, when a new game starts.
+    pub fn set_game_questions(&mut self, questions: Vec<Question>) {
+        self.game_questions = questions;
     }
 
     pub fn is_locked(&self) -> bool {
@@ -99,7 +125,7 @@ impl MillionaireQuizWindow {
     /// reads Start and begins a new game as usual.
     pub(crate) fn show_how_to_play(&self) {
         let widgets = self.widgets();
-        let playing = self.state().borrow().phase == Phase::Playing;
+        let playing = self.state().borrow().phase() == Phase::Playing;
         widgets
             .btn_start
             .set_label(if playing { "Continue" } else { "Start" });
@@ -124,7 +150,7 @@ impl MillionaireQuizWindow {
         if phase != Phase::Playing {
             self.cancel_pending_timer();
         }
-        self.state().borrow_mut().phase = phase;
+        self.state().borrow_mut().set_phase(phase);
         // The burger menu's Music and Effects entries apply only
         // while the game runs; on the welcome and end screens they
         // are insensitive.
@@ -202,7 +228,7 @@ impl MillionaireQuizWindow {
 
         let mut state = self.state().borrow_mut();
         state.reset();
-        state.game_questions = selected;
+        state.set_game_questions(selected);
         drop(state);
 
         widgets.btn_fifty_fifty.set_visible(true);
@@ -224,7 +250,7 @@ impl MillionaireQuizWindow {
         let widgets = self.widgets();
         let state = self.state().borrow();
         let current = state.current_question();
-        let question = &state.game_questions[current];
+        let question = &state.game_questions()[current];
 
         widgets.lbl_question.set_text(question.question.as_str());
         for (label, answer) in widgets.answer_labels.iter().zip(&question.answers) {
@@ -234,7 +260,7 @@ impl MillionaireQuizWindow {
         // Highlight the current rung of the money ladder.
         let ladder = widgets.lbl_ladder.borrow();
         for (index, label) in ladder.iter().enumerate() {
-            if state.game_questions.len() - 1 - index == current {
+            if state.game_questions().len() - 1 - index == current {
                 label.add_css_class("current");
             } else {
                 label.remove_css_class("current");
@@ -284,7 +310,7 @@ impl MillionaireQuizWindow {
         button.remove_css_class("btn-answer-pulse");
 
         let state = self.state().borrow();
-        let is_correct = state.game_questions[state.current_question()].correct_index() == index;
+        let is_correct = state.game_questions()[state.current_question()].correct_index() == index;
 
         if is_correct {
             button.add_css_class(CORRECT_CLASSES[index]);
@@ -301,7 +327,7 @@ impl MillionaireQuizWindow {
         let mut state = self.state().borrow_mut();
 
         widgets.lbl_money.set_text(
-            state.game_questions[state.current_question()]
+            state.game_questions()[state.current_question()]
                 .money_earned_if_answered
                 .as_str(),
         );
@@ -324,12 +350,13 @@ impl MillionaireQuizWindow {
     pub fn on_wrong_answer(&self) {
         // The show pays the highest cleared safe haven.
         let state = self.state().borrow();
-        let prize = Self::kept_prize(&state.game_questions, state.current_question());
+        let prize = Self::kept_prize(state.game_questions(), state.current_question());
         drop(state);
 
         self.reset_view();
         self.widgets()
-            .lbl_lost
+            .lost
+            .message
             .set_text(&format!("Game over. You leave with {prize}."));
         self.set_phase(Phase::Lost);
     }
@@ -345,7 +372,7 @@ impl MillionaireQuizWindow {
         }
         let prize = match state.current_question() {
             0 => "£0".to_owned(),
-            index => state.game_questions[index - 1]
+            index => state.game_questions()[index - 1]
                 .money_earned_if_answered
                 .clone(),
         };
@@ -354,7 +381,8 @@ impl MillionaireQuizWindow {
 
         self.reset_view();
         self.widgets()
-            .lbl_walked_away
+            .walked_away
+            .message
             .set_text(&format!("You walk away with {prize}."));
         self.set_phase(Phase::WalkedAway);
     }
@@ -370,11 +398,11 @@ impl MillionaireQuizWindow {
         // custom question files may not end at £1 million.
         let state = self.state().borrow();
         let prize = &state
-            .game_questions
+            .game_questions()
             .last()
             .expect("a game always has questions")
             .money_earned_if_answered;
-        widgets.lbl_won.set_text(&format!(
+        widgets.won.message.set_text(&format!(
             "Congratulations! You have won {prize}, don't spend it all at once."
         ));
         drop(state);
@@ -390,7 +418,7 @@ impl MillionaireQuizWindow {
         self.widgets().lifeline_sound.play();
 
         let state = self.state().borrow();
-        let question = &state.game_questions[state.current_question()];
+        let question = &state.game_questions()[state.current_question()];
         self.show_lifeline_text(
             &self.widgets().btn_call,
             question.lifeline_call_answer.as_str(),
@@ -406,7 +434,7 @@ impl MillionaireQuizWindow {
         self.widgets().lifeline_sound.play();
 
         let state = self.state().borrow();
-        let question = &state.game_questions[state.current_question()];
+        let question = &state.game_questions()[state.current_question()];
         self.show_lifeline_text(
             &self.widgets().btn_audience,
             question.lifeline_audience_answer.as_str(),
@@ -429,7 +457,7 @@ impl MillionaireQuizWindow {
         self.widgets().lifeline_sound.play();
 
         let state = self.state().borrow();
-        let question = &state.game_questions[state.current_question()];
+        let question = &state.game_questions()[state.current_question()];
         for hidden in question.lifeline_fifty_fifty_hide {
             self.answer_button(hidden).set_visible(false);
         }

@@ -208,13 +208,13 @@ fn silent_run() -> bool {
 fn started_game(app: &adw::Application) -> MillionaireQuizWindow {
     let window = MillionaireQuizWindow::new(app);
     assert_eq!(
-        window.state().borrow().phase,
+        window.state().borrow().phase(),
         Phase::Welcome,
         "a new window should show the welcome screen"
     );
     window.widgets().btn_start.emit_clicked();
     assert_eq!(
-        window.state().borrow().phase,
+        window.state().borrow().phase(),
         Phase::Playing,
         "Start did not begin the game"
     );
@@ -236,7 +236,7 @@ fn welcome_screen_shows_before_start(app: &adw::Application) {
     let window = MillionaireQuizWindow::new(app);
     let widgets = window.widgets();
 
-    assert_eq!(window.state().borrow().phase, Phase::Welcome);
+    assert_eq!(window.state().borrow().phase(), Phase::Welcome);
     assert_eq!(
         widgets
             .stack
@@ -246,7 +246,7 @@ fn welcome_screen_shows_before_start(app: &adw::Application) {
         "welcome"
     );
     assert!(widgets.lbl_question.text().is_empty());
-    assert!(window.state().borrow().game_questions.is_empty());
+    assert!(window.state().borrow().game_questions().is_empty());
     assert!(
         widgets.lbl_ladder.borrow().is_empty(),
         "the ladder is filled before the game starts"
@@ -298,18 +298,18 @@ fn wrong_answer_flow_runs_with_real_timers(app: &adw::Application) {
     widgets.answer_buttons[wrong].emit_clicked();
     assert!(window.state().borrow().is_locked());
 
-    let lost = || window.state().borrow().phase == Phase::Lost;
+    let lost = || window.state().borrow().phase() == Phase::Lost;
     assert!(
         wait_until(Instant::now() + Duration::from_secs(6), lost),
         "game did not reach the lost screen within the timer delays"
     );
     assert!(
-        widgets.lbl_lost.text().as_str().contains("£0"),
+        widgets.lost.message.text().as_str().contains("£0"),
         "a question-1 loss should pay £0"
     );
 
-    widgets.btn_play_again_lost.emit_clicked();
-    assert_eq!(window.state().borrow().phase, Phase::Playing);
+    widgets.lost.play_again.emit_clicked();
+    assert_eq!(window.state().borrow().phase(), Phase::Playing);
     assert_eq!(
         widgets.lbl_question.text().as_str(),
         embedded_questions()[0].question
@@ -350,18 +350,18 @@ fn activate_sets_up_the_game(app: &adw::Application) {
         "activate() did not force the dark color scheme"
     );
     assert_eq!(
-        window.state().borrow().phase,
+        window.state().borrow().phase(),
         Phase::Welcome,
         "activate() should open the welcome screen"
     );
 
     widgets.btn_start.emit_clicked();
 
-    assert_eq!(window.state().borrow().phase, Phase::Playing);
+    assert_eq!(window.state().borrow().phase(), Phase::Playing);
     assert_eq!(widgets.lbl_money.text().as_str(), "£0");
 
     // A game plays the full 15-question ladder.
-    assert_eq!(window.state().borrow().game_questions.len(), 15);
+    assert_eq!(window.state().borrow().game_questions().len(), 15);
     assert_eq!(
         widgets.lbl_ladder.borrow().len(),
         15,
@@ -413,7 +413,7 @@ fn how_to_play_shows_the_rules_over_the_running_game(app: &adw::Application) {
         "How to Play did not show the rules page"
     );
     assert_eq!(
-        window.state().borrow().phase,
+        window.state().borrow().phase(),
         Phase::Playing,
         "mid-game How to Play must suspend, not end, the game"
     );
@@ -452,7 +452,7 @@ fn continuing_after_how_to_play_keeps_the_board(app: &adw::Application) {
         "game",
         "Continue did not return to the board"
     );
-    assert_eq!(window.state().borrow().phase, Phase::Playing);
+    assert_eq!(window.state().borrow().phase(), Phase::Playing);
     assert_eq!(widgets.lbl_question.text().as_str(), question.question);
     for (index, button) in widgets.answer_buttons.iter().enumerate() {
         let letter = answer_letter(index);
@@ -535,11 +535,11 @@ fn how_to_play_after_the_game_ends_starts_a_new_game(app: &adw::Application) {
     let widgets = window.widgets();
 
     window.on_wrong_answer();
-    assert_eq!(window.state().borrow().phase, Phase::Lost);
+    assert_eq!(window.state().borrow().phase(), Phase::Lost);
 
     let _ = gtk::prelude::WidgetExt::activate_action(&window, "win.how-to-play", None);
 
-    assert_eq!(window.state().borrow().phase, Phase::Welcome);
+    assert_eq!(window.state().borrow().phase(), Phase::Welcome);
     assert_eq!(
         widgets
             .btn_start
@@ -552,7 +552,7 @@ fn how_to_play_after_the_game_ends_starts_a_new_game(app: &adw::Application) {
 
     widgets.btn_start.emit_clicked();
 
-    assert_eq!(window.state().borrow().phase, Phase::Playing);
+    assert_eq!(window.state().borrow().phase(), Phase::Playing);
     assert_eq!(window.state().borrow().current_question(), 0);
     assert_eq!(widgets.lbl_money.text().as_str(), "£0");
     assert_eq!(
@@ -604,7 +604,7 @@ fn music_toggle_mutes_the_music_only_during_the_game(app: &adw::Application) {
 
     // A new game keeps the mute: a restart must not unmute.
     window.on_wrong_answer();
-    widgets.btn_play_again_lost.emit_clicked();
+    widgets.lost.play_again.emit_clicked();
     assert!(widgets.music_muted(), "the mute was lost on restart");
 
     toggle.change_state(&true.to_variant());
@@ -681,7 +681,7 @@ fn effects_toggle_mutes_only_the_effects(app: &adw::Application) {
         "a muted click must stay silent"
     );
     window.on_wrong_answer();
-    widgets.btn_play_again_lost.emit_clicked();
+    widgets.lost.play_again.emit_clicked();
     assert!(
         widgets.effects_muted(),
         "the effects mute was lost on restart"
@@ -715,7 +715,10 @@ fn fifty_fifty_hides_exactly_two_wrong_answers(app: &adw::Application) {
             button.set_visible(true);
         }
         widgets.btn_fifty_fifty.set_visible(true);
-        window.state().borrow_mut().current_question = question_index;
+        window
+            .state()
+            .borrow_mut()
+            .set_current_question(question_index);
 
         widgets.btn_fifty_fifty.emit_clicked();
 
@@ -812,14 +815,14 @@ fn play_again_restores_the_board(app: &adw::Application) {
     window.use_call_lifeline();
 
     window.on_wrong_answer();
-    assert_eq!(window.state().borrow().phase, Phase::Lost);
+    assert_eq!(window.state().borrow().phase(), Phase::Lost);
 
-    widgets.btn_play_again_lost.emit_clicked();
+    widgets.lost.play_again.emit_clicked();
 
     let state = window.state().borrow();
     assert_eq!(state.current_question(), 0);
     assert!(!state.is_locked());
-    assert_eq!(state.phase, Phase::Playing);
+    assert_eq!(state.phase(), Phase::Playing);
     drop(state);
 
     assert_eq!(widgets.lbl_money.text().as_str(), "£0");
@@ -868,10 +871,10 @@ fn wrong_answer_pays_the_highest_cleared_haven(app: &adw::Application) {
     ];
     for (index, prize) in cases {
         let window = started_game(app);
-        window.state().borrow_mut().current_question = index;
+        window.state().borrow_mut().set_current_question(index);
         window.on_wrong_answer();
         assert_eq!(
-            window.widgets().lbl_lost.text().as_str(),
+            window.widgets().lost.message.text().as_str(),
             format!("Game over. You leave with {prize}."),
             "wrong answer at question index {index}"
         );
@@ -888,7 +891,7 @@ fn last_correct_answer_wins(app: &adw::Application) {
     assert!(widgets.lbl_lifeline_answer.get_visible());
 
     let mut state = window.state().borrow_mut();
-    state.current_question = embedded_questions().len() - 1;
+    state.set_current_question(embedded_questions().len() - 1);
     // In the real flow the answer click has already locked the game.
     state.lock();
     drop(state);
@@ -896,7 +899,7 @@ fn last_correct_answer_wins(app: &adw::Application) {
     window.on_correct_answer();
 
     assert_eq!(widgets.lbl_money.text().as_str(), "£1,000,000");
-    assert_eq!(window.state().borrow().phase, Phase::Won);
+    assert_eq!(window.state().borrow().phase(), Phase::Won);
     assert!(
         window.has_css_class("bg-sparks"),
         "sparkle background missing"
@@ -906,11 +909,16 @@ fn last_correct_answer_wins(app: &adw::Application) {
         "lifeline answer stayed visible under the win message"
     );
     assert!(
-        widgets.lbl_won.text().as_str().contains("Congratulations"),
+        widgets
+            .won
+            .message
+            .text()
+            .as_str()
+            .contains("Congratulations"),
         "unexpected win message"
     );
     assert!(
-        widgets.lbl_won.text().as_str().contains("£1,000,000"),
+        widgets.won.message.text().as_str().contains("£1,000,000"),
         "win message does not show the prize"
     );
     assert!(
@@ -919,9 +927,9 @@ fn last_correct_answer_wins(app: &adw::Application) {
     );
 
     // Play Again starts a fresh game without the sparkle class.
-    widgets.btn_play_again_won.emit_clicked();
+    widgets.won.play_again.emit_clicked();
     let state = window.state().borrow();
-    assert_eq!(state.phase, Phase::Playing);
+    assert_eq!(state.phase(), Phase::Playing);
     assert_eq!(state.current_question(), 0);
     assert!(!state.is_locked());
     drop(state);
@@ -939,9 +947,9 @@ fn last_correct_answer_wins(app: &adw::Application) {
 fn ladder_lists_the_fifteen_rungs_with_the_show_prizes(app: &adw::Application) {
     let window = started_game(app);
     let state = window.state().borrow();
-    assert_eq!(state.game_questions.len(), 15);
+    assert_eq!(state.game_questions().len(), 15);
     let milestones: Vec<usize> = state
-        .game_questions
+        .game_questions()
         .iter()
         .enumerate()
         .filter_map(|(index, question)| question.milestone.then_some(index))
@@ -986,13 +994,13 @@ fn walking_away_keeps_the_last_correct_prize(app: &adw::Application) {
 
     widgets.btn_walk_away.emit_clicked();
 
-    assert_eq!(window.state().borrow().phase, Phase::WalkedAway);
+    assert_eq!(window.state().borrow().phase(), Phase::WalkedAway);
     assert_eq!(
         widgets.stack.visible_child_name().unwrap().as_str(),
         "walked-away"
     );
     assert_eq!(
-        widgets.lbl_walked_away.text().as_str(),
+        widgets.walked_away.message.text().as_str(),
         "You walk away with £200."
     );
     assert!(
@@ -1000,10 +1008,10 @@ fn walking_away_keeps_the_last_correct_prize(app: &adw::Application) {
         "game over should stay locked"
     );
 
-    widgets.btn_play_again_walked_away.emit_clicked();
+    widgets.walked_away.play_again.emit_clicked();
 
     let state = window.state().borrow();
-    assert_eq!(state.phase, Phase::Playing);
+    assert_eq!(state.phase(), Phase::Playing);
     assert_eq!(state.current_question(), 0);
     assert!(!state.is_locked());
     drop(state);
@@ -1027,9 +1035,9 @@ fn walking_away_on_the_first_question_pays_nothing(app: &adw::Application) {
 
     window.widgets().btn_walk_away.emit_clicked();
 
-    assert_eq!(window.state().borrow().phase, Phase::WalkedAway);
+    assert_eq!(window.state().borrow().phase(), Phase::WalkedAway);
     assert_eq!(
-        window.widgets().lbl_walked_away.text().as_str(),
+        window.widgets().walked_away.message.text().as_str(),
         "You walk away with £0."
     );
 }
@@ -1042,7 +1050,7 @@ fn walking_away_is_ignored_while_the_game_is_locked(app: &adw::Application) {
 
     window.widgets().btn_walk_away.emit_clicked();
 
-    assert_eq!(window.state().borrow().phase, Phase::Playing);
+    assert_eq!(window.state().borrow().phase(), Phase::Playing);
     assert_eq!(
         window
             .widgets()
@@ -1058,13 +1066,13 @@ fn walking_away_is_ignored_while_the_game_is_locked(app: &adw::Application) {
 /// Walking away from the final question keeps the previous prize.
 fn walking_away_before_the_final_question_keeps_500_000(app: &adw::Application) {
     let window = started_game(app);
-    window.state().borrow_mut().current_question = 14;
+    window.state().borrow_mut().set_current_question(14);
 
     window.widgets().btn_walk_away.emit_clicked();
 
-    assert_eq!(window.state().borrow().phase, Phase::WalkedAway);
+    assert_eq!(window.state().borrow().phase(), Phase::WalkedAway);
     assert_eq!(
-        window.widgets().lbl_walked_away.text().as_str(),
+        window.widgets().walked_away.message.text().as_str(),
         "You walk away with £500,000."
     );
 }
@@ -1088,9 +1096,9 @@ fn walking_away_after_an_answered_question_is_safe(app: &adw::Application) {
 
     widgets.btn_walk_away.emit_clicked();
 
-    assert_eq!(window.state().borrow().phase, Phase::WalkedAway);
+    assert_eq!(window.state().borrow().phase(), Phase::WalkedAway);
     assert_eq!(
-        widgets.lbl_walked_away.text().as_str(),
+        widgets.walked_away.message.text().as_str(),
         "You walk away with £100."
     );
 }
@@ -1258,7 +1266,7 @@ fn money_ladder_highlights_the_current_question(app: &adw::Application) {
     window.on_correct_answer();
     window.on_correct_answer();
     window.on_wrong_answer();
-    widgets.btn_play_again_lost.emit_clicked();
+    widgets.lost.play_again.emit_clicked();
     assert!(
         is_highlighted(0),
         "first rung not highlighted after restart"
