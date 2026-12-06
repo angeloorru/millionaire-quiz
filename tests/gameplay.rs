@@ -851,9 +851,15 @@ fn resizing_rescales_the_board_without_resizing_the_window(app: &adw::Applicatio
         "board does not grow with the window"
     );
 
-    // The scaled styles follow the board once the resize settles.
+    // The scaled styles follow the board once the resize settles:
+    // the uniform scale, the smaller of the two axis scales of the
+    // active design (the board letterboxes the content instead of
+    // distorting it).
     let scale_matches = || {
-        (window.font_scale() - widgets.board.width() as f64 / Widgets::DESIGN_WIDTH).abs() < 0.01
+        let width = widgets.board.width() as f64;
+        let height = widgets.board.height() as f64;
+        let scale = Widgets::uniform_scale(width, height, Widgets::is_portrait(width, height));
+        (window.font_scale() - scale).abs() < 0.01
     };
     assert!(
         wait_until(Instant::now() + Duration::from_secs(5), scale_matches),
@@ -894,6 +900,35 @@ fn resizing_rescales_the_board_without_resizing_the_window(app: &adw::Applicatio
         (window.width(), window.height()),
         (width, height),
         "window resized itself after maximize"
+    );
+
+    // A tall window — the shape a window manager snap to half a
+    // monitor leaves behind — switches the board to the portrait
+    // design: lifelines at the top, the question in the upper area,
+    // the answers at the bottom and the money ladder down the right
+    // side. The scale follows the portrait design's height.
+    window.unmaximize();
+    window.set_default_size(1400, 2000);
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), || window.width()
+            > 1300
+            && window.height() > 1900),
+        "window did not take the tall size"
+    );
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), scale_matches),
+        "font styles did not rescale for the portrait design"
+    );
+    assert!(
+        window.font_scale() > 1.3,
+        "the tall window did not switch to the portrait design scale"
+    );
+    let lifelines_top = widgets.btn_fifty_fifty.allocation().y();
+    let question_top = widgets.lbl_question.allocation().y();
+    let answers_top = widgets.answer_buttons[0].allocation().y();
+    assert!(
+        lifelines_top < question_top && question_top < answers_top,
+        "portrait layout is not lifelines / question / answers"
     );
 
     window.close();

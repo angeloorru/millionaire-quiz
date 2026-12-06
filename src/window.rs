@@ -72,7 +72,7 @@ mod imp {
             // must not trigger a new update.
             if self.last_size.replace((width, height)) != (width, height) {
                 if let Some(widgets) = self.widgets.get() {
-                    widgets.update_font_scale(width);
+                    widgets.update_font_scale(width, height);
                 }
             }
             self.parent_size_allocate(width, height, baseline);

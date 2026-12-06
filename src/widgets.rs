@@ -4,7 +4,7 @@
 use adw::prelude::*;
 use std::cell::{Cell, RefCell};
 
-use crate::board_layout::BoardLayout;
+use crate::board_layout::{BoardLayout, DesignRects, Rect};
 use crate::questions::{answer_letter, Question};
 use crate::sound::Sound;
 use crate::window::MillionaireQuizWindow;
@@ -31,6 +31,11 @@ pub struct Widgets {
     pub lbl_question: gtk::Label,
     pub answer_buttons: [gtk::Button; 4],
     pub answer_labels: [gtk::Label; 4],
+    /// The answer letter badges, restyled when the layout flips.
+    letter_labels: [gtk::Label; 4],
+    /// Whether the current styles were generated for the portrait
+    /// layout (the board taller than wide).
+    portrait: Cell<bool>,
     pub lbl_lifeline_answer: gtk::Label,
     pub btn_start: gtk::Button,
     pub btn_walk_away: gtk::Button,
@@ -60,7 +65,21 @@ impl Widgets {
     #[doc(hidden)]
     pub const DESIGN_WIDTH: f64 = 1298.0;
 
-    pub(crate) const DESIGN_HEIGHT: f64 = 673.0;
+    /// The design height of the game area, public (doc-hidden) for the
+    /// tests.
+    #[doc(hidden)]
+    pub const DESIGN_HEIGHT: f64 = 673.0;
+
+    /// The height of the Adwaita header bar above the board.
+    pub(crate) const HEADER_HEIGHT: i32 = 47;
+
+    /// The design height of the portrait board: the layout used when
+    /// the board is taller than wide, the shape a window manager snap
+    /// to half a monitor leaves behind. The width matches the
+    /// landscape design, so the generated font sizes work for both.
+    /// Public (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub const PORTRAIT_DESIGN_HEIGHT: f64 = 1442.0;
 
     /// The scale the current styles were generated for. Public
     /// (doc-hidden) for the tests.
@@ -112,15 +131,18 @@ impl Widgets {
         *self.lbl_ladder.borrow_mut() = labels;
     }
 
-    /// Place `widget` on the board at `(x, y, width, height)` in design
-    /// coordinates, scaled proportionally with the window.
+    /// Place `widget` on the board with its design rectangle in each
+    /// layout: the landscape coordinates and the portrait coordinates
+    /// used when the board is taller than wide. Both scale with the
+    /// board.
     fn place(
         board: &gtk::Box,
         layout: &BoardLayout,
         widget: &impl IsA<gtk::Widget>,
-        (x, y, width, height): (f64, f64, f64, f64),
+        landscape: Rect,
+        portrait: Rect,
     ) {
-        layout.add(board, widget, (x, y, width, height));
+        layout.add(board, widget, (landscape, portrait));
     }
 
     /// Like `place`, but the widget grows vertically from its design
@@ -129,30 +151,106 @@ impl Widgets {
         board: &gtk::Box,
         layout: &BoardLayout,
         widget: &impl IsA<gtk::Widget>,
-        (x, y, width, height): (f64, f64, f64, f64),
+        landscape: Rect,
+        portrait: Rect,
     ) {
-        layout.add_growing(board, widget, (x, y, width, height));
+        layout.add_growing(board, widget, (landscape, portrait));
     }
 
-    /// Reload the scaled styles for the given window width (the board
-    /// fills the window, so the scale is its width / design width).
-    pub(crate) fn update_font_scale(&self, window_width: i32) {
-        let new_scale = window_width as f64 / Self::DESIGN_WIDTH;
-        if (new_scale - self.font_scale.get()).abs() < 0.001 {
+    /// The board uses the portrait layout when it is taller than
+    /// wide: a window manager snap to half a monitor leaves exactly
+    /// such a shape. Public (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub fn is_portrait(width: f64, height: f64) -> bool {
+        width < height
+    }
+
+    /// The design height for the active layout.
+    pub(crate) fn design_height(portrait: bool) -> f64 {
+        if portrait {
+            Self::PORTRAIT_DESIGN_HEIGHT
+        } else {
+            Self::DESIGN_HEIGHT
+        }
+    }
+
+    /// The scale that maps the active design board onto a board of
+    /// `width` x `height` without distorting it: the smaller of the
+    /// two axis scales. `BoardLayout::allocate` uses the same formula
+    /// and centers the content, so the styles and the geometry always
+    /// agree, whatever the window's aspect ratio. Public (doc-hidden)
+    /// for the tests.
+    #[doc(hidden)]
+    pub fn uniform_scale(width: f64, height: f64, portrait: bool) -> f64 {
+        (width / Self::DESIGN_WIDTH).min(height / Self::design_height(portrait))
+    }
+
+    /// Reload the scaled styles for the given window size. The scale
+    /// is uniform over both axes (see `uniform_scale`), so fonts,
+    /// badges and shapes keep their proportions — and it switches to
+    /// the portrait design when the board is taller than wide.
+    pub(crate) fn update_font_scale(&self, window_width: i32, window_height: i32) {
+        let board_w = window_width as f64;
+        let board_h = (window_height - Self::HEADER_HEIGHT) as f64;
+        let portrait = Self::is_portrait(board_w, board_h);
+        let new_scale = Self::uniform_scale(board_w, board_h, portrait);
+        let mode_changed = portrait != self.portrait.get();
+        if (new_scale - self.font_scale.get()).abs() < 0.001 && !mode_changed {
             return;
         }
         self.font_scale.set(new_scale);
+        self.portrait.set(portrait);
+        self.apply_letter_style(portrait);
         self.font_provider
-            .load_from_data(&Self::scaled_fonts_css(new_scale));
+            .load_from_data(&Self::scaled_fonts_css(new_scale, portrait));
         let icon_size = (34.0 * new_scale).round() as i32;
         self.icon_call.set_pixel_size(icon_size);
         self.icon_audience.set_pixel_size(icon_size);
     }
 
+    /// The answer letter badges for the active layout. Landscape keeps
+    /// the original look: "A:" with the label stretched like before.
+    /// Portrait shows the bare letter in an explicitly square badge —
+    /// the size request pins the letter box to 44x44 design pixels,
+    /// so the hexagon cannot stretch whatever the button height.
+    fn apply_letter_style(&self, portrait: bool) {
+        // Unset in landscape (-1): the original sizing applies.
+        let badge = if portrait {
+            (44.0 * self.font_scale.get()).round() as i32
+        } else {
+            -1
+        };
+        for (index, letter) in self.letter_labels.iter().enumerate() {
+            letter.set_text(&format!(
+                "{}{}",
+                answer_letter(index),
+                if portrait { "" } else { ":" }
+            ));
+            letter.set_valign(if portrait {
+                gtk::Align::Center
+            } else {
+                gtk::Align::Fill
+            });
+            letter.set_size_request(badge, badge);
+        }
+    }
+
     /// The CSS that renders the design font sizes, paddings and badge
-    /// geometry (in px) at `scale` × the design size.
-    fn scaled_fonts_css(scale: f64) -> String {
+    /// geometry (in px) at `scale` × the design size. `portrait`
+    /// selects the answer button radius for the portrait buttons,
+    /// which are taller than the landscape ones: the radius is half
+    /// the button height, so the pill ends keep their shape whatever
+    /// the button size.
+    fn scaled_fonts_css(scale: f64, portrait: bool) -> String {
         let px = |design: f64| (design * scale).round();
+        // The portrait buttons are taller than the landscape ones, so
+        // their pill ends need a scaled radius; the landscape buttons
+        // keep the static 30px radius from the stylesheet.
+        let answer_radius = if portrait {
+            format!(".btn-answer {{ border-radius: {r}px; }}\n", r = px(45.0))
+        } else {
+            String::new()
+        };
         format!(
             ".lbl-money {{ font-size: {money}px; }}\n\
              .question {{ font-size: {question}px; padding: {question_padding_y}px {question_padding_x}px; }}\n\
@@ -162,6 +260,7 @@ impl Widgets {
              .lbl-lifeline-answer {{ font-size: {lifeline_answer}px; padding: {lifeline_answer_padding_y}px {lifeline_answer_padding_x}px; }}\n\
              .lbl-lifeline-50-50 {{ font-size: {lifeline_50_50}px; }}\n\
              .btn-lifeline-call, .btn-lifeline-audience {{ padding: {lifeline_icon_padding}px; }}\n\
+             {answer_radius}\
              .btn-answer label {{ font-size: {answer_label}px; }}\n\
              .btn-answer .answer-letter {{ font-size: {answer_letter}px; min-width: {letter_min_width}px; \
              min-height: {letter_min_height}px; margin: {letter_margin_top}px 0 {letter_margin_bottom}px {letter_margin_left}px; }}\n\
@@ -233,10 +332,19 @@ impl Widgets {
         let layout = BoardLayout::new();
         board.set_layout_manager(Some(layout.clone().upcast::<gtk::LayoutManager>()));
 
+        // The counter sits above the ladder, horizontally centered on
+        // the ladder's center in both layouts: the box spans exactly
+        // the ladder's x range and the text is centered in it.
         let lbl_money = gtk::Label::new(Some("£0"));
-        lbl_money.set_xalign(1.0);
+        lbl_money.set_xalign(0.5);
         lbl_money.add_css_class("lbl-money");
-        Self::place(&board, &layout, &lbl_money, (1020.0, 45.0, 210.0, 48.0));
+        Self::place(
+            &board,
+            &layout,
+            &lbl_money,
+            (1080.0, 45.0, 190.0, 48.0),
+            (1062.0, 45.0, 190.0, 48.0),
+        );
 
         // The money ladder: the prize for each question, highest at the
         // top. `set_ladder` fills it with the running game's questions;
@@ -245,7 +353,16 @@ impl Widgets {
         let ladder = gtk::Box::new(gtk::Orientation::Vertical, 0);
         ladder.add_css_class("ladder");
         let lbl_ladder = RefCell::new(Vec::new());
-        Self::place(&board, &layout, &ladder, (1080.0, 110.0, 190.0, 490.0));
+        // In the portrait layout the ladder runs down the full right
+        // side, so it stays visible in a tall window, balanced
+        // between the window edge and the answer buttons.
+        Self::place(
+            &board,
+            &layout,
+            &ladder,
+            (1080.0, 110.0, 190.0, 490.0),
+            (1062.0, 110.0, 190.0, 1250.0),
+        );
 
         let lbl_lifeline_answer = gtk::Label::new(None);
         lbl_lifeline_answer.set_justify(gtk::Justification::Center);
@@ -257,36 +374,68 @@ impl Widgets {
             &layout,
             &lbl_lifeline_answer,
             (368.0, 240.0, 337.0, 64.0),
+            (180.0, 620.0, 720.0, 90.0),
         );
 
         let btn_fifty_fifty = Self::lifeline_button("btn-lifeline-fifty-fifty");
         let lbl_fifty_fifty = gtk::Label::new(Some("50:50"));
         lbl_fifty_fifty.add_css_class("lbl-lifeline-50-50");
         btn_fifty_fifty.set_child(Some(&lbl_fifty_fifty));
-        Self::place(&board, &layout, &btn_fifty_fifty, (80.0, 40.0, 61.0, 61.0));
+        Self::place(
+            &board,
+            &layout,
+            &btn_fifty_fifty,
+            (80.0, 40.0, 61.0, 61.0),
+            (80.0, 40.0, 61.0, 61.0),
+        );
         let icon_call = Self::lifeline_icon("icon-phone.png");
         let icon_audience = Self::lifeline_icon("icon-audience.png");
         let btn_call = Self::lifeline_button("btn-lifeline-call");
         btn_call.set_child(Some(&icon_call));
-        Self::place(&board, &layout, &btn_call, (200.0, 40.0, 61.0, 61.0));
+        Self::place(
+            &board,
+            &layout,
+            &btn_call,
+            (200.0, 40.0, 61.0, 61.0),
+            (200.0, 40.0, 61.0, 61.0),
+        );
         let btn_audience = Self::lifeline_button("btn-lifeline-audience");
         btn_audience.set_child(Some(&icon_audience));
-        Self::place(&board, &layout, &btn_audience, (320.0, 40.0, 61.0, 61.0));
+        Self::place(
+            &board,
+            &layout,
+            &btn_audience,
+            (320.0, 40.0, 61.0, 61.0),
+            (320.0, 40.0, 61.0, 61.0),
+        );
 
         // Walk away: stop before answering the current question and keep
         // the prize of the last correct answer.
         let btn_walk_away = gtk::Button::with_label("Walk Away");
         btn_walk_away.add_css_class("btn-gold");
         btn_walk_away.add_css_class("pill");
-        Self::place(&board, &layout, &btn_walk_away, (440.0, 45.0, 180.0, 48.0));
+        Self::place(
+            &board,
+            &layout,
+            &btn_walk_away,
+            (440.0, 45.0, 180.0, 48.0),
+            (440.0, 45.0, 180.0, 48.0),
+        );
 
         let lbl_question = gtk::Label::new(None);
         lbl_question.set_justify(gtk::Justification::Center);
         lbl_question.set_wrap(true);
         lbl_question.add_css_class("question");
-        Self::place_growing(&board, &layout, &lbl_question, (147.0, 414.0, 780.0, 90.0));
+        Self::place_growing(
+            &board,
+            &layout,
+            &lbl_question,
+            (147.0, 414.0, 780.0, 90.0),
+            (60.0, 300.0, 950.0, 300.0),
+        );
 
-        let (answer_buttons, answer_labels) = Self::build_answer_buttons(&board, &layout);
+        let (answer_buttons, answer_labels, letter_labels) =
+            Self::build_answer_buttons(&board, &layout);
 
         // The screens: the welcome page, the game board, and the won /
         // lost / walked-away end screens. The phase (see `game.rs`)
@@ -321,7 +470,7 @@ impl Widgets {
             );
         }
         // Design scale 1 until the board is allocated.
-        font_provider.load_from_data(&Self::scaled_fonts_css(1.0));
+        font_provider.load_from_data(&Self::scaled_fonts_css(1.0, false));
 
         let widgets = Widgets {
             stack,
@@ -339,6 +488,8 @@ impl Widgets {
             lbl_question,
             answer_buttons,
             answer_labels,
+            letter_labels,
+            portrait: Cell::new(false),
             lbl_lifeline_answer,
             btn_start,
             btn_walk_away,
@@ -454,18 +605,23 @@ impl Widgets {
     fn build_answer_buttons(
         board: &gtk::Box,
         layout: &BoardLayout,
-    ) -> ([gtk::Button; 4], [gtk::Label; 4]) {
+    ) -> ([gtk::Button; 4], [gtk::Label; 4], [gtk::Label; 4]) {
         const CLASSES: [&str; 4] = [
             "btn-answer-a",
             "btn-answer-b",
             "btn-answer-c",
             "btn-answer-d",
         ];
-        const RECTS: [(f64, f64, f64, f64); 4] = [
-            (42.0, 520.0, 480.0, 60.0),
-            (552.0, 520.0, 480.0, 60.0),
-            (42.0, 592.0, 480.0, 60.0),
-            (552.0, 592.0, 480.0, 60.0),
+        // Landscape: a compact 2x2 block under the question. Portrait:
+        // the same 2x2 grid but much taller, filling the bottom of a
+        // tall window.
+        // The portrait rows end at y 1360, in line with the bottom of
+        // the ladder (110 + 1250).
+        const RECTS: [DesignRects; 4] = [
+            ((42.0, 520.0, 480.0, 60.0), (60.0, 1170.0, 470.0, 90.0)),
+            ((552.0, 520.0, 480.0, 60.0), (540.0, 1170.0, 470.0, 90.0)),
+            ((42.0, 592.0, 480.0, 60.0), (60.0, 1270.0, 470.0, 90.0)),
+            ((552.0, 592.0, 480.0, 60.0), (540.0, 1270.0, 470.0, 90.0)),
         ];
 
         let labels: [gtk::Label; 4] = std::array::from_fn(|_| {
@@ -473,14 +629,20 @@ impl Widgets {
             label.set_halign(gtk::Align::Start);
             label
         });
+        // The letter badges start in the landscape style ("A:" and
+        // the default stretch); `apply_letter_style` switches them to
+        // the portrait style when the board becomes taller than wide.
+        let letters: [gtk::Label; 4] = std::array::from_fn(|index| {
+            let letter = gtk::Label::new(Some(&format!("{}:", answer_letter(index))));
+            letter.add_css_class("answer-letter");
+            letter
+        });
         let buttons: [gtk::Button; 4] = std::array::from_fn(|index| {
             // The button shows the answer letter followed by the
             // answer text.
-            let letter = gtk::Label::new(Some(&format!("{}:", answer_letter(index))));
-            letter.add_css_class("answer-letter");
             let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
             row.set_halign(gtk::Align::Start);
-            row.append(&letter);
+            row.append(&letters[index]);
             row.append(&labels[index]);
 
             let button = gtk::Button::new();
@@ -488,11 +650,11 @@ impl Widgets {
             button.set_child(Some(&row));
             button.add_css_class("btn-answer");
             button.add_css_class(CLASSES[index]);
-            Self::place(board, layout, &button, RECTS[index]);
+            Self::place(board, layout, &button, RECTS[index].0, RECTS[index].1);
             button
         });
 
-        (buttons, labels)
+        (buttons, labels, letters)
     }
 
     fn lifeline_button(class: &str) -> gtk::Button {

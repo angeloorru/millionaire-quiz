@@ -12,4 +12,4 @@ Also CC0 1.0 Universal (public domain).
 
 - icon-phone.png        phone, White/2x
 - icon-audience.png     massiveMultiplayer, White/2x
-- click-a.ogg
+- click-a.ogg           tap-b.ogg
