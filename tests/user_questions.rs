@@ -69,13 +69,17 @@ fn a_user_questions_file_overrides_the_packaged_set() {
     window.widgets().btn_start.emit_clicked();
 
     let state = window.state().borrow();
-    assert_eq!(state.phase, Phase::Playing, "Start did not begin the game");
     assert_eq!(
-        state.game_questions.len(),
+        state.phase(),
+        Phase::Playing,
+        "Start did not begin the game"
+    );
+    assert_eq!(
+        state.game_questions().len(),
         2,
         "the custom set did not replace the 15-question packaged set"
     );
-    assert_eq!(state.game_questions[0].question, "Custom question one?");
+    assert_eq!(state.game_questions()[0].question, "Custom question one?");
     drop(state);
 
     let widgets = window.widgets();
