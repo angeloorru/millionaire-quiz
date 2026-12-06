@@ -60,6 +60,7 @@ fn gameplay_scenarios() {
     long_questions_grow_their_box(&app);
     resizing_rescales_the_board_without_resizing_the_window(&app);
     tall_window_switches_to_the_portrait_layout(&app);
+    window_measures_below_the_design_size_for_snapped_windows(&app);
     how_to_play_returns_to_the_welcome_screen(&app);
     activate_sets_up_the_game(&app);
     build_app_wires_the_actions();
@@ -953,4 +954,40 @@ fn tall_window_switches_to_the_portrait_layout(app: &adw::Application) {
     );
 
     window.close();
+}
+
+/// A window manager clamps a side snap to the window's minimum size.
+/// The burger-menu fix: the minimum must stay well below the design
+/// size, so a snap can shrink the window instead of anchoring its
+/// left edge at the half-monitor mark and pushing the header bar's
+/// menu button off the monitor. The natural size must stay the design
+/// size, so the window still opens unscaled. The board's minimum is
+/// zero for the same reason — a snapped window is smaller than the
+/// design board, and a positive minimum would overflow it and clip
+/// the header bar's right edge.
+fn window_measures_below_the_design_size_for_snapped_windows(app: &adw::Application) {
+    let window = started_game(app);
+    let widgets = window.widgets();
+
+    let (minimum, natural, ..) = window.measure(gtk::Orientation::Horizontal, -1);
+    assert_eq!(minimum, 480, "a side snap could not shrink the window");
+    assert_eq!(natural, 1298, "the window must open at the design width");
+
+    let (minimum, natural, ..) = window.measure(gtk::Orientation::Vertical, -1);
+    assert_eq!(minimum, 320, "a side snap could not shrink the window");
+    assert_eq!(natural, 720, "the window must open at the design height");
+
+    let (minimum, natural, ..) = widgets.board.measure(gtk::Orientation::Horizontal, -1);
+    assert_eq!(
+        minimum, 0,
+        "a positive board minimum would clip the header bar when snapped"
+    );
+    assert_eq!(natural, 1298, "the board must measure at the design width");
+
+    let (minimum, natural, ..) = widgets.board.measure(gtk::Orientation::Vertical, -1);
+    assert_eq!(
+        minimum, 0,
+        "a positive board minimum would clip the header bar when snapped"
+    );
+    assert_eq!(natural, 673, "the board must measure at the design height");
 }

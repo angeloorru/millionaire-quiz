@@ -20,11 +20,15 @@
   <screenshots>
     <screenshot type="default">
       <caption>Screenshot of the game</caption>
-      <image type="source">https://raw.githubusercontent.com/angeloorru/millionaire-quiz/main/data/resources/screenshots/Screenshot2.png</image>
+      <image type="source">https://raw.githubusercontent.com/angeloorru/millionaire-quiz/main/data/resources/screenshots/screenshot2.png</image>
+    </screenshot>
+    <screenshot type="default">
+      <caption>Screenshot of the start screen</caption>
+      <image type="source">https://raw.githubusercontent.com/angeloorru/millionaire-quiz/main/data/resources/screenshots/screenshot5.png</image>
     </screenshot>
     <screenshot>
       <caption>50:50 help</caption>
-      <image type="source">https://raw.githubusercontent.com/angeloorru/millionaire-quiz/main/data/resources/screenshots/Screenshot1.png</image>
+      <image type="source">https://raw.githubusercontent.com/angeloorru/millionaire-quiz/main/data/resources/screenshots/screenshot1.png</image>
     </screenshot>
     <screenshot>
       <caption>Winning the game</caption>
@@ -32,11 +36,11 @@
     </screenshot>
     <screenshot>
       <caption>Phone help</caption>
-      <image type="source">https://raw.githubusercontent.com/angeloorru/millionaire-quiz/main/data/resources/screenshots/Screenshot3.png</image>
+      <image type="source">https://raw.githubusercontent.com/angeloorru/millionaire-quiz/main/data/resources/screenshots/screenshot3.png</image>
     </screenshot>
     <screenshot>
       <caption>Audience help</caption>
-      <image type="source">https://raw.githubusercontent.com/angeloorru/millionaire-quiz/main/data/resources/screenshots/Screenshot4.png</image>
+      <image type="source">https://raw.githubusercontent.com/angeloorru/millionaire-quiz/main/data/resources/screenshots/screenshot4.png</image>
     </screenshot>
   </screenshots>
   <url type="homepage">https://github.com/angeloorru/millionaire-quiz/</url>

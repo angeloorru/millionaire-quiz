@@ -110,6 +110,79 @@ fn a_question_that_fails_validation_rejects_the_file() {
     std::fs::remove_file(&path).ok();
 }
 
+/// Every validation rule rejects its question: the checks are the guard
+/// between a user's questions file and the game (a bad `correct_answer`
+/// would otherwise panic in `answer_index`).
+#[test]
+fn validation_rejects_each_bad_question() {
+    let base = embedded_questions()[0].clone();
+    assert!(base.validate().is_ok(), "the base question must be valid");
+
+    let mutate = |change: fn(&mut Question)| {
+        let mut question = base.clone();
+        change(&mut question);
+        question
+    };
+
+    let cases: [(&str, Question, &str); 9] = [
+        (
+            "empty question text",
+            mutate(|q| q.question = "   ".to_owned()),
+            "the question text is empty",
+        ),
+        (
+            "empty answer",
+            mutate(|q| q.answers[1] = "".to_owned()),
+            "an answer is empty",
+        ),
+        (
+            "correct answer outside A-D",
+            mutate(|q| q.correct_answer = 'E'),
+            "is not A-D",
+        ),
+        (
+            "money without the pound sign",
+            mutate(|q| q.money_earned_if_answered = "100".to_owned()),
+            "does not start with '£'",
+        ),
+        (
+            "50/50 hides the same answer twice",
+            mutate(|q| q.lifeline_fifty_fifty_hide = ['B', 'B']),
+            "hides the same answer twice",
+        ),
+        (
+            "50/50 hides an invalid answer",
+            mutate(|q| q.lifeline_fifty_fifty_hide = ['B', 'E']),
+            "hides invalid answer E",
+        ),
+        (
+            "50/50 hides the correct answer",
+            mutate(|q| q.lifeline_fifty_fifty_hide = ['A', 'B']),
+            "hides the correct answer",
+        ),
+        (
+            "empty call answer",
+            mutate(|q| q.lifeline_call_answer = "".to_owned()),
+            "a lifeline answer is empty",
+        ),
+        (
+            "whitespace-only audience answer",
+            mutate(|q| q.lifeline_audience_answer = "  ".to_owned()),
+            "a lifeline answer is empty",
+        ),
+    ];
+
+    for (name, question, expected) in cases {
+        let error = question
+            .validate()
+            .expect_err("the bad question must not validate");
+        assert!(
+            error.contains(expected),
+            "{name}: expected \"{expected}\" in the error, got: {error}"
+        );
+    }
+}
+
 #[test]
 fn malformed_toml_is_rejected() {
     let path = write_temp("malformed.toml", "[[questions");
