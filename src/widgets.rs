@@ -120,6 +120,21 @@ impl Widgets {
         self.music.is_muted()
     }
 
+    /// The configured music volume. Public (doc-hidden) for the tests:
+    /// in a silent run the stream carries no properties (no pipeline
+    /// is built), so the configuration is read from the `Sound`.
+    #[doc(hidden)]
+    pub fn music_volume(&self) -> f64 {
+        self.music.volume()
+    }
+
+    /// Whether the music is configured to loop. Public (doc-hidden)
+    /// for the tests, like `music_volume`.
+    #[doc(hidden)]
+    pub fn music_looping(&self) -> bool {
+        self.music.looping()
+    }
+
     /// Whether the effects are muted by the window menu toggle: both
     /// the answer click and the lifeline tap. Public (doc-hidden) for
     /// the tests, like `music_muted`.

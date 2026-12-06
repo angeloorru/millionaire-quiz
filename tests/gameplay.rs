@@ -196,6 +196,14 @@ fn run_scenario(app: &adw::Application, name: &str, scenario: impl FnOnce(&adw::
     scenario(app);
 }
 
+/// Whether the test run is silent (`MILLIONAIRE_QUIZ_SILENT`, set in
+/// `init`). In a silent run `Sound::play` never builds a GStreamer
+/// pipeline, so playback state cannot be observed — the mute flags
+/// are the observable state there.
+fn silent_run() -> bool {
+    std::env::var_os("MILLIONAIRE_QUIZ_SILENT").is_some()
+}
+
 /// Build a window and press Start, so the game is playing question 1.
 fn started_game(app: &adw::Application) -> MillionaireQuizWindow {
     let window = MillionaireQuizWindow::new(app);
@@ -604,10 +612,12 @@ fn music_toggle_mutes_the_music_only_during_the_game(app: &adw::Application) {
         !widgets.music_muted(),
         "the toggle did not unmute the music"
     );
-    assert!(
-        widgets.music().is_playing(),
-        "the unmuted music did not resume"
-    );
+    if !silent_run() {
+        assert!(
+            widgets.music().is_playing(),
+            "the unmuted music did not resume"
+        );
+    }
 
     // After the game ends the entry is insensitive again.
     window.on_wrong_answer();
@@ -638,10 +648,12 @@ fn effects_toggle_mutes_only_the_effects(app: &adw::Application) {
         "the effects toggle must work during the game"
     );
     assert!(!widgets.effects_muted(), "the effects start unmuted");
-    assert!(
-        widgets.music().is_playing(),
-        "the music should be playing for this test"
-    );
+    if !silent_run() {
+        assert!(
+            widgets.music().is_playing(),
+            "the music should be playing for this test"
+        );
+    }
 
     toggle.change_state(&false.to_variant());
     assert!(
@@ -653,10 +665,12 @@ fn effects_toggle_mutes_only_the_effects(app: &adw::Application) {
         !widgets.music_muted(),
         "the effects toggle muted the music too"
     );
-    assert!(
-        widgets.music().is_playing(),
-        "the effects toggle stopped the music"
-    );
+    if !silent_run() {
+        assert!(
+            widgets.music().is_playing(),
+            "the effects toggle stopped the music"
+        );
+    }
 
     // An answer clicked while muted stays silent (its stream is
     // never started), and a restart keeps the mute.
@@ -1187,19 +1201,24 @@ fn each_play_builds_a_fresh_media_stream(app: &adw::Application) {
 
     // The music plays from the window opening and restarts with every
     // new game, looping quietly under the click sounds. `init()` mutes
-    // the test run, so the volume is whatever `Sound` configured.
+    // the test run, so the volume is whatever `Sound` configured. In a
+    // silent run the stream carries no pipeline or properties — the
+    // configuration is the observable state there (see `Sound::play`).
     let music_before = widgets.music();
-    let music = widgets.music();
-    let expected_music_volume = if std::env::var_os("MILLIONAIRE_QUIZ_SILENT").is_some() {
-        0.0
-    } else {
-        0.5
-    };
-    assert!(
-        (music.volume() - expected_music_volume).abs() < 0.01,
-        "music does not play at the configured volume"
+    let expected_music_volume = if silent_run() { 0.0 } else { 0.5 };
+    assert_eq!(
+        widgets.music_volume(),
+        expected_music_volume,
+        "music is not configured at the expected volume"
     );
-    assert!(music.is_loop(), "music does not loop");
+    assert!(widgets.music_looping(), "music is not configured to loop");
+    if !silent_run() {
+        assert!(
+            (widgets.music().volume() - expected_music_volume).abs() < 0.01,
+            "music does not play at the configured volume"
+        );
+        assert!(widgets.music().is_loop(), "music does not loop");
+    }
     // A new game restarts the music: end this one and start the next
     // from the welcome screen. (Mid-game the same button reads
     // Continue and only returns to the running game.)
