@@ -102,6 +102,14 @@ pub(crate) fn ensure_resources_registered() {
     REGISTERED.call_once(|| {
         gio::resources_register_include!("resources.gresource")
             .expect("could not register the embedded resources");
+
+        // Resolve the "millionaire-quiz" icon name (window icon, About
+        // dialog) to the bundled logo: look unthemed icons up in the
+        // bundle's img/ directory.
+        gtk::IconTheme::for_display(
+            &gtk::gdk::Display::default().expect("could not connect to a display"),
+        )
+        .add_resource_path(&format!("{RESOURCE_BASE}/img"));
     });
 }
 

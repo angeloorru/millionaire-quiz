@@ -11,6 +11,9 @@
     <file>img/badge-green.svg</file>
     <file>img/badge-red.svg</file>
     <file>img/logo.svg</file>
+    <!-- The logo under its icon-theme name: the icon theme resource path
+         (see `lib.rs`) resolves "millionaire-quiz" to this file. -->
+    <file alias="img/millionaire-quiz.svg">img/logo.svg</file>
     <file>questions.toml</file>
     <file>sounds/click-a.ogg</file>
     <file>sounds/tap-b.ogg</file>
