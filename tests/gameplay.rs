@@ -154,6 +154,16 @@ fn gameplay_scenarios() {
     );
     run_scenario(
         &app,
+        "a_tall_window_anchors_the_board_to_the_top",
+        a_tall_window_anchors_the_board_to_the_top,
+    );
+    run_scenario(
+        &app,
+        "a_taller_window_keeps_sections_at_their_edges",
+        a_taller_window_keeps_sections_at_their_edges,
+    );
+    run_scenario(
+        &app,
         "window_measures_below_the_design_size_for_snapped_windows",
         window_measures_below_the_design_size_for_snapped_windows,
     );
@@ -1777,6 +1787,74 @@ fn resize_near_the_square_boundary_flips_once(app: &adw::Application) {
     assert!(
         !window.widgets().portrait_mode(),
         "a near-square window flipped the design"
+    );
+    window.close();
+}
+
+/// When the board is taller than the landscape design, the extra
+/// vertical space is distributed the way the show's set is arranged:
+/// the top strip anchors to the top, the answers keep the bottom,
+/// and the ladder stretches between.
+fn a_taller_window_keeps_sections_at_their_edges(app: &adw::Application) {
+    let window = millionaire_quiz::activate(app);
+    window.widgets().btn_start.emit_clicked();
+    window.set_default_size(1298, 900);
+    window.present();
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), || window.width()
+            > 0),
+        "window was not allocated"
+    );
+    wait_until(Instant::now() + Duration::from_millis(300), || false);
+
+    let widgets = window.widgets();
+    let scale = window.font_scale();
+    let extra = (widgets.board.height() as f64 - 673.0 * scale).round() as i32;
+
+    // The top strip stays at the design top (y 40).
+    assert_eq!(
+        widgets.btn_fifty_fifty.allocation().y(),
+        (40.0 * scale).round() as i32,
+        "the top strip drifted with the extra space"
+    );
+    // The first answer row keeps the design bottom (y 520 + extra).
+    assert_eq!(
+        widgets.answer_buttons[0].allocation().y(),
+        (520.0 * scale).round() as i32 + extra,
+        "the answers did not keep the bottom"
+    );
+    // The ladder stretches over the extra space (design height 490).
+    assert_eq!(
+        widgets.ladder_box().allocation().height(),
+        (490.0 * scale).round() as i32 + extra,
+        "the ladder did not stretch over the extra space"
+    );
+    window.close();
+}
+
+/// A taller window puts the extra space at the bottom: the board is
+/// anchored to its top edge, so the sections keep their places when
+/// the window grows vertically instead of drifting toward the center.
+fn a_tall_window_anchors_the_board_to_the_top(app: &adw::Application) {
+    let window = millionaire_quiz::activate(app);
+    window.widgets().btn_start.emit_clicked();
+    window.set_default_size(1298, 900);
+    window.present();
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), || window.width()
+            > 0),
+        "window was not allocated"
+    );
+    wait_until(Instant::now() + Duration::from_millis(300), || false);
+
+    // The lifelines sit at their design y (40, scaled) regardless of
+    // the letterbox: top-anchored, not centered.
+    let widgets = window.widgets();
+    let scale = window.font_scale();
+    assert_eq!(
+        widgets.btn_fifty_fifty.allocation().y(),
+        (40.0 * scale).round() as i32,
+        "the board is not anchored to the top edge"
     );
     window.close();
 }

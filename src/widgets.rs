@@ -114,6 +114,13 @@ impl Widgets {
         self.portrait.get()
     }
 
+    /// The money ladder box (the prize labels hang from it). Public
+    /// (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub fn ladder_box(&self) -> &gtk::Box {
+        &self.ladder
+    }
+
     /// The current answer click stream. A fresh one is built on each
     /// play; the tests use the identity to pin that behaviour.
     /// Public (doc-hidden) for the tests.
@@ -202,16 +209,40 @@ impl Widgets {
         layout.add(board, widget, (landscape, portrait));
     }
 
-    /// Like `place`, but the widget grows vertically from its design
-    /// bottom edge so its text always fits.
-    fn place_growing(
+    /// Like `place`, but the widget keeps the design bottom when the
+    /// board is taller than the design.
+    fn place_bottom(
         board: &gtk::Box,
         layout: &BoardLayout,
         widget: &impl IsA<gtk::Widget>,
         landscape: Rect,
         portrait: Rect,
     ) {
-        layout.add_growing(board, widget, (landscape, portrait));
+        layout.add_bottom(board, widget, (landscape, portrait));
+    }
+
+    /// Like `place_bottom`, but the widget grows vertically from its
+    /// design bottom edge so its text always fits.
+    fn place_bottom_growing(
+        board: &gtk::Box,
+        layout: &BoardLayout,
+        widget: &impl IsA<gtk::Widget>,
+        landscape: Rect,
+        portrait: Rect,
+    ) {
+        layout.add_bottom_growing(board, widget, (landscape, portrait));
+    }
+
+    /// Like `place`, but the widget grows over the extra vertical
+    /// space when the board is taller than the design.
+    fn place_stretch(
+        board: &gtk::Box,
+        layout: &BoardLayout,
+        widget: &impl IsA<gtk::Widget>,
+        landscape: Rect,
+        portrait: Rect,
+    ) {
+        layout.add_stretch(board, widget, (landscape, portrait));
     }
 
     /// The board uses the portrait layout when it is taller than
@@ -447,8 +478,10 @@ impl Widgets {
         let lbl_ladder = RefCell::new(Vec::new());
         // In the portrait layout the ladder runs down the full right
         // side, so it stays visible in a tall window, balanced
-        // between the window edge and the answer buttons.
-        Self::place(
+        // between the window edge and the answer buttons. When the
+        // board is taller than the design, the ladder stretches over
+        // the extra space.
+        Self::place_stretch(
             &board,
             &layout,
             &ladder,
@@ -475,7 +508,7 @@ impl Widgets {
         // question, like the landscape board (where it appears above
         // the question and the answer section): its bottom edge is
         // 110 design px above the question, the landscape spacing.
-        Self::place_growing(
+        Self::place_bottom_growing(
             &board,
             &layout,
             &lbl_lifeline_answer,
@@ -613,7 +646,7 @@ impl Widgets {
         // In the portrait layout the question sits directly above the
         // answer section, like the landscape board: its bottom edge
         // is 16 design px above the first answer row.
-        Self::place_growing(
+        Self::place_bottom_growing(
             &board,
             &layout,
             &lbl_question,
@@ -912,7 +945,9 @@ impl Widgets {
             button.set_child(Some(&row));
             button.add_css_class("btn-answer");
             button.add_css_class(CLASSES[index]);
-            Self::place(board, layout, &button, RECTS[index].0, RECTS[index].1);
+            // The answers keep the design bottom when the board is
+            // taller than the design.
+            Self::place_bottom(board, layout, &button, RECTS[index].0, RECTS[index].1);
             button
         });
 
