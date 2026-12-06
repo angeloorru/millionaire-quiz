@@ -51,6 +51,7 @@ fn gameplay_scenarios() {
     walking_away_on_the_first_question_pays_nothing(&app);
     walking_away_is_ignored_while_the_game_is_locked(&app);
     walking_away_before_the_final_question_keeps_500_000(&app);
+    walking_away_after_an_answered_question_is_safe(&app);
     game_is_locked_until_verdict_is_revealed(&app);
     call_and_audience_lifelines_show_their_text(&app);
     each_play_builds_a_fresh_media_stream(&app);
@@ -791,6 +792,32 @@ fn walking_away_before_the_final_question_keeps_500_000(app: &adw::Application) 
     assert_eq!(
         window.widgets().lbl_walked_away.text().as_str(),
         "You walk away with £500,000."
+    );
+}
+
+/// Walking away after an answered question must not touch the
+/// question's already-fired verdict timers: `SourceId::remove`
+/// panics on a source that no longer exists (this crashed the game).
+fn walking_away_after_an_answered_question_is_safe(app: &adw::Application) {
+    let window = started_game(app);
+    let widgets = window.widgets();
+
+    // Play a full verdict chain on the real timers, so its sources
+    // fire and destroy themselves.
+    let correct = embedded_questions()[0].correct_index();
+    widgets.answer_buttons[correct].emit_clicked();
+    let advanced = || window.state().borrow().current_question() == 1;
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(6), advanced),
+        "game did not advance within the timer delays"
+    );
+
+    widgets.btn_walk_away.emit_clicked();
+
+    assert_eq!(window.state().borrow().phase, Phase::WalkedAway);
+    assert_eq!(
+        widgets.lbl_walked_away.text().as_str(),
+        "You walk away with £100."
     );
 }
 

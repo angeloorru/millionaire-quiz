@@ -152,6 +152,11 @@ impl MillionaireQuizWindow {
         let window = self.downgrade();
         let id = glib::timeout_add_local_once(Duration::from_millis(ms), move || {
             if let Some(window) = window.upgrade() {
+                // The source has fired and destroyed itself: forget
+                // it before running the action, so a later cancel
+                // cannot try to remove a source that no longer
+                // exists (`SourceId::remove` panics on that).
+                window.pending_timer().borrow_mut().take();
                 action(&window);
             }
         });
@@ -160,10 +165,16 @@ impl MillionaireQuizWindow {
 
     /// Drop the pending verdict timer, if any. The chain schedules one
     /// source at a time (answer click, then verdict), so a single
-    /// source id tracks it.
+    /// source id tracks it. Only a source still in the context is
+    /// removed: a fired source has already destroyed itself, and
+    /// `SourceId::remove` panics on a source that no longer exists.
     fn cancel_pending_timer(&self) {
-        if let Some(id) = self.pending_timer().borrow_mut().take() {
-            id.remove();
+        let id = self.pending_timer().borrow_mut().take();
+        if let Some(id) = id {
+            let context = glib::MainContext::default();
+            if context.find_source_by_id(&id).is_some() {
+                id.remove();
+            }
         }
     }
 
