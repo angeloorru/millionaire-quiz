@@ -20,6 +20,16 @@ fn init() {
         // The tests play the game's sounds; mute them so a test run is
         // silent. The streams still play, only at zero volume.
         std::env::set_var("MILLIONAIRE_QUIZ_SILENT", "1");
+        // CI has no audio hardware: autoaudiosink would probe the
+        // device sinks and stall the pipeline state changes the mute
+        // toggle scenarios make. Rank every realistic hardware sink
+        // out so autoaudiosink falls back to its fakesink on any
+        // machine, keeping playback state transitions deterministic —
+        // the run is silent anyway.
+        std::env::set_var(
+            "GST_PLUGIN_FEATURE_RANK",
+            "pulsesink:0,alsasink:0,openalsink:0,pipewiresink:0,jackaudiosink:0,osssink:0",
+        );
         gtk::init().expect("failed to initialize GTK");
         adw::init().expect("failed to initialize Adwaita");
         // The transient "Trying to measure" warnings are filtered by the
@@ -40,37 +50,160 @@ fn gameplay_scenarios() {
     // Emit startup so windows can be added without a warning.
     let _ = app.register(gtk::gio::Cancellable::NONE);
 
-    welcome_screen_shows_before_start(&app);
-    fifty_fifty_hides_exactly_two_wrong_answers(&app);
-    correct_answer_advances_to_next_question(&app);
-    play_again_restores_the_board(&app);
-    wrong_answer_pays_the_highest_cleared_haven(&app);
-    last_correct_answer_wins(&app);
-    ladder_lists_the_fifteen_rungs_with_the_show_prizes(&app);
-    walking_away_keeps_the_last_correct_prize(&app);
-    walking_away_on_the_first_question_pays_nothing(&app);
-    walking_away_is_ignored_while_the_game_is_locked(&app);
-    walking_away_before_the_final_question_keeps_500_000(&app);
-    walking_away_after_an_answered_question_is_safe(&app);
-    game_is_locked_until_verdict_is_revealed(&app);
-    call_and_audience_lifelines_show_their_text(&app);
-    each_play_builds_a_fresh_media_stream(&app);
-    answer_flow_runs_with_real_timers(&app);
-    wrong_answer_flow_runs_with_real_timers(&app);
-    money_ladder_highlights_the_current_question(&app);
-    long_questions_grow_their_box(&app);
-    resizing_rescales_the_board_without_resizing_the_window(&app);
-    tall_window_switches_to_the_portrait_layout(&app);
-    window_measures_below_the_design_size_for_snapped_windows(&app);
-    how_to_play_shows_the_rules_over_the_running_game(&app);
-    continuing_after_how_to_play_keeps_the_board(&app);
-    continuing_after_how_to_play_keeps_the_current_question(&app);
-    a_verdict_pending_during_how_to_play_resolves_after_continue(&app);
-    how_to_play_after_the_game_ends_starts_a_new_game(&app);
-    music_toggle_mutes_the_music_only_during_the_game(&app);
-    effects_toggle_mutes_only_the_effects(&app);
-    activate_sets_up_the_game(&app);
-    build_app_wires_the_actions();
+    run_scenario(
+        &app,
+        "welcome_screen_shows_before_start",
+        welcome_screen_shows_before_start,
+    );
+    run_scenario(
+        &app,
+        "fifty_fifty_hides_exactly_two_wrong_answers",
+        fifty_fifty_hides_exactly_two_wrong_answers,
+    );
+    run_scenario(
+        &app,
+        "correct_answer_advances_to_next_question",
+        correct_answer_advances_to_next_question,
+    );
+    run_scenario(
+        &app,
+        "play_again_restores_the_board",
+        play_again_restores_the_board,
+    );
+    run_scenario(
+        &app,
+        "wrong_answer_pays_the_highest_cleared_haven",
+        wrong_answer_pays_the_highest_cleared_haven,
+    );
+    run_scenario(&app, "last_correct_answer_wins", last_correct_answer_wins);
+    run_scenario(
+        &app,
+        "ladder_lists_the_fifteen_rungs_with_the_show_prizes",
+        ladder_lists_the_fifteen_rungs_with_the_show_prizes,
+    );
+    run_scenario(
+        &app,
+        "walking_away_keeps_the_last_correct_prize",
+        walking_away_keeps_the_last_correct_prize,
+    );
+    run_scenario(
+        &app,
+        "walking_away_on_the_first_question_pays_nothing",
+        walking_away_on_the_first_question_pays_nothing,
+    );
+    run_scenario(
+        &app,
+        "walking_away_is_ignored_while_the_game_is_locked",
+        walking_away_is_ignored_while_the_game_is_locked,
+    );
+    run_scenario(
+        &app,
+        "walking_away_before_the_final_question_keeps_500_000",
+        walking_away_before_the_final_question_keeps_500_000,
+    );
+    run_scenario(
+        &app,
+        "walking_away_after_an_answered_question_is_safe",
+        walking_away_after_an_answered_question_is_safe,
+    );
+    run_scenario(
+        &app,
+        "game_is_locked_until_verdict_is_revealed",
+        game_is_locked_until_verdict_is_revealed,
+    );
+    run_scenario(
+        &app,
+        "call_and_audience_lifelines_show_their_text",
+        call_and_audience_lifelines_show_their_text,
+    );
+    run_scenario(
+        &app,
+        "each_play_builds_a_fresh_media_stream",
+        each_play_builds_a_fresh_media_stream,
+    );
+    run_scenario(
+        &app,
+        "answer_flow_runs_with_real_timers",
+        answer_flow_runs_with_real_timers,
+    );
+    run_scenario(
+        &app,
+        "wrong_answer_flow_runs_with_real_timers",
+        wrong_answer_flow_runs_with_real_timers,
+    );
+    run_scenario(
+        &app,
+        "money_ladder_highlights_the_current_question",
+        money_ladder_highlights_the_current_question,
+    );
+    run_scenario(
+        &app,
+        "long_questions_grow_their_box",
+        long_questions_grow_their_box,
+    );
+    run_scenario(
+        &app,
+        "resizing_rescales_the_board_without_resizing_the_window",
+        resizing_rescales_the_board_without_resizing_the_window,
+    );
+    run_scenario(
+        &app,
+        "tall_window_switches_to_the_portrait_layout",
+        tall_window_switches_to_the_portrait_layout,
+    );
+    run_scenario(
+        &app,
+        "window_measures_below_the_design_size_for_snapped_windows",
+        window_measures_below_the_design_size_for_snapped_windows,
+    );
+    run_scenario(
+        &app,
+        "how_to_play_shows_the_rules_over_the_running_game",
+        how_to_play_shows_the_rules_over_the_running_game,
+    );
+    run_scenario(
+        &app,
+        "continuing_after_how_to_play_keeps_the_board",
+        continuing_after_how_to_play_keeps_the_board,
+    );
+    run_scenario(
+        &app,
+        "continuing_after_how_to_play_keeps_the_current_question",
+        continuing_after_how_to_play_keeps_the_current_question,
+    );
+    run_scenario(
+        &app,
+        "a_verdict_pending_during_how_to_play_resolves_after_continue",
+        a_verdict_pending_during_how_to_play_resolves_after_continue,
+    );
+    run_scenario(
+        &app,
+        "how_to_play_after_the_game_ends_starts_a_new_game",
+        how_to_play_after_the_game_ends_starts_a_new_game,
+    );
+    run_scenario(
+        &app,
+        "music_toggle_mutes_the_music_only_during_the_game",
+        music_toggle_mutes_the_music_only_during_the_game,
+    );
+    run_scenario(
+        &app,
+        "effects_toggle_mutes_only_the_effects",
+        effects_toggle_mutes_only_the_effects,
+    );
+    run_scenario(&app, "activate_sets_up_the_game", activate_sets_up_the_game);
+    run_scenario(&app, "build_app_wires_the_actions", |_| {
+        build_app_wires_the_actions()
+    });
+}
+
+/// Run one scenario, printing its name first: the whole suite is a
+/// single test, so without this a stalled scenario is invisible in the
+/// CI logs (libtest only names the test). The CI test steps run with
+/// `--nocapture` so these lines stream into the log.
+fn run_scenario(app: &adw::Application, name: &str, scenario: impl FnOnce(&adw::Application)) {
+    println!("scenario: {name}");
+    scenario(app);
 }
 
 /// Build a window and press Start, so the game is playing question 1.

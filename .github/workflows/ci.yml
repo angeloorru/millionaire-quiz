@@ -34,9 +34,11 @@ jobs:
         run: cargo clippy --all-targets -- -D warnings
 
       # The integration tests build real GTK windows, so they need a
-      # display (xvfb) and a D-Bus session bus.
+      # display (xvfb) and a D-Bus session bus. `--nocapture` streams
+      # the per-scenario progress lines into the log, so a stalled
+      # scenario can be identified.
       - name: Run tests
-        run: xvfb-run -a dbus-run-session -- cargo test
+        run: xvfb-run -a dbus-run-session -- cargo test -- --nocapture
 
   coverage:
     name: Test coverage
