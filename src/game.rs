@@ -91,8 +91,39 @@ impl GameState {
 }
 
 impl MillionaireQuizWindow {
+    /// The Help menu's "How to Play" entry: show the rules page.
+    /// Mid-game the running game is suspended, not abandoned — the
+    /// phase stays `Playing`, the board keeps its state, and the
+    /// welcome button reads Continue, returning to the board on
+    /// click. From the welcome screen or a finished game the button
+    /// reads Start and begins a new game as usual.
+    pub(crate) fn show_how_to_play(&self) {
+        let widgets = self.widgets();
+        let playing = self.state().borrow().phase == Phase::Playing;
+        widgets
+            .btn_start
+            .set_label(if playing { "Continue" } else { "Start" });
+        if playing {
+            // Suspend: change the page only, leaving the game state
+            // (and any pending verdict timer) untouched.
+            widgets
+                .stack
+                .set_visible_child_name(Phase::Welcome.page_name());
+        } else {
+            self.set_phase(Phase::Welcome);
+        }
+    }
+
     /// Switch to `phase`: record it in the state and show its page.
     pub(crate) fn set_phase(&self, phase: Phase) {
+        // Leaving the game screen abandons any pending verdict chain:
+        // the How to Play menu works while an answer is pending, and
+        // its timer must not resolve against a later board. The
+        // terminal phases are reached from the chain's last callback,
+        // so no timer is pending there and the cancel is a no-op.
+        if phase != Phase::Playing {
+            self.cancel_pending_timer();
+        }
         self.state().borrow_mut().phase = phase;
         self.widgets()
             .stack
@@ -114,19 +145,37 @@ impl MillionaireQuizWindow {
         &self.widgets().answer_buttons[answer_index(letter)]
     }
 
-    /// Run `action` on the window after `ms` milliseconds.
+    /// Run `action` on the window after `ms` milliseconds. The source
+    /// is recorded so an abandoned game can cancel it before it fires
+    /// into the next one (see `cancel_pending_timer`).
     fn after(&self, ms: u64, action: impl FnOnce(&Self) + 'static) {
         let window = self.downgrade();
-        glib::timeout_add_local_once(Duration::from_millis(ms), move || {
+        let id = glib::timeout_add_local_once(Duration::from_millis(ms), move || {
             if let Some(window) = window.upgrade() {
                 action(&window);
             }
         });
+        *self.pending_timer().borrow_mut() = Some(id);
+    }
+
+    /// Drop the pending verdict timer, if any. The chain schedules one
+    /// source at a time (answer click, then verdict), so a single
+    /// source id tracks it.
+    fn cancel_pending_timer(&self) {
+        if let Some(id) = self.pending_timer().borrow_mut().take() {
+            id.remove();
+        }
     }
 
     pub(crate) fn start_game(&self) {
         // Clear the win screen's sparkle class from a previous game.
         self.remove_css_class("bg-sparks");
+        // A game abandoned through the How to Play menu leaves board
+        // state behind: 50/50-hidden answers, lifeline text and a
+        // pending verdict timer. The new game starts from a clean
+        // board, whatever way the previous one ended.
+        self.cancel_pending_timer();
+        self.reset_view();
 
         let widgets = self.widgets();
         // Start and Play Again both begin here: the music restarts with
@@ -149,9 +198,9 @@ impl MillionaireQuizWindow {
         self.set_phase(Phase::Playing);
     }
 
-    /// Start a fresh game from the won or lost screen.
+    /// Start a fresh game from the won or lost screen. `start_game`
+    /// already resets the board.
     pub(crate) fn restart_game(&self) {
-        self.reset_view();
         self.start_game();
     }
 
@@ -178,12 +227,15 @@ impl MillionaireQuizWindow {
     }
 
     /// Clear the highlight classes and restore hidden widgets, readying
-    /// the board for the next question.
+    /// the board for the next question. The pulse goes too: a game
+    /// abandoned while the verdict is pending leaves it behind, and
+    /// nothing will run the verdict that removes it.
     fn reset_view(&self) {
         let widgets = self.widgets();
         for (index, button) in widgets.answer_buttons.iter().enumerate() {
             button.remove_css_class(CORRECT_CLASSES[index]);
             button.remove_css_class(INCORRECT_CLASSES[index]);
+            button.remove_css_class("btn-answer-pulse");
         }
         widgets.lbl_lifeline_answer.set_visible(false);
         for button in &widgets.answer_buttons {

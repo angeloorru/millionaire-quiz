@@ -7,7 +7,7 @@ use std::cell::{Cell, RefCell};
 use crate::board_layout::{BoardLayout, DesignRects, Rect};
 use crate::questions::{answer_letter, Question};
 use crate::sound::Sound;
-use crate::window::MillionaireQuizWindow;
+use crate::window::{MillionaireQuizWindow, Phase};
 use crate::RESOURCE_BASE;
 
 /// The game's widgets.
@@ -721,7 +721,13 @@ impl Widgets {
         let window_start = window.downgrade();
         self.btn_start.connect_clicked(move |_| {
             if let Some(window) = window_start.upgrade() {
-                window.start_game();
+                // Mid-game the button reads Continue: return to the
+                // suspended game. Otherwise Start begins a new game.
+                if window.state().borrow().phase == Phase::Playing {
+                    window.set_phase(Phase::Playing);
+                } else {
+                    window.start_game();
+                }
             }
         });
 

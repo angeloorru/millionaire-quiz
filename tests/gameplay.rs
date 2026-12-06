@@ -61,7 +61,11 @@ fn gameplay_scenarios() {
     resizing_rescales_the_board_without_resizing_the_window(&app);
     tall_window_switches_to_the_portrait_layout(&app);
     window_measures_below_the_design_size_for_snapped_windows(&app);
-    how_to_play_returns_to_the_welcome_screen(&app);
+    how_to_play_shows_the_rules_over_the_running_game(&app);
+    continuing_after_how_to_play_keeps_the_board(&app);
+    continuing_after_how_to_play_keeps_the_current_question(&app);
+    a_verdict_pending_during_how_to_play_resolves_after_continue(&app);
+    how_to_play_after_the_game_ends_starts_a_new_game(&app);
     activate_sets_up_the_game(&app);
     build_app_wires_the_actions();
 }
@@ -256,18 +260,174 @@ fn build_app_wires_the_actions() {
     );
 }
 
-/// The Help menu's "How to Play" action returns to the welcome screen
-/// from anywhere in the game.
-fn how_to_play_returns_to_the_welcome_screen(app: &adw::Application) {
+/// The Help menu's "How to Play" entry mid-game shows the rules page
+/// over the running game: the game is suspended, not abandoned, and
+/// the welcome button offers Continue to return to it.
+fn how_to_play_shows_the_rules_over_the_running_game(app: &adw::Application) {
     let window = started_game(app);
+    let widgets = window.widgets();
 
     let _ = gtk::prelude::WidgetExt::activate_action(&window, "win.how-to-play", None);
 
     assert_eq!(
-        window.state().borrow().phase,
-        Phase::Welcome,
-        "How to Play did not return to the welcome screen"
+        widgets
+            .stack
+            .visible_child_name()
+            .expect("the stack has a visible child")
+            .as_str(),
+        "welcome",
+        "How to Play did not show the rules page"
     );
+    assert_eq!(
+        window.state().borrow().phase,
+        Phase::Playing,
+        "mid-game How to Play must suspend, not end, the game"
+    );
+    assert_eq!(
+        widgets
+            .btn_start
+            .label()
+            .expect("the button has a label")
+            .as_str(),
+        "Continue",
+        "the welcome button must offer Continue over a running game"
+    );
+}
+
+/// Continue returns to the board exactly as it was left: the
+/// 50/50-hidden answers stay hidden, the used lifelines stay gone
+/// and the lifeline text stays visible.
+fn continuing_after_how_to_play_keeps_the_board(app: &adw::Application) {
+    let window = started_game(app);
+    let widgets = window.widgets();
+
+    widgets.btn_fifty_fifty.emit_clicked(); // hides B and C
+    widgets.btn_call.emit_clicked(); // shows the call text
+    let question = &embedded_questions()[0];
+    assert!(widgets.lbl_lifeline_answer.get_visible());
+
+    let _ = gtk::prelude::WidgetExt::activate_action(&window, "win.how-to-play", None);
+    widgets.btn_start.emit_clicked(); // Continue
+
+    assert_eq!(
+        widgets
+            .stack
+            .visible_child_name()
+            .expect("the stack has a visible child")
+            .as_str(),
+        "game",
+        "Continue did not return to the board"
+    );
+    assert_eq!(window.state().borrow().phase, Phase::Playing);
+    assert_eq!(widgets.lbl_question.text().as_str(), question.question);
+    for (index, button) in widgets.answer_buttons.iter().enumerate() {
+        let letter = answer_letter(index);
+        let hidden = !button.get_visible();
+        if question.lifeline_fifty_fifty_hide.contains(&letter) {
+            assert!(hidden, "the 50/50-hidden answer {letter} reappeared");
+        } else {
+            assert!(!hidden, "answer {letter} visibility changed over the rules");
+        }
+    }
+    assert!(
+        !widgets.btn_fifty_fifty.get_visible(),
+        "the used 50/50 lifeline came back after Continue"
+    );
+    assert!(
+        !widgets.btn_call.get_visible(),
+        "the used call lifeline came back after Continue"
+    );
+    assert!(
+        widgets.lbl_lifeline_answer.get_visible(),
+        "the call answer text was lost over the rules"
+    );
+}
+
+/// Continue returns to the question in progress, prize included.
+fn continuing_after_how_to_play_keeps_the_current_question(app: &adw::Application) {
+    let window = started_game(app);
+    let widgets = window.widgets();
+
+    window.on_correct_answer(); // question 2, £100
+
+    let _ = gtk::prelude::WidgetExt::activate_action(&window, "win.how-to-play", None);
+    widgets.btn_start.emit_clicked(); // Continue
+
+    let state = window.state().borrow();
+    assert_eq!(
+        state.current_question(),
+        1,
+        "the question number did not survive"
+    );
+    drop(state);
+    assert_eq!(
+        widgets.lbl_question.text().as_str(),
+        embedded_questions()[1].question,
+        "Continue did not return to the question in progress"
+    );
+    assert_eq!(widgets.lbl_money.text().as_str(), "£100");
+}
+
+/// An answer clicked just before How to Play keeps its verdict: the
+/// show does not pause, and the pending chain resolves after
+/// Continue.
+fn a_verdict_pending_during_how_to_play_resolves_after_continue(app: &adw::Application) {
+    let window = started_game(app);
+    let widgets = window.widgets();
+
+    let correct = embedded_questions()[0].correct_index();
+    widgets.answer_buttons[correct].emit_clicked();
+    assert!(window.state().borrow().is_locked());
+
+    let _ = gtk::prelude::WidgetExt::activate_action(&window, "win.how-to-play", None);
+    widgets.btn_start.emit_clicked(); // Continue
+
+    let advanced = || window.state().borrow().current_question() == 1;
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(6), advanced),
+        "the verdict did not resolve after Continue"
+    );
+    assert_eq!(widgets.lbl_money.text().as_str(), "£100");
+    assert_eq!(
+        widgets.lbl_question.text().as_str(),
+        embedded_questions()[1].question
+    );
+}
+
+/// From a finished game How to Play shows the welcome screen and the
+/// button reads Start: it begins a fresh game, not a stale one.
+fn how_to_play_after_the_game_ends_starts_a_new_game(app: &adw::Application) {
+    let window = started_game(app);
+    let widgets = window.widgets();
+
+    window.on_wrong_answer();
+    assert_eq!(window.state().borrow().phase, Phase::Lost);
+
+    let _ = gtk::prelude::WidgetExt::activate_action(&window, "win.how-to-play", None);
+
+    assert_eq!(window.state().borrow().phase, Phase::Welcome);
+    assert_eq!(
+        widgets
+            .btn_start
+            .label()
+            .expect("the button has a label")
+            .as_str(),
+        "Start",
+        "after a finished game the welcome button must offer Start"
+    );
+
+    widgets.btn_start.emit_clicked();
+
+    assert_eq!(window.state().borrow().phase, Phase::Playing);
+    assert_eq!(window.state().borrow().current_question(), 0);
+    assert_eq!(widgets.lbl_money.text().as_str(), "£0");
+    assert_eq!(
+        widgets.lbl_question.text().as_str(),
+        embedded_questions()[0].question
+    );
+    for button in &widgets.answer_buttons {
+        assert!(button.get_visible(), "a fresh game must show all answers");
+    }
 }
 
 fn fifty_fifty_hides_exactly_two_wrong_answers(app: &adw::Application) {
@@ -753,6 +913,11 @@ fn each_play_builds_a_fresh_media_stream(app: &adw::Application) {
         "music does not play at the configured volume"
     );
     assert!(music.is_loop(), "music does not loop");
+    // A new game restarts the music: end this one and start the next
+    // from the welcome screen. (Mid-game the same button reads
+    // Continue and only returns to the running game.)
+    window.on_wrong_answer();
+    let _ = gtk::prelude::WidgetExt::activate_action(&window, "win.how-to-play", None);
     widgets.btn_start.emit_clicked();
     assert_ne!(
         music_before,

@@ -24,6 +24,9 @@ mod imp {
         pub state: RefCell<GameState>,
         /// The window size the last font update was scheduled for.
         last_size: Cell<(i32, i32)>,
+        /// The pending verdict timer (see `game.rs::after`), canceled
+        /// when a game is abandoned or restarted.
+        pub pending_timer: RefCell<Option<glib::SourceId>>,
     }
 
     #[glib::object_subclass]
@@ -104,13 +107,14 @@ impl MillionaireQuizWindow {
     pub fn new(app: &adw::Application) -> Self {
         let window: Self = glib::Object::builder().property("application", app).build();
 
-        // The Help menu's "How to Play" entry returns to the welcome
-        // page from anywhere in the game.
+        // The Help menu's "How to Play" entry shows the rules page.
+        // Mid-game the running game is suspended and Continue brings
+        // it back; see `game.rs::show_how_to_play`.
         let how_to_play = gtk::gio::SimpleAction::new("how-to-play", None);
         let window_weak = window.downgrade();
         how_to_play.connect_activate(move |_, _| {
             if let Some(window) = window_weak.upgrade() {
-                window.set_phase(Phase::Welcome);
+                window.show_how_to_play();
             }
         });
         window.add_action(&how_to_play);
@@ -132,6 +136,13 @@ impl MillionaireQuizWindow {
     #[doc(hidden)]
     pub fn state(&self) -> &RefCell<GameState> {
         &self.imp().state
+    }
+
+    /// The pending verdict timer, canceled when a game is abandoned
+    /// through the How to Play menu or restarted.
+    #[doc(hidden)]
+    pub fn pending_timer(&self) -> &RefCell<Option<glib::SourceId>> {
+        &self.imp().pending_timer
     }
 
     /// The current font scale (board width / design width). Used by the
