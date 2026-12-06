@@ -49,19 +49,28 @@ mod imp {
     }
 
     impl WidgetImpl for MillionaireQuizWindow {
-        /// The window always measures at the design size. The children
-        /// scale with the allocation, so their natural sizes (which
-        /// grow with the scaled fonts) must not feed back into the
-        /// window's size negotiation — that would make the window
-        /// resize itself whenever the fonts are rescaled or the
-        /// question changes, zooming forever.
+        /// The window's natural size is the design size, so it opens
+        /// unscaled. The children scale with the allocation, so their
+        /// natural sizes (which grow with the scaled fonts) must not
+        /// feed back into the window's size negotiation — that would
+        /// make the window resize itself whenever the fonts are
+        /// rescaled or the question changes, zooming forever.
+        ///
+        /// The minimum is much smaller than the design size, though: a
+        /// window manager clamps a side snap to the minimum, and a
+        /// minimum at the design width makes a right snap keep the
+        /// design width while anchoring the window's left edge at the
+        /// half-monitor mark — pushing the window's right edge (and
+        /// the header bar's menu button) off the monitor. A smaller
+        /// minimum lets the snap resize the window, and the board
+        /// letterboxes the content.
         fn measure(&self, orientation: gtk::Orientation, _for_size: i32) -> (i32, i32, i32, i32) {
-            let size = if orientation == gtk::Orientation::Horizontal {
-                1298
+            let (minimum, natural) = if orientation == gtk::Orientation::Horizontal {
+                (480, 1298)
             } else {
-                720
+                (320, 720)
             };
-            (size, size, -1, -1)
+            (minimum, natural, -1, -1)
         }
 
         fn size_allocate(&self, width: i32, height: i32, baseline: i32) {

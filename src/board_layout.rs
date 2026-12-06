@@ -80,31 +80,37 @@ mod imp {
             }
         }
 
-        /// The board always measures at the design size. Its children
-        /// are placed by fractions and scale with the allocation, so
-        /// their natural sizes (which grow with the scaled fonts) must
-        /// not feed back into the window's size negotiation — that
-        /// would make the window resize itself whenever the fonts are
-        /// rescaled or the question changes, zooming forever.
+        /// The board's natural size is the design size, so the window
+        /// opens unscaled. Its children are placed by fractions and
+        /// scale with the allocation, so their natural sizes (which
+        /// grow with the scaled fonts) must not feed back into the
+        /// window's size negotiation — that would make the window
+        /// resize itself whenever the fonts are rescaled or the
+        /// question changes, zooming forever.
+        ///
+        /// The minimum is zero, though: a snapped window is smaller
+        /// than the design size, and a positive minimum would make the
+        /// board overflow the window and clip the header bar's right
+        /// edge. The children scale down to whatever the board gets.
         fn measure(
             &self,
             _widget: &gtk::Widget,
             orientation: gtk::Orientation,
             _for_size: i32,
         ) -> (i32, i32, i32, i32) {
-            let size = if orientation == gtk::Orientation::Horizontal {
+            let natural = if orientation == gtk::Orientation::Horizontal {
                 Widgets::DESIGN_WIDTH
             } else {
                 Widgets::DESIGN_HEIGHT
             } as i32;
-            (size, size, -1, -1)
+            (0, natural, -1, -1)
         }
     }
 }
 
 // The board's layout manager: places the children at design
-// coordinates scaled to the board, and always measures at the design
-// size, so scaled text cannot feed back into the window's size
+// coordinates scaled to the board, and measures at the design size,
+// so scaled text cannot feed back into the window's size
 // negotiation.
 glib::wrapper! {
     pub struct BoardLayout(ObjectSubclass<imp::BoardLayout>)
