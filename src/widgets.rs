@@ -208,11 +208,11 @@ impl Widgets {
         self.icon_audience.set_pixel_size(icon_size);
     }
 
-    /// The answer letter badges for the active layout. Landscape keeps
-    /// the original look: "A:" with the label stretched like before.
-    /// Portrait shows the bare letter in an explicitly square badge —
-    /// the size request pins the letter box to 44x44 design pixels,
-    /// so the hexagon cannot stretch whatever the button height.
+    /// The answer letter badges for the active layout. Landscape shows
+    /// the bare letter with the label stretched like before. Portrait
+    /// uses an explicitly square badge — the size request pins the
+    /// letter box to 44x44 design pixels, so the hexagon cannot
+    /// stretch whatever the button height.
     fn apply_letter_style(&self, portrait: bool) {
         // Unset in landscape (-1): the original sizing applies.
         let badge = if portrait {
@@ -220,12 +220,7 @@ impl Widgets {
         } else {
             -1
         };
-        for (index, letter) in self.letter_labels.iter().enumerate() {
-            letter.set_text(&format!(
-                "{}{}",
-                answer_letter(index),
-                if portrait { "" } else { ":" }
-            ));
+        for letter in self.letter_labels.iter() {
             letter.set_valign(if portrait {
                 gtk::Align::Center
             } else {
@@ -233,6 +228,11 @@ impl Widgets {
             });
             letter.set_size_request(badge, badge);
         }
+        // The counter: centered over the ladder in landscape, left
+        // aligned with the ladder's left edge in portrait so the text
+        // grows into the empty space above the ladder, never toward
+        // the screen edge.
+        self.lbl_money.set_xalign(if portrait { 0.0 } else { 0.5 });
     }
 
     /// The CSS that renders the design font sizes, paddings and badge
@@ -268,7 +268,11 @@ impl Widgets {
              .welcome-rules {{ font-size: {welcome_rules}px; }}\n\
              .end-message {{ font-size: {end_message}px; }}\n\
              .btn-gold label {{ font-size: {btn_gold}px; }}\n",
-            money = px(40.0),
+            // The portrait counter is left-aligned with the ladder,
+            // so its text grows to the right; the smaller font keeps
+            // even the biggest prize (£1,000,000) well inside the
+            // window, clear of the right edge.
+            money = px(if portrait { 28.0 } else { 40.0 }),
             question = px(24.0),
             question_padding_y = px(8.0),
             question_padding_x = px(24.0),
@@ -629,11 +633,11 @@ impl Widgets {
             label.set_halign(gtk::Align::Start);
             label
         });
-        // The letter badges start in the landscape style ("A:" and
-        // the default stretch); `apply_letter_style` switches them to
-        // the portrait style when the board becomes taller than wide.
+        // The letter badges show the bare letter; `apply_letter_style`
+        // switches them to the portrait sizing when the board becomes
+        // taller than wide.
         let letters: [gtk::Label; 4] = std::array::from_fn(|index| {
-            let letter = gtk::Label::new(Some(&format!("{}:", answer_letter(index))));
+            let letter = gtk::Label::new(Some(&format!("{}", answer_letter(index))));
             letter.add_css_class("answer-letter");
             letter
         });

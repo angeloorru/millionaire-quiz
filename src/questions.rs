@@ -303,7 +303,7 @@ pub fn embedded_questions() -> &'static [Question] {
                     "The audience has voted:\nA: 19%\nB: 28%\nC: 14%\nD: 58%".to_owned(),
             },
             Question {
-                question: "The Ancient Incan Ruins Of Machu Picchu Are In Which Country?"
+                question: "The ancient Incan ruins of Machu Picchu are in which country?"
                     .to_owned(),
                 answers: ["Peru", "Argentina", "Chile", "Mexico"].map(str::to_owned),
                 correct_answer: 'A',

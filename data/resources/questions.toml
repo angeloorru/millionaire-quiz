@@ -93,7 +93,7 @@ lifeline_call_answer = "It's definitely a heart murmur.\n Just kidding, I think 
 lifeline_audience_answer = "The audience has voted:\nA: 19%\nB: 28%\nC: 14%\nD: 58%"
 
 [[questions]]
-question = "The Ancient Incan Ruins Of Machu Picchu Are In Which Country?"
+question = "The ancient Incan ruins of Machu Picchu are in which country?"
 answers = ["Peru", "Argentina", "Chile", "Mexico"]
 correct_answer = "A"
 money_earned_if_answered = "£32,000"
