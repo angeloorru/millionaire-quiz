@@ -1,5 +1,5 @@
 # The game's questions. The game plays the first set that parses:
-#   1. ~/.local/share/io.github.angeloorru.whoWantsToBeAMillionaire/questions.toml
+#   1. ~/.local/share/io.github.angeloorru.millionaire-quiz/questions.toml
 #   2. this file, compiled into the binary
 #   3. the questions embedded in the Rust code
 #

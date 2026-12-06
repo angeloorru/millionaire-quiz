@@ -2,12 +2,11 @@
 //! public API only — the way an external user of the library would.
 
 use gtk::prelude::*;
-use std::time::{Duration, Instant};
-use who_wants_to_be_a_millionaire::questions::embedded_questions;
-use who_wants_to_be_a_millionaire::window::{
-    answer_letter, Phase, WhoWantsToBeAMillionaireWindow, Widgets, CORRECT_CLASSES,
-    INCORRECT_CLASSES,
+use millionaire_quiz::questions::embedded_questions;
+use millionaire_quiz::window::{
+    answer_letter, MillionaireQuizWindow, Phase, Widgets, CORRECT_CLASSES, INCORRECT_CLASSES,
 };
+use std::time::{Duration, Instant};
 
 fn init() {
     static INIT: std::sync::Once = std::sync::Once::new();
@@ -16,7 +15,7 @@ fn init() {
         // pick up a real user's questions file.
         std::env::set_var(
             "XDG_DATA_HOME",
-            std::env::temp_dir().join("wwtbam-test-data"),
+            std::env::temp_dir().join("millionaire-quiz-test-data"),
         );
         gtk::init().expect("failed to initialize GTK");
         adw::init().expect("failed to initialize Adwaita");
@@ -30,7 +29,7 @@ fn init() {
 fn gameplay_scenarios() {
     init();
     let app = adw::Application::builder()
-        .application_id("io.github.angeloorru.whoWantsToBeAMillionaire.test")
+        .application_id("io.github.angeloorru.millionaire-quiz.test")
         .build();
     // Emit startup so windows can be added without a warning.
     let _ = app.register(gtk::gio::Cancellable::NONE);
@@ -55,8 +54,8 @@ fn gameplay_scenarios() {
 }
 
 /// Build a window and press Start, so the game is playing question 1.
-fn started_game(app: &adw::Application) -> WhoWantsToBeAMillionaireWindow {
-    let window = WhoWantsToBeAMillionaireWindow::new(app);
+fn started_game(app: &adw::Application) -> MillionaireQuizWindow {
+    let window = MillionaireQuizWindow::new(app);
     assert_eq!(
         window.state().borrow().phase,
         Phase::Welcome,
@@ -83,7 +82,7 @@ fn wait_until(deadline: Instant, condition: impl Fn() -> bool) -> bool {
 /// A fresh window opens on the welcome screen, with no question shown
 /// until Start is pressed.
 fn welcome_screen_shows_before_start(app: &adw::Application) {
-    let window = WhoWantsToBeAMillionaireWindow::new(app);
+    let window = MillionaireQuizWindow::new(app);
     let widgets = window.widgets();
 
     assert_eq!(window.state().borrow().phase, Phase::Welcome);
@@ -171,7 +170,7 @@ fn wrong_answer_flow_runs_with_real_timers(app: &adw::Application) {
 /// The library's setup entry point opens on the welcome screen; Start
 /// begins the game with at most 10 sampled questions.
 fn activate_sets_up_the_game(app: &adw::Application) {
-    let window = who_wants_to_be_a_millionaire::activate(app);
+    let window = millionaire_quiz::activate(app);
 
     // A wrong resource prefix fails silently at runtime (GTK just warns),
     // so assert the stylesheet, sounds and questions made it into the
@@ -183,7 +182,7 @@ fn activate_sets_up_the_game(app: &adw::Application) {
         "questions.toml",
     ] {
         let data = gtk::gio::resources_lookup_data(
-            &format!("{}/{}", who_wants_to_be_a_millionaire::RESOURCE_BASE, path),
+            &format!("{}/{}", millionaire_quiz::RESOURCE_BASE, path),
             gtk::gio::ResourceLookupFlags::NONE,
         )
         .unwrap_or_else(|_| panic!("GResource {path} not registered"));
@@ -228,9 +227,7 @@ fn activate_sets_up_the_game(app: &adw::Application) {
 /// registers under a test-only ID to avoid colliding with a running
 /// instance of the game.
 fn build_app_wires_the_actions() {
-    let app = who_wants_to_be_a_millionaire::build_app_with_id(
-        "io.github.angeloorru.whoWantsToBeAMillionaire.testapp",
-    );
+    let app = millionaire_quiz::build_app_with_id("io.github.angeloorru.millionaire-quiz.testapp");
     let _ = app.register(gtk::gio::Cancellable::NONE);
 
     assert!(app.has_action("quit"), "quit action missing");
@@ -601,6 +598,22 @@ fn each_play_builds_a_fresh_media_stream(app: &adw::Application) {
         locked_lifeline,
         widgets.lifeline_sound(),
         "ignored lifeline click rebuilt the media stream"
+    );
+
+    // The music plays from the window opening and restarts with every
+    // new game, looping quietly under the click sounds.
+    let music_before = widgets.music();
+    let music = widgets.music();
+    assert!(
+        (music.volume() - 0.5).abs() < 0.01,
+        "music does not play at half volume"
+    );
+    assert!(music.is_loop(), "music does not loop");
+    widgets.btn_start.emit_clicked();
+    assert_ne!(
+        music_before,
+        widgets.music(),
+        "starting a game did not restart the music"
     );
 }
 

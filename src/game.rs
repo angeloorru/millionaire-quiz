@@ -6,7 +6,7 @@ use gtk::glib;
 use std::time::Duration;
 
 use crate::questions::{answer_index, game_questions, Question};
-use crate::window::WhoWantsToBeAMillionaireWindow;
+use crate::window::MillionaireQuizWindow;
 
 pub const CORRECT_CLASSES: [&str; 4] = [
     "btn-answer-a-correct",
@@ -88,7 +88,7 @@ impl GameState {
     }
 }
 
-impl WhoWantsToBeAMillionaireWindow {
+impl MillionaireQuizWindow {
     /// Switch to `phase`: record it in the state and show its page.
     pub(crate) fn set_phase(&self, phase: Phase) {
         self.state().borrow_mut().phase = phase;
@@ -127,6 +127,9 @@ impl WhoWantsToBeAMillionaireWindow {
         self.remove_css_class("bg-sparks");
 
         let widgets = self.widgets();
+        // Start and Play Again both begin here: the music restarts with
+        // the game.
+        widgets.music.play();
         let selected = game_questions();
         widgets.set_ladder(&selected);
 

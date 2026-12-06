@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <gresources>
-  <gresource prefix="/io/github/angeloorru/whoWantsToBeAMillionaire">
+  <gresource prefix="/io/github/angeloorru/millionaire-quiz">
     <file>style.css</file>
     <file>img/bg-studio.png</file>
     <file>img/background.jpg</file>
@@ -13,5 +13,6 @@
     <file>questions.toml</file>
     <file>sounds/click-a.ogg</file>
     <file>sounds/tap-b.ogg</file>
+    <file>sounds/millionaireQuiz.mp3</file>
   </gresource>
 </gresources>

@@ -7,7 +7,7 @@ use std::cell::{Cell, RefCell};
 use crate::board_layout::BoardLayout;
 use crate::questions::{answer_letter, Question};
 use crate::sound::Sound;
-use crate::window::WhoWantsToBeAMillionaireWindow;
+use crate::window::MillionaireQuizWindow;
 use crate::RESOURCE_BASE;
 
 /// The game's widgets.
@@ -43,6 +43,8 @@ pub struct Widgets {
     pub(crate) answer_sound: Sound,
     /// The tap sound, rebuilt and replayed on each lifeline use.
     pub(crate) lifeline_sound: Sound,
+    /// The looping background music, restarted on every new game.
+    pub(crate) music: Sound,
 }
 
 impl Widgets {
@@ -77,6 +79,14 @@ impl Widgets {
     #[doc(hidden)]
     pub fn lifeline_sound(&self) -> gtk::MediaFile {
         self.lifeline_sound.stream()
+    }
+
+    /// The current music stream. A fresh one is built on each play; the
+    /// tests use the identity to pin that behaviour.
+    /// Public (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub fn music(&self) -> gtk::MediaFile {
+        self.music.stream()
     }
 
     /// Rebuild the money ladder for a new game's questions: the prizes
@@ -185,14 +195,14 @@ impl Widgets {
 
     /// Build the widget tree in code, at design coordinates scaled with
     /// the window.
-    pub(crate) fn build(window: &WhoWantsToBeAMillionaireWindow) -> Widgets {
+    pub(crate) fn build(window: &MillionaireQuizWindow) -> Widgets {
         // The tests build windows directly, without calling `activate`,
         // so register the compiled-in resources here too.
         crate::ensure_resources_registered();
 
-        window.set_title(Some("Who Wants to Be a Millionaire?"));
+        window.set_title(Some("Millionaire Quiz"));
         window.set_default_size(1298, 720);
-        window.set_icon_name(Some("whoWantsToBeAMillionaire"));
+        window.set_icon_name(Some("millionaire-quiz"));
 
         // AdwApplicationWindow does not support GtkWindow titlebars, so the
         // header bar is a plain child of a vertical box that holds the game
@@ -323,6 +333,7 @@ impl Widgets {
             btn_quit_lost,
             answer_sound: Sound::new("sounds/click-a.ogg"),
             lifeline_sound: Sound::new("sounds/tap-b.ogg"),
+            music: Sound::music("sounds/millionaireQuiz.mp3"),
         };
 
         widgets.connect_signals(window);
@@ -335,10 +346,7 @@ impl Widgets {
     fn main_menu() -> gtk::gio::Menu {
         let menu = gtk::gio::Menu::new();
         menu.append(Some("How to Play"), Some("win.how-to-play"));
-        menu.append(
-            Some("About Who Wants To Be a Millionaire"),
-            Some("app.about"),
-        );
+        menu.append(Some("About Millionaire Quiz"), Some("app.about"));
         menu.append(Some("Quit"), Some("app.quit"));
         menu
     }
@@ -346,7 +354,7 @@ impl Widgets {
     /// The welcome page: the game title, the rules and the Start button,
     /// over a dimmed backdrop and on a navy panel.
     fn build_welcome_page() -> (gtk::Box, gtk::Button) {
-        let title = gtk::Label::new(Some("Who Wants To Be a Millionaire?"));
+        let title = gtk::Label::new(Some("Millionaire Quiz"));
         title.add_css_class("welcome-title");
         title.set_halign(gtk::Align::Center);
 
@@ -479,7 +487,7 @@ impl Widgets {
         image
     }
 
-    fn connect_signals(&self, window: &WhoWantsToBeAMillionaireWindow) {
+    fn connect_signals(&self, window: &MillionaireQuizWindow) {
         for (index, button) in self.answer_buttons.iter().enumerate() {
             let window = window.downgrade();
             button.connect_clicked(move |_| {

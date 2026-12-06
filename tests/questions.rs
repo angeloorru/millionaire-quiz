@@ -1,14 +1,14 @@
 //! Integration tests for the question data and the TOML loader.
 
-use std::path::{Path, PathBuf};
-use who_wants_to_be_a_millionaire::questions::{
+use millionaire_quiz::questions::{
     embedded_questions, load_questions_from_path, pick_questions, Question, GAME_QUESTION_COUNT,
 };
+use std::path::{Path, PathBuf};
 
 /// A unique scratch path in the temp dir, so parallel tests never
 /// collide.
 fn temp_file(name: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("wwtbam-{}-{name}", std::process::id()))
+    std::env::temp_dir().join(format!("millionaire-quiz-{}-{name}", std::process::id()))
 }
 
 fn write_temp(name: &str, contents: &str) -> PathBuf {
@@ -113,7 +113,7 @@ fn an_empty_question_set_is_rejected() {
 
 #[test]
 fn a_missing_file_is_an_error() {
-    let missing = Path::new("/nonexistent/wwtbam-questions.toml");
+    let missing = Path::new("/nonexistent/millionaire-quiz-questions.toml");
     assert!(load_questions_from_path(missing).is_err());
 }
 

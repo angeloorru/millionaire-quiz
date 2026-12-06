@@ -1,8 +1,8 @@
 [package]
-name = "who-wants-to-be-a-millionaire"
+name = "millionaire-quiz"
 version = "0.1.0"
 edition = "2021"
-description = "Who Wants To Be a Millionaire, a quiz game for GTK"
+description = "Millionaire Quiz, a quiz game for GTK"
 license = "GPL-2.0-only"
 
 [dependencies]

@@ -1,9 +1,9 @@
 <!--suppress HtmlDeprecatedAttribute -->
 <div align="center">
-    <img src="data/icons/hicolor/scalable/apps/whoWantsToBeAMillionaire.svg" width="100px" alt="Who Wants To Be a Millionaire" />
+    <img src="data/icons/hicolor/scalable/apps/millionaire-quiz.svg" width="100px" alt="Millionaire Quiz" />
 </div>
 
-# Who Wants To Be a Millionaire
+# Millionaire Quiz
 
 A simple version of the popular quiz game, written in **Rust** with
 **gtk-rs** and **libadwaita**.
@@ -42,7 +42,7 @@ cargo run
 ```
 
 `cargo build --release` writes the optimized binary to
-`target/release/who-wants-to-be-a-millionaire`; 
+`target/release/millionaire-quiz`; 
 
 `cargo run` builds and
 launches the game (debug build).
@@ -56,8 +56,8 @@ directory.
 To play your own questions, put a `questions.toml` in the game's user
 data directory:
 
-- native install: `~/.local/share/io.github.angeloorru.whoWantsToBeAMillionaire/questions.toml`
-- flatpak: `~/.var/app/io.github.angeloorru.whoWantsToBeAMillionaire/data/questions.toml`
+- native install: `~/.local/share/io.github.angeloorru.millionaire-quiz/questions.toml`
+- flatpak: `~/.var/app/io.github.angeloorru.millionaire-quiz/data/questions.toml`
 
 ```toml
 [[questions]]

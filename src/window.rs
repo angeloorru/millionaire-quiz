@@ -19,7 +19,7 @@ mod imp {
     use super::*;
 
     #[derive(Default)]
-    pub struct WhoWantsToBeAMillionaireWindow {
+    pub struct MillionaireQuizWindow {
         pub widgets: std::cell::OnceCell<Widgets>,
         pub state: RefCell<GameState>,
         /// The window size the last font update was scheduled for.
@@ -27,27 +27,28 @@ mod imp {
     }
 
     #[glib::object_subclass]
-    impl ObjectSubclass for WhoWantsToBeAMillionaireWindow {
-        const NAME: &'static str = "WhoWantsToBeAMillionaireWindow";
-        type Type = super::WhoWantsToBeAMillionaireWindow;
+    impl ObjectSubclass for MillionaireQuizWindow {
+        const NAME: &'static str = "MillionaireQuizWindow";
+        type Type = super::MillionaireQuizWindow;
         type ParentType = adw::ApplicationWindow;
     }
 
-    impl ObjectImpl for WhoWantsToBeAMillionaireWindow {
+    impl ObjectImpl for MillionaireQuizWindow {
         fn constructed(&self) {
             self.parent_constructed();
             let obj = self.obj();
             let widgets = Widgets::build(&obj);
+            // The window opens on the welcome screen; the Start button
+            // begins the game. The music starts right away.
+            widgets.music.play();
             assert!(
                 self.widgets.set(widgets).is_ok(),
                 "widgets are built only once in constructed()"
             );
-            // The window opens on the welcome screen; the Start button
-            // begins the game.
         }
     }
 
-    impl WidgetImpl for WhoWantsToBeAMillionaireWindow {
+    impl WidgetImpl for MillionaireQuizWindow {
         /// The window always measures at the design size. The children
         /// scale with the allocation, so their natural sizes (which
         /// grow with the scaled fonts) must not feed back into the
@@ -77,20 +78,20 @@ mod imp {
             self.parent_size_allocate(width, height, baseline);
         }
     }
-    impl WindowImpl for WhoWantsToBeAMillionaireWindow {}
-    impl ApplicationWindowImpl for WhoWantsToBeAMillionaireWindow {}
-    impl AdwApplicationWindowImpl for WhoWantsToBeAMillionaireWindow {}
+    impl WindowImpl for MillionaireQuizWindow {}
+    impl ApplicationWindowImpl for MillionaireQuizWindow {}
+    impl AdwApplicationWindowImpl for MillionaireQuizWindow {}
 }
 
 glib::wrapper! {
-    pub struct WhoWantsToBeAMillionaireWindow(ObjectSubclass<imp::WhoWantsToBeAMillionaireWindow>)
+    pub struct MillionaireQuizWindow(ObjectSubclass<imp::MillionaireQuizWindow>)
         @extends adw::ApplicationWindow, gtk::ApplicationWindow, gtk::Window, gtk::Widget,
         @implements gtk::gio::ActionGroup, gtk::gio::ActionMap,
                     gtk::Buildable, gtk::ConstraintTarget,
                     gtk::Native, gtk::Root, gtk::ShortcutManager;
 }
 
-impl WhoWantsToBeAMillionaireWindow {
+impl MillionaireQuizWindow {
     pub fn new(app: &adw::Application) -> Self {
         let window: Self = glib::Object::builder().property("application", app).build();
 

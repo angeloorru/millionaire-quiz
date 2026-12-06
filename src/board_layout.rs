@@ -24,7 +24,7 @@ mod imp {
 
     #[glib::object_subclass]
     impl ObjectSubclass for BoardLayout {
-        const NAME: &'static str = "WwtbamBoardLayout";
+        const NAME: &'static str = "MillionaireQuizBoardLayout";
         type Type = super::BoardLayout;
         type ParentType = gtk::LayoutManager;
     }

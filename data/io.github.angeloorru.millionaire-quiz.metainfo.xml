@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop">
+  <id>io.github.angeloorru.millionaire-quiz</id>
+  <name>Millionaire Quiz</name>
+  <summary>Answer all questions to win £1 million</summary>
+  <developer id="io.github.angeloorru">
+    <name>Angelo Orru</name>
+  </developer>
+  <launchable type="desktop-id">io.github.angeloorru.millionaire-quiz.desktop</launchable>
+  <update_contact>angelo.orru@ao-squared.co.uk</update_contact>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-2.0-or-later</project_license>
+  <description>
+    <p>Test your knowledge to see if you can answer all questions and win £1 million. Have fun!</p>
+  </description>
+  <recommends>
+    <display_length compare="ge">1298</display_length>
+  </recommends>
+  <content_rating type="oars-1.1"/>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Screenshot of the game</caption>
+      <image type="source">https://raw.githubusercontent.com/angeloorru/millionaire-quiz/main/data/resources/screenshots/Screenshot2.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>50:50 help</caption>
+      <image type="source">https://raw.githubusercontent.com/angeloorru/millionaire-quiz/main/data/resources/screenshots/Screenshot1.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Winning the game</caption>
+      <image type="source">https://raw.githubusercontent.com/angeloorru/millionaire-quiz/main/data/resources/screenshots/screenshot.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Phone help</caption>
+      <image type="source">https://raw.githubusercontent.com/angeloorru/millionaire-quiz/main/data/resources/screenshots/Screenshot3.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Audience help</caption>
+      <image type="source">https://raw.githubusercontent.com/angeloorru/millionaire-quiz/main/data/resources/screenshots/Screenshot4.png</image>
+    </screenshot>
+  </screenshots>
+  <url type="homepage">https://github.com/angeloorru/millionaire-quiz/</url>
+  <url type="bugtracker">https://github.com/angeloorru/millionaire-quiz/issues</url>
+  <url type="vcs-browser">https://github.com/angeloorru/millionaire-quiz/</url>
+  <releases>
+    <release version="1.0.0" date="2026-12-05">
+      <description>
+        <p>The first release of Millionaire Quiz.</p>
+      </description>
+    </release>
+  </releases>
+</component>
