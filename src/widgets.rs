@@ -221,16 +221,31 @@ impl Widgets {
         layout.add_bottom(board, widget, (landscape, portrait));
     }
 
-    /// Like `place_bottom`, but the widget grows vertically from its
-    /// design bottom edge so its text always fits.
-    fn place_bottom_growing(
+    /// Like `place`, but the widget is the question: it grows
+    /// vertically from its design bottom edge so its text always
+    /// fits, and its top edge anchors the lifeline answer.
+    fn place_question(
         board: &gtk::Box,
         layout: &BoardLayout,
         widget: &impl IsA<gtk::Widget>,
         landscape: Rect,
         portrait: Rect,
     ) {
-        layout.add_bottom_growing(board, widget, (landscape, portrait));
+        layout.add_question(board, widget, (landscape, portrait));
+    }
+
+    /// Like `place`, but the widget anchors `gap` design px above the
+    /// question's top edge, so a growing question pushes it up
+    /// instead of covering it.
+    fn place_above_question(
+        board: &gtk::Box,
+        layout: &BoardLayout,
+        widget: &impl IsA<gtk::Widget>,
+        landscape: Rect,
+        portrait: Rect,
+        gap: f64,
+    ) {
+        layout.add_above_question(board, widget, (landscape, portrait), gap);
     }
 
     /// Like `place`, but the widget grows over the extra vertical
@@ -510,11 +525,11 @@ impl Widgets {
         lbl_lifeline_answer.set_wrap(true);
         lbl_lifeline_answer.add_css_class("lbl-lifeline-answer");
         lbl_lifeline_answer.set_visible(false);
-        // In the portrait layout the lifeline message sits above the
-        // question, like the landscape board (where it appears above
-        // the question and the answer section): its bottom edge is
-        // 110 design px above the question, the landscape spacing.
-        Self::place_bottom_growing(
+        // The lifeline message hangs 40 design px above the
+        // question's top edge in both layouts (the landscape spacing):
+        // when the question grows, the message rides up with it
+        // instead of being covered.
+        Self::place_above_question(
             &board,
             &layout,
             &lbl_lifeline_answer,
@@ -530,6 +545,7 @@ impl Widgets {
                 width: 720.0,
                 height: 90.0,
             },
+            40.0,
         );
 
         let btn_fifty_fifty = Self::lifeline_button("btn-lifeline-fifty-fifty");
@@ -632,13 +648,13 @@ impl Widgets {
             &layout,
             timer.widget(),
             Rect {
-                x: 808.0,
+                x: 720.0,
                 y: 28.0,
                 width: 84.0,
                 height: 84.0,
             },
             Rect {
-                x: 808.0,
+                x: 720.0,
                 y: 28.0,
                 width: 84.0,
                 height: 84.0,
@@ -649,17 +665,20 @@ impl Widgets {
         lbl_question.set_justify(gtk::Justification::Center);
         lbl_question.set_wrap(true);
         lbl_question.add_css_class("question");
-        // In the portrait layout the question sits directly above the
+        // The question spans the answer section's width (42..1032 in
+        // the landscape design; the portrait rect already matches its
+        // answers), so the board reads as one column of content. In
+        // the portrait layout the question sits directly above the
         // answer section, like the landscape board: its bottom edge
         // is 16 design px above the first answer row.
-        Self::place_bottom_growing(
+        Self::place_question(
             &board,
             &layout,
             &lbl_question,
             Rect {
-                x: 147.0,
+                x: 42.0,
                 y: 414.0,
-                width: 780.0,
+                width: 990.0,
                 height: 90.0,
             },
             Rect {

@@ -15,6 +15,9 @@ const GOLD: (f64, f64, f64) = (232.0 / 255.0, 195.0 / 255.0, 74.0 / 255.0);
 /// The ring color in the last third of the countdown, the palette's
 /// `#c43a3a`.
 const RED: (f64, f64, f64) = (196.0 / 255.0, 58.0 / 255.0, 58.0 / 255.0);
+/// The translucent navy disc behind the seconds number: the studio
+/// background is busy, and the disc keeps the number readable.
+const DISC: (f64, f64, f64, f64) = (11.0 / 255.0, 19.0 / 255.0, 48.0 / 255.0, 0.7);
 /// The fraction of the countdown left that switches to the low (red,
 /// pulsing) state.
 const LOW_FRACTION: f64 = 1.0 / 3.0;
@@ -76,8 +79,11 @@ impl Timer {
         area.set_vexpand(true);
 
         let widget = gtk::Overlay::new();
-        widget.set_child(Some(&label));
-        widget.add_overlay(&area);
+        // The drawing area is the main child and the label the
+        // overlay: the label paints on top, so the disc behind the
+        // number never tints it.
+        widget.set_child(Some(&area));
+        widget.add_overlay(&label);
         widget.set_visible(false);
 
         let state: SharedState = Rc::new(RefCell::new(State::default()));
@@ -274,10 +280,14 @@ fn draw_ring(state: &State, cr: &gtk::cairo::Context, width: i32, height: i32) {
     let (cx, cy) = (width / 2.0, height / 2.0);
     let radius = width.min(height) / 2.0 - line / 2.0 - 1.0;
 
+    // The disc behind the number, before the track stroke.
+    cr.set_source_rgba(DISC.0, DISC.1, DISC.2, DISC.3);
+    cr.arc(cx, cy, radius, 0.0, 2.0 * std::f64::consts::PI);
+    let _ = cr.fill();
+
     let (r, g, b) = GOLD;
     cr.set_source_rgba(r, g, b, 0.35);
     cr.set_line_width(line);
-    cr.arc(cx, cy, radius, 0.0, 2.0 * std::f64::consts::PI);
     let _ = cr.stroke();
 
     let Some(deadline) = state.deadline else {

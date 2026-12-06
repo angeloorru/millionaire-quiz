@@ -1665,6 +1665,17 @@ fn long_questions_grow_their_box(app: &adw::Application) {
         design_height,
     );
 
+    // A visible lifeline answer rides above the growing question
+    // instead of being covered by it.
+    widgets.btn_call.emit_clicked();
+    wait_until(Instant::now() + Duration::from_millis(300), || false);
+    let lifeline = widgets.lbl_lifeline_answer.allocation();
+    let question = widgets.lbl_question.allocation();
+    assert!(
+        lifeline.y() + lifeline.height() <= question.y(),
+        "the growing question covers the lifeline answer"
+    );
+
     window.close();
 }
 

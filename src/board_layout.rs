@@ -21,8 +21,8 @@ pub struct Rect {
 /// The design rectangle in each layout: landscape and portrait.
 pub type DesignRects = (Rect, Rect);
 
-/// How a board child uses the extra vertical space when the board is
-/// taller than the active design.
+/// How a board child uses the vertical space when the board differs
+/// from the active design.
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Vertical {
     /// Anchored to the design top: the extra space stays below.
@@ -31,13 +31,18 @@ pub(crate) enum Vertical {
     Bottom,
     /// Grows over the extra space (the ladder).
     Stretch,
+    /// The question: grows upward from its design bottom edge so long
+    /// text fits, and its top edge anchors the lifeline answer.
+    Question,
+    /// The lifeline answer: grows upward, anchored `gap` design px
+    /// above the question's top edge, so a growing question pushes it
+    /// up instead of covering it.
+    AboveQuestion { gap: f64 },
 }
 
 /// A child with its design rectangles, placed at design coordinates
-/// scaled to the board's allocation. The flags mark children that grow
-/// vertically to fit their text (the question and the lifeline answer)
-/// and how each child uses the vertical letterbox (see `Vertical`).
-pub(crate) type PlacedChild = (glib::WeakRef<gtk::Widget>, DesignRects, bool, Vertical);
+/// scaled to the board's allocation (see `Vertical`).
+pub(crate) type PlacedChild = (glib::WeakRef<gtk::Widget>, DesignRects, Vertical);
 
 mod imp {
     use super::*;
@@ -106,8 +111,24 @@ mod imp {
             // the design.
             let extra = height - content_h;
             let offset_x = (width - content_w) / 2;
-            for (child, (landscape, portrait_rect), grow, vertical) in self.children.borrow().iter()
-            {
+            // The question's top edge, computed first: the lifeline
+            // answer anchors to it, so a growing question pushes the
+            // answer up instead of covering it.
+            let question_top = self.children.borrow().iter().find_map(
+                |(child, (landscape, portrait_rect), vertical)| {
+                    if !matches!(vertical, Vertical::Question) {
+                        return None;
+                    }
+                    let rect = if portrait { *portrait_rect } else { *landscape };
+                    let child = child.upgrade()?;
+                    let alloc_w = (rect.width * scale).round() as i32;
+                    let alloc_h = (rect.height * scale).round() as i32;
+                    let (_, natural_h, _, _) = child.measure(gtk::Orientation::Vertical, alloc_w);
+                    let height = natural_h.max(alloc_h);
+                    Some(((rect.y + rect.height) * scale).round() + extra as f64 - height as f64)
+                },
+            );
+            for (child, (landscape, portrait_rect), vertical) in self.children.borrow().iter() {
                 if let Some(child) = child.upgrade() {
                     let rect = if portrait { *portrait_rect } else { *landscape };
                     let alloc_w = (rect.width * scale).round() as i32;
@@ -115,7 +136,8 @@ mod imp {
                     let (alloc_y, alloc_h) = match vertical {
                         Vertical::Top => ((rect.y * scale).round() as i32, alloc_h),
                         Vertical::Stretch => ((rect.y * scale).round() as i32, alloc_h + extra),
-                        Vertical::Bottom if *grow => {
+                        Vertical::Bottom => ((rect.y * scale).round() as i32 + extra, alloc_h),
+                        Vertical::Question => {
                             // Grow upward from the design bottom edge
                             // (shifted by the extra), so the text
                             // always fits inside the box.
@@ -127,7 +149,19 @@ mod imp {
                                 height,
                             )
                         }
-                        Vertical::Bottom => ((rect.y * scale).round() as i32 + extra, alloc_h),
+                        Vertical::AboveQuestion { gap } => {
+                            // Grow upward, anchored `gap` design px
+                            // above the question's top edge.
+                            let (_, natural_h, _, _) =
+                                child.measure(gtk::Orientation::Vertical, alloc_w);
+                            let height = natural_h.max(alloc_h);
+                            let bottom = question_top
+                                .unwrap_or((rect.y + rect.height) * scale + extra as f64);
+                            (
+                                (bottom - gap * scale - height as f64).round() as i32,
+                                height,
+                            )
+                        }
                     };
                     let allocation = gtk::Allocation::new(
                         offset_x + (rect.x * scale).round() as i32,
@@ -214,7 +248,7 @@ impl BoardLayout {
         widget: &impl IsA<gtk::Widget>,
         rects: DesignRects,
     ) {
-        self.add_internal(board, widget, rects, false, Vertical::Top);
+        self.add_internal(board, widget, rects, Vertical::Top);
     }
 
     /// Like `add`, but the child keeps the design bottom when the
@@ -225,18 +259,32 @@ impl BoardLayout {
         widget: &impl IsA<gtk::Widget>,
         rects: DesignRects,
     ) {
-        self.add_internal(board, widget, rects, false, Vertical::Bottom);
+        self.add_internal(board, widget, rects, Vertical::Bottom);
     }
 
-    /// Like `add_bottom`, but the child grows vertically from its
-    /// design bottom edge so long text fits inside the box.
-    pub fn add_bottom_growing(
+    /// Place the question: it grows upward from its design bottom
+    /// edge so long text fits inside the box, and its top edge is the
+    /// anchor the lifeline answer hangs from.
+    pub fn add_question(
         &self,
         board: &impl IsA<gtk::Widget>,
         widget: &impl IsA<gtk::Widget>,
         rects: DesignRects,
     ) {
-        self.add_internal(board, widget, rects, true, Vertical::Bottom);
+        self.add_internal(board, widget, rects, Vertical::Question);
+    }
+
+    /// Like `add_question`, but the child anchors `gap` design px
+    /// above the question's top edge, so a growing question pushes it
+    /// up instead of covering it.
+    pub fn add_above_question(
+        &self,
+        board: &impl IsA<gtk::Widget>,
+        widget: &impl IsA<gtk::Widget>,
+        rects: DesignRects,
+        gap: f64,
+    ) {
+        self.add_internal(board, widget, rects, Vertical::AboveQuestion { gap });
     }
 
     /// Like `add`, but the child grows over the extra vertical space
@@ -247,7 +295,7 @@ impl BoardLayout {
         widget: &impl IsA<gtk::Widget>,
         rects: DesignRects,
     ) {
-        self.add_internal(board, widget, rects, false, Vertical::Stretch);
+        self.add_internal(board, widget, rects, Vertical::Stretch);
     }
 
     fn add_internal(
@@ -255,7 +303,6 @@ impl BoardLayout {
         board: &impl IsA<gtk::Widget>,
         widget: &impl IsA<gtk::Widget>,
         rects: DesignRects,
-        grow: bool,
         vertical: Vertical,
     ) {
         widget.set_parent(board);
@@ -263,6 +310,6 @@ impl BoardLayout {
         self.imp()
             .children
             .borrow_mut()
-            .push((widget.downgrade(), rects, grow, vertical));
+            .push((widget.downgrade(), rects, vertical));
     }
 }
