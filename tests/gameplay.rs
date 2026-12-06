@@ -1894,10 +1894,10 @@ fn a_taller_window_keeps_sections_at_their_edges(app: &adw::Application) {
         (520.0 * scale).round() as i32 + extra,
         "the answers did not keep the bottom"
     );
-    // The ladder stretches over the extra space (design height 490).
+    // The ladder stretches over the extra space (design height 542).
     assert_eq!(
         widgets.ladder_box().allocation().height(),
-        (490.0 * scale).round() as i32 + extra,
+        (542.0 * scale).round() as i32 + extra,
         "the ladder did not stretch over the extra space"
     );
     window.close();

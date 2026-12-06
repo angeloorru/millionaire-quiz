@@ -499,7 +499,10 @@ impl Widgets {
         let lbl_ladder = RefCell::new(Vec::new());
         // In the portrait layout the ladder runs down the full right
         // side, so it stays visible in a tall window, balanced
-        // between the window edge and the answer buttons. When the
+        // between the window edge and the answer buttons. Both
+        // designs end the ladder in line with the answer section's
+        // bottom edge (652 in the landscape design; the portrait
+        // ladder already ends at 1360 with its answers). When the
         // board is taller than the design, the ladder stretches over
         // the extra space.
         Self::place_stretch(
@@ -510,7 +513,7 @@ impl Widgets {
                 x: 1080.0,
                 y: 110.0,
                 width: 190.0,
-                height: 490.0,
+                height: 542.0,
             },
             Rect {
                 x: 1062.0,
