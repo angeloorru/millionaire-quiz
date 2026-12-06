@@ -373,12 +373,15 @@ impl Widgets {
         lbl_lifeline_answer.set_wrap(true);
         lbl_lifeline_answer.add_css_class("lbl-lifeline-answer");
         lbl_lifeline_answer.set_visible(false);
+        // In the portrait layout the lifeline message sits above the
+        // question, like the landscape board (where it appears above
+        // the question and the answer section).
         Self::place_growing(
             &board,
             &layout,
             &lbl_lifeline_answer,
             (368.0, 240.0, 337.0, 64.0),
-            (180.0, 620.0, 720.0, 90.0),
+            (180.0, 190.0, 720.0, 90.0),
         );
 
         let btn_fifty_fifty = Self::lifeline_button("btn-lifeline-fifty-fifty");
