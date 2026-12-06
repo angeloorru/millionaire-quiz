@@ -399,7 +399,7 @@ impl Widgets {
             // so its text grows to the right; the smaller font keeps
             // even the biggest prize (£1,000,000) well inside the
             // window, clear of the right edge.
-            money = px(if portrait { 28.0 } else { 40.0 }),
+            money = px(if portrait { 24.0 } else { 36.0 }),
             question = px(24.0),
             question_padding_y = px(8.0),
             question_padding_x = px(24.0),
