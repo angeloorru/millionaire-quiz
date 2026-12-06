@@ -318,7 +318,7 @@ impl Widgets {
         let icon_size = (34.0 * new_scale).round() as i32;
         self.icon_call.set_pixel_size(icon_size);
         self.icon_audience.set_pixel_size(icon_size);
-        let walk_icon_size = (16.0 * new_scale).round() as i32;
+        let walk_icon_size = (18.0 * new_scale).round() as i32;
         self.icon_walk_away.set_pixel_size(walk_icon_size);
         // The welcome screen scales with the board too: the logo and
         // the panel spacing follow the uniform scale, and the scaled
@@ -481,13 +481,13 @@ impl Widgets {
             &lbl_money,
             Rect {
                 x: 1093.0,
-                y: 45.0,
+                y: 89.0,
                 width: 190.0,
                 height: 48.0,
             },
             Rect {
                 x: 1093.0,
-                y: 45.0,
+                y: 47.0,
                 width: 190.0,
                 height: 48.0,
             },
@@ -502,22 +502,23 @@ impl Widgets {
         let lbl_ladder = RefCell::new(Vec::new());
         // In the portrait layout the ladder runs down the full right
         // side, so it stays visible in a tall window, balanced
-        // between the window edge and the answer buttons. Both
-        // designs end the ladder in line with the answer section's
-        // bottom edge (652 in the landscape design; the portrait
-        // ladder already ends at 1360 with its answers), and both
-        // keep the walk-away icon's 15 design px margin off the
-        // window's right edge. When the board is taller than the
-        // design, the ladder stretches over the extra space.
+        // between the window edge and the answer buttons (ending in
+        // line with the portrait answers at 1360). The landscape
+        // ladder hugs its rungs — 15 labels with a little breathing
+        // room — while its bottom stays inline with the answer
+        // section: y 152 + 500 = 652. Both designs keep the walk-away
+        // icon's 15 design px margin off the window's right edge.
+        // When the board is taller than the design, the ladder
+        // stretches over the extra space.
         Self::place_stretch(
             &board,
             &layout,
             &ladder,
             Rect {
                 x: 1093.0,
-                y: 110.0,
+                y: 152.0,
                 width: 190.0,
-                height: 542.0,
+                height: 500.0,
             },
             Rect {
                 x: 1093.0,
@@ -622,7 +623,7 @@ impl Widgets {
         // the window's top right corner, 15 design px off both edges,
         // its meaning spelled out by the tooltip.
         let icon_walk_away = gtk::Image::from_icon_name("system-log-out-symbolic");
-        icon_walk_away.set_pixel_size(16);
+        icon_walk_away.set_pixel_size(18);
         let btn_walk_away = Self::lifeline_button("btn-lifeline-walk-away");
         btn_walk_away.set_child(Some(&icon_walk_away));
         btn_walk_away.set_tooltip_text(Some("Walk Away"));
@@ -631,16 +632,16 @@ impl Widgets {
             &layout,
             &btn_walk_away,
             Rect {
-                x: 1259.0,
+                x: 1257.0,
                 y: 15.0,
-                width: 24.0,
-                height: 24.0,
+                width: 26.0,
+                height: 26.0,
             },
             Rect {
-                x: 1259.0,
+                x: 1257.0,
                 y: 15.0,
-                width: 24.0,
-                height: 24.0,
+                width: 26.0,
+                height: 26.0,
             },
         );
 
@@ -659,13 +660,13 @@ impl Widgets {
             &layout,
             timer.widget(),
             Rect {
-                x: 720.0,
+                x: 607.0,
                 y: 28.0,
                 width: 84.0,
                 height: 84.0,
             },
             Rect {
-                x: 720.0,
+                x: 607.0,
                 y: 28.0,
                 width: 84.0,
                 height: 84.0,
