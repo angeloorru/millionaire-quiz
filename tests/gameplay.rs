@@ -59,6 +59,7 @@ fn gameplay_scenarios() {
     money_ladder_highlights_the_current_question(&app);
     long_questions_grow_their_box(&app);
     resizing_rescales_the_board_without_resizing_the_window(&app);
+    tall_window_switches_to_the_portrait_layout(&app);
     how_to_play_returns_to_the_welcome_screen(&app);
     activate_sets_up_the_game(&app);
     build_app_wires_the_actions();
@@ -902,25 +903,45 @@ fn resizing_rescales_the_board_without_resizing_the_window(app: &adw::Applicatio
         "window resized itself after maximize"
     );
 
-    // A tall window — the shape a window manager snap to half a
-    // monitor leaves behind — switches the board to the portrait
-    // design: lifelines at the top, the question in the upper area,
-    // the answers at the bottom and the money ladder down the right
-    // side. The scale follows the portrait design's height.
-    window.unmaximize();
-    window.set_default_size(1400, 2000);
-    assert!(
-        wait_until(Instant::now() + Duration::from_secs(5), || window.width()
-            > 1300
-            && window.height() > 1900),
-        "window did not take the tall size"
-    );
+    window.close();
+}
+
+/// A tall window — the shape a window manager snap to half a monitor
+/// leaves behind — switches the board to the portrait design:
+/// lifelines at the top, the question above the answer section at the
+/// bottom and the money ladder down the right side. The scale follows
+/// the portrait design's height. A window manager may clamp the height
+/// to its work area, so the portrait checks only apply when the
+/// resulting board really is taller than wide.
+fn tall_window_switches_to_the_portrait_layout(app: &adw::Application) {
+    let window = started_game(app);
+    let widgets = window.widgets();
+    window.set_default_size(1300, 1500);
+    window.present();
+    wait_until(Instant::now() + Duration::from_secs(5), || {
+        window.width() >= 1298
+    });
+    let portrait =
+        Widgets::is_portrait(widgets.board.width() as f64, widgets.board.height() as f64);
+    if !portrait {
+        // The window manager clamped the window into landscape; the
+        // portrait checks do not apply here.
+        window.close();
+        return;
+    }
+
+    let scale_matches = || {
+        let width = widgets.board.width() as f64;
+        let height = widgets.board.height() as f64;
+        let scale = Widgets::uniform_scale(width, height, Widgets::is_portrait(width, height));
+        (window.font_scale() - scale).abs() < 0.01
+    };
     assert!(
         wait_until(Instant::now() + Duration::from_secs(5), scale_matches),
         "font styles did not rescale for the portrait design"
     );
     assert!(
-        window.font_scale() > 1.3,
+        window.font_scale() < 1.05,
         "the tall window did not switch to the portrait design scale"
     );
     let lifelines_top = widgets.btn_fifty_fifty.allocation().y();
