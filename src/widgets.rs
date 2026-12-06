@@ -32,6 +32,8 @@ struct WelcomePage {
     logo: gtk::Image,
     rules: gtk::Label,
     details: gtk::Label,
+    feedback: gtk::Label,
+    btn_questions_file: gtk::Button,
     currency_buttons: [gtk::Button; 3],
 }
 
@@ -83,6 +85,13 @@ pub struct Widgets {
     /// the burger menu's How to Play entry: how the currency choice
     /// and the questions file fall back. Hidden on the start page.
     pub welcome_details: gtk::Label,
+    /// The import result shown on the start screen: a success line or
+    /// the first validation errors. Shares the notes' slot — only one
+    /// of the two shows at a time.
+    pub welcome_feedback: gtk::Label,
+    /// The start screen's "Questions file…" button, next to the
+    /// currency selector.
+    pub btn_questions_file: gtk::Button,
     /// The welcome page's currency selector (£ / € / $), in
     /// `Currency::ALL` order.
     pub currency_buttons: [gtk::Button; 3],
@@ -240,14 +249,16 @@ impl Widgets {
         }
     }
 
-    /// The selector belongs to the welcome screen; while a game runs
-    /// (including the suspended How to Play view, which reuses the
-    /// welcome page) it is insensitive, so the board cannot be left in
-    /// a different currency from the selector.
-    pub(crate) fn set_currency_sensitive(&self, sensitive: bool) {
+    /// The welcome screen's controls (the currency selector and the
+    /// questions-file import) are insensitive while a game runs,
+    /// including the suspended How to Play view, so the board cannot
+    /// be left in a different currency — or question set — from the
+    /// selector.
+    pub(crate) fn set_welcome_sensitive(&self, sensitive: bool) {
         for button in &self.currency_buttons {
             button.set_sensitive(sensitive);
         }
+        self.btn_questions_file.set_sensitive(sensitive);
     }
 
     /// Show or hide the How to Play notes. The logo steps aside for
@@ -258,7 +269,37 @@ impl Widgets {
     #[doc(hidden)]
     pub fn set_details_visible(&self, visible: bool) {
         self.welcome_details.set_visible(visible);
-        self.welcome_logo.set_visible(!visible);
+        if visible {
+            // The notes and an import result share one slot.
+            self.welcome_feedback.set_visible(false);
+        }
+        self.welcome_logo
+            .set_visible(!visible && !self.welcome_feedback.get_visible());
+    }
+
+    /// Show an import result in the notes slot: the notes and the logo
+    /// step aside so the panel keeps fitting; only one extra block
+    /// shows at a time. Public (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub fn show_feedback(&self, text: &str, success: bool) {
+        self.welcome_details.set_visible(false);
+        self.welcome_logo.set_visible(false);
+        self.welcome_feedback.set_text(text);
+        self.welcome_feedback
+            .remove_css_class(if success { "error" } else { "success" });
+        self.welcome_feedback
+            .add_css_class(if success { "success" } else { "error" });
+        self.welcome_feedback.set_visible(true);
+    }
+
+    /// Hide the import result and bring the logo back unless the notes
+    /// are showing. Public (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub fn clear_feedback(&self) {
+        self.welcome_feedback.set_visible(false);
+        if !self.welcome_details.get_visible() {
+            self.welcome_logo.set_visible(true);
+        }
     }
 
     /// Place `widget` on the board with its design rectangle in each
@@ -455,6 +496,7 @@ impl Widgets {
              .welcome-title {{ font-size: {welcome_title}px; }}\n\
              .welcome-rules {{ font-size: {welcome_rules}px; }}\n\
              .welcome-details {{ font-size: {welcome_details}px; }}\n\
+             .welcome-feedback {{ font-size: {welcome_feedback}px; }}\n\
              .end-message {{ font-size: {end_message}px; }}\n\
              .btn-gold label {{ font-size: {btn_gold}px; }}\n\
              .screen-panel {{ padding: {panel_padding_y}px {panel_padding_x}px; }}\n\
@@ -491,6 +533,7 @@ impl Widgets {
             welcome_title = px(44.0),
             welcome_rules = px(20.0),
             welcome_details = px(13.0),
+            welcome_feedback = px(13.0),
             end_message = px(32.0),
             btn_gold = px(22.0),
             panel_padding_y = px(32.0),
@@ -838,6 +881,8 @@ impl Widgets {
             welcome_logo: welcome.logo,
             welcome_rules: welcome.rules,
             welcome_details: welcome.details,
+            welcome_feedback: welcome.feedback,
+            btn_questions_file: welcome.btn_questions_file,
             currency_buttons: welcome.currency_buttons,
             timer,
             won,
@@ -935,8 +980,21 @@ impl Widgets {
         details.set_halign(gtk::Align::Center);
         details.set_visible(false);
 
-        // The currency selector: three small pills (£ / € / $), the
-        // active one highlighted in gold.
+        // The import result: a success line or the first validation
+        // errors, in the notes' slot so the panel keeps fitting.
+        let feedback = gtk::Label::new(None);
+        feedback.set_justify(gtk::Justification::Center);
+        feedback.set_wrap(true);
+        feedback.set_lines(3);
+        feedback.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        feedback.set_max_width_chars(72);
+        feedback.add_css_class("welcome-feedback");
+        feedback.set_halign(gtk::Align::Center);
+        feedback.set_visible(false);
+
+        // The controls row: the currency selector (£ / € / $, the
+        // active one highlighted in gold) and the questions-file
+        // import.
         let currency_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         currency_row.set_halign(gtk::Align::Center);
         let currency_buttons = std::array::from_fn(|index| {
@@ -948,6 +1006,11 @@ impl Widgets {
             currency_row.append(&button);
             button
         });
+        let btn_questions_file = gtk::Button::with_label("Import questions…");
+        btn_questions_file.add_css_class("currency-btn");
+        btn_questions_file.add_css_class("pill");
+        btn_questions_file.set_tooltip_text(Some("Import a questions file"));
+        currency_row.append(&btn_questions_file);
 
         let btn_start = gtk::Button::with_label("Start");
         btn_start.add_css_class("btn-gold");
@@ -960,6 +1023,7 @@ impl Widgets {
         panel.append(&title);
         panel.append(&rules);
         panel.append(&details);
+        panel.append(&feedback);
         panel.append(&currency_row);
         panel.append(&btn_start);
 
@@ -978,6 +1042,8 @@ impl Widgets {
             logo,
             rules,
             details,
+            feedback,
+            btn_questions_file,
             currency_buttons,
         }
     }
@@ -1205,6 +1271,13 @@ impl Widgets {
                 }
             });
         }
+
+        let window_questions = window.downgrade();
+        self.btn_questions_file.connect_clicked(move |_| {
+            if let Some(window) = window_questions.upgrade() {
+                window.select_questions_file();
+            }
+        });
 
         for play_again in [
             &self.won.play_again,

@@ -3,9 +3,9 @@
 //! currency, end to end.
 //!
 //! This lives in its own file so it runs in its own process: the
-//! question bank is loaded once per process (a `OnceLock`), so the
-//! questions and the settings must be in place before the first game
-//! starts — after that, the bank is fixed.
+//! question bank is loaded lazily on the first game start (an import
+//! can reload it — these tests do not), so the questions and the
+//! settings must be in place before the first game starts.
 
 use gtk::prelude::*;
 use millionaire_quiz::window::{MillionaireQuizWindow, Phase};
@@ -64,7 +64,7 @@ correct_answer = \"A\"
 money_earned_if_answered = \"€100\"
 lifeline_fifty_fifty_hide = [\"C\", \"D\"]
 lifeline_call_answer = \"I am sure it is £100.\"
-lifeline_audience_answer = \"The audience says $100.\"
+lifeline_audience_answer = \"The audience bets $100: A: 100% B: 0% C: 0% D: 0%\"
 
 [[questions]]
 question = \"Which prize is the biggest: €1,000 or $2,000?\"
@@ -73,7 +73,7 @@ correct_answer = \"B\"
 money_earned_if_answered = \"$200\"
 lifeline_fifty_fifty_hide = [\"C\", \"D\"]
 lifeline_call_answer = \"Go with €2,000.\"
-lifeline_audience_answer = \"The audience likes $2,000.\"
+lifeline_audience_answer = \"The audience votes for $2,000: A: 0% B: 100% C: 0% D: 0%\"
 milestone = true
 ";
 
@@ -117,10 +117,12 @@ fn question_data_is_shown_in_the_selected_currency() {
         widgets.lbl_lifeline_answer.text().as_str(),
         "I am sure it is €100."
     );
+    // The one-line audience answer is split into one entry per line,
+    // in the selected currency.
     window.use_audience_lifeline();
     assert_eq!(
         widgets.lbl_lifeline_answer.text().as_str(),
-        "The audience says €100."
+        "The audience bets €100:\nA: 100%\nB: 0%\nC: 0%\nD: 0%"
     );
 
     // The second question: the unsupported ¥ stays as written.

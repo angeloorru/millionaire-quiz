@@ -99,6 +99,11 @@ fn gameplay_scenarios() {
     );
     run_scenario(
         &app,
+        "questions_file_button_locks_and_feedback_swaps",
+        questions_file_button_locks_and_feedback_swaps,
+    );
+    run_scenario(
+        &app,
         "welcome_screen_shows_before_start",
         welcome_screen_shows_before_start,
     );
@@ -374,6 +379,27 @@ fn welcome_panel_fits_the_window_at_any_size(app: &adw::Application) {
     );
     widgets.set_details_visible(false);
 
+    // The import feedback shares the notes' slot; the panel must fit
+    // with it too, and clearing it brings the logo back.
+    widgets.show_feedback(
+        "question 0: the question text is longer than 406 characters\n\
+         question 1: answer C is longer than 80 characters\n\
+         and 3 more",
+        false,
+    );
+    let (_, natural, _, _) = widgets
+        .welcome_panel
+        .measure(gtk::Orientation::Vertical, -1);
+    assert!(
+        natural <= 673,
+        "welcome panel with the import feedback is taller than the board ({natural} > 673)"
+    );
+    widgets.clear_feedback();
+    assert!(
+        widgets.welcome_logo.get_visible(),
+        "the logo does not come back after the feedback"
+    );
+
     let fits = |window: &MillionaireQuizWindow| {
         let widgets = window.widgets();
         let alloc = widgets.welcome_panel.allocation();
@@ -584,6 +610,52 @@ fn how_to_play_documents_currency_and_file_rules(app: &adw::Application) {
         !widgets.welcome_details.get_visible(),
         "the notes stay after Continue"
     );
+}
+
+/// The questions-file import belongs to the welcome screen: its button
+/// locks with the currency selector during a game, and its feedback
+/// shares the How to Play notes' slot.
+fn questions_file_button_locks_and_feedback_swaps(app: &adw::Application) {
+    let window = MillionaireQuizWindow::new(app);
+    let widgets = window.widgets();
+
+    // The button is sensitive on the welcome screen; no feedback yet.
+    assert!(widgets.btn_questions_file.is_sensitive());
+    assert!(!widgets.welcome_feedback.get_visible());
+
+    // An import result fills the slot: the notes and the logo step
+    // aside, and the classes swap between the outcomes.
+    widgets.show_feedback("Custom questions loaded: 2 questions.", true);
+    assert!(widgets.welcome_feedback.get_visible());
+    assert!(widgets.welcome_feedback.has_css_class("success"));
+    assert!(!widgets.welcome_details.get_visible());
+    assert!(!widgets.welcome_logo.get_visible());
+    widgets.show_feedback("question 0: something is wrong", false);
+    assert!(widgets.welcome_feedback.has_css_class("error"));
+    assert!(
+        !widgets.welcome_feedback.has_css_class("success"),
+        "the success class survives an error"
+    );
+    widgets.clear_feedback();
+    assert!(!widgets.welcome_feedback.get_visible());
+    assert!(widgets.welcome_logo.get_visible());
+
+    // The How to Play notes replace the feedback and vice versa.
+    widgets.show_feedback("question 0: something is wrong", false);
+    let _ = gtk::prelude::WidgetExt::activate_action(&window, "win.how-to-play", None);
+    assert!(widgets.welcome_details.get_visible());
+    assert!(!widgets.welcome_feedback.get_visible());
+    assert!(!widgets.welcome_logo.get_visible());
+
+    // Starting a game locks the import button with the currency
+    // selector; the end screens unlock both again.
+    widgets.btn_start.emit_clicked();
+    assert!(!widgets.btn_questions_file.is_sensitive());
+    assert!(!widgets.currency_buttons[0].is_sensitive());
+    window.on_wrong_answer();
+    assert_eq!(window.state().borrow().phase(), Phase::Lost);
+    assert!(widgets.btn_questions_file.is_sensitive());
+    assert!(widgets.currency_buttons[0].is_sensitive());
 }
 
 /// A fresh window opens on the welcome screen, with no question shown

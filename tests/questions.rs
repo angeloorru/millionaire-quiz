@@ -1,7 +1,9 @@
 //! Integration tests for the question data and the TOML loader.
 
 use millionaire_quiz::questions::{
-    embedded_questions, load_questions_from_path, pick_questions, Question, GAME_QUESTION_COUNT,
+    collect_questions_errors, embedded_questions, format_audience_answer,
+    install_user_questions_at, load_questions_from_path, pick_questions, Question,
+    GAME_QUESTION_COUNT,
 };
 use std::path::{Path, PathBuf};
 
@@ -25,7 +27,7 @@ correct_answer = \"B\"
 money_earned_if_answered = \"£1\"
 lifeline_fifty_fifty_hide = [\"A\", \"D\"]
 lifeline_call_answer = \"call a friend\"
-lifeline_audience_answer = \"ask the audience\"
+lifeline_audience_answer = \"The audience has voted: A: 96% B: 1% C: 1% D: 2%\"
 
 [[questions]]
 question = \"Second question?\"
@@ -34,7 +36,7 @@ correct_answer = \"C\"
 money_earned_if_answered = \"£2\"
 lifeline_fifty_fifty_hide = [\"A\", \"B\"]
 lifeline_call_answer = \"call a friend\"
-lifeline_audience_answer = \"ask the audience\"
+lifeline_audience_answer = \"The audience has voted: A: 96% B: 1% C: 1% D: 2%\"
 milestone = true
 ";
 
@@ -124,7 +126,7 @@ fn validation_rejects_each_bad_question() {
         question
     };
 
-    let cases: [(&str, Question, &str); 11] = [
+    let cases: [(&str, Question, &str); 13] = [
         (
             "empty question text",
             mutate(|q| q.question = "   ".to_owned()),
@@ -154,6 +156,16 @@ fn validation_rejects_each_bad_question() {
             "money without a number",
             mutate(|q| q.money_earned_if_answered = "£".to_owned()),
             "the money has no number",
+        ),
+        (
+            "money without a number right after the symbol",
+            mutate(|q| q.money_earned_if_answered = "£%40".to_owned()),
+            "no number right after the currency symbol",
+        ),
+        (
+            "money with letters after the number",
+            mutate(|q| q.money_earned_if_answered = "£100A".to_owned()),
+            "the money is not a number",
         ),
         (
             "50/50 hides the same answer twice",
@@ -204,6 +216,31 @@ fn prizes_in_any_supported_currency_validate() {
         assert!(
             question.validate().is_ok(),
             "the prize {prize} should validate"
+        );
+    }
+}
+
+/// The prize is a plain number after the symbol: digits, thousands
+/// separators and spaces are fine, anything else is rejected.
+#[test]
+fn money_accepts_only_number_styles() {
+    let mut question = embedded_questions()[0].clone();
+
+    for prize in ["£100", "€1,000", "$1.000", "£1 000", "£1,000,000"] {
+        question.money_earned_if_answered = prize.to_owned();
+        assert!(
+            question.validate().is_ok(),
+            "the prize {prize} should validate"
+        );
+    }
+    for prize in ["£100A", "£100!", "£100£", "£100$", "£1,000.50A"] {
+        question.money_earned_if_answered = prize.to_owned();
+        let error = question
+            .validate()
+            .expect_err("the junk prize should not validate");
+        assert!(
+            error.contains("the money is not a number"),
+            "{prize}: expected a number error, got: {error}"
         );
     }
 }
@@ -300,4 +337,193 @@ fn a_large_pool_is_sampled_down_to_the_game_size() {
         indices.windows(2).all(|pair| pair[0] < pair[1]),
         "file order lost"
     );
+}
+
+/// Every text field has a length cap: exactly at the limit everything
+/// validates, one character more names the field and the limit.
+#[test]
+fn length_caps_pass_at_the_limit() {
+    let mut question = embedded_questions()[0].clone();
+    question.question = "q".repeat(406);
+    question.answers[2] = "a".repeat(80);
+    question.lifeline_call_answer = "c".repeat(200);
+    question.lifeline_audience_answer = format!("{} A: 1% B: 2% C: 3% D: 4%", "x".repeat(176));
+    assert!(question.validate().is_ok(), "the limits should pass");
+}
+
+#[test]
+fn length_caps_reject_one_char_over() {
+    let base = embedded_questions()[0].clone();
+
+    let mut question = base.clone();
+    question.question = "q".repeat(407);
+    assert_eq!(
+        question.validate().unwrap_err(),
+        "the question text is longer than 406 characters"
+    );
+
+    let mut question = base.clone();
+    question.answers[2] = "a".repeat(81);
+    assert_eq!(
+        question.validate().unwrap_err(),
+        "answer C is longer than 80 characters"
+    );
+
+    let mut question = base.clone();
+    question.lifeline_call_answer = "c".repeat(201);
+    assert_eq!(
+        question.validate().unwrap_err(),
+        "the call lifeline text is longer than 200 characters"
+    );
+
+    let mut question = base.clone();
+    question.lifeline_audience_answer = format!("{} A: 1% B: 2% C: 3% D: 4%", "x".repeat(178));
+    assert_eq!(
+        question.validate().unwrap_err(),
+        "the audience lifeline text is longer than 200 characters"
+    );
+}
+
+/// The audience answer follows the show's format: a header and four
+/// numbered A-D entries, written on one line or with `\n` — both work.
+#[test]
+fn audience_answer_requires_four_numbered_entries() {
+    let mut question = embedded_questions()[0].clone();
+
+    // A plain sentence is rejected: the first missing letter is named.
+    question.lifeline_audience_answer = "ask the audience".to_owned();
+    assert_eq!(
+        question.validate().unwrap_err(),
+        "the audience answer has no A entry with a number (write A: 96% B: 1% C: 1% D: 2%)"
+    );
+
+    // Three entries are not enough.
+    question.lifeline_audience_answer = "A: 1% B: 2% C: 3%".to_owned();
+    assert_eq!(
+        question.validate().unwrap_err(),
+        "the audience answer has no D entry with a number (write A: 96% B: 1% C: 1% D: 2%)"
+    );
+
+    // An entry without a number does not count.
+    question.lifeline_audience_answer = "A: many B: 1% C: 1% D: 1%".to_owned();
+    assert!(question.validate().is_err());
+
+    // Percent signs alone are not entries either.
+    for junk in ["%", "%40", "A: %40 B: 1% C: 1% D: 1%"] {
+        question.lifeline_audience_answer = junk.to_owned();
+        let error = question
+            .validate()
+            .expect_err("a percent-only answer must not validate");
+        assert!(
+            error.contains("no A entry"),
+            "{junk}: expected a missing-entry error, got: {error}"
+        );
+    }
+
+    // The one-line and the legacy forms both pass.
+    question.lifeline_audience_answer =
+        "The audience has voted: A: 96% B: 1% C: 1% D: 2%".to_owned();
+    assert!(question.validate().is_ok());
+    question.lifeline_audience_answer =
+        "The audience has voted:\nA: 96%\nB: 1%\nC: 1%\nD: 2%".to_owned();
+    assert!(question.validate().is_ok());
+}
+
+#[test]
+fn format_audience_answer_splits_entries_into_lines() {
+    // The legacy form comes out unchanged.
+    let legacy = "The audience has voted:\nA: 96%\nB: 1%\nC: 1%\nD: 2%";
+    assert_eq!(format_audience_answer(legacy), legacy);
+
+    // The one-line form is split, with stray spaces trimmed.
+    assert_eq!(
+        format_audience_answer("The audience has voted: A: 96%  B: 1% C: 1% D: 2%"),
+        "The audience has voted:\nA: 96%\nB: 1%\nC: 1%\nD: 2%"
+    );
+
+    // A plain text stays as written.
+    assert_eq!(
+        format_audience_answer("ask the audience"),
+        "ask the audience"
+    );
+}
+
+#[test]
+fn collect_questions_errors_reports_every_problem() {
+    assert!(collect_questions_errors(VALID_TOML).is_empty());
+
+    let mut invalid = VALID_TOML.replace("correct_answer = \"B\"", "correct_answer = \"E\"");
+    invalid = invalid.replace("correct_answer = \"C\"", "correct_answer = \"F\"");
+    let errors = collect_questions_errors(&invalid);
+    assert_eq!(errors.len(), 2);
+    assert!(errors[0].starts_with("question 0: "));
+    assert!(errors[1].starts_with("question 1: "));
+
+    // A malformed file reports the TOML error alone; an empty set its
+    // own message.
+    assert_eq!(collect_questions_errors("[[questions").len(), 1);
+    assert_eq!(collect_questions_errors("# nothing\n").len(), 1);
+
+    // The single-error loader returns the first problem found.
+    let path = write_temp("collect-errors.toml", &invalid);
+    let first = load_questions_from_path(&path).expect_err("the invalid file must not load");
+    assert_eq!(first, errors[0]);
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
+fn install_user_questions_at_writes_only_valid_files() {
+    let path = temp_file("install.toml");
+
+    // Invalid text never touches the disk.
+    let bad = VALID_TOML.replace("correct_answer = \"B\"", "correct_answer = \"E\"");
+    let errors =
+        install_user_questions_at(&bad, &path).expect_err("the invalid file must not install");
+    assert_eq!(errors.len(), 1);
+    assert!(!path.exists(), "the invalid file was written anyway");
+    assert!(!path.with_extension("tmp").exists());
+
+    // A valid file is written exactly, atomically (no temp left).
+    let count = install_user_questions_at(VALID_TOML, &path).expect("the valid file must install");
+    assert_eq!(count, 2);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), VALID_TOML);
+    assert!(
+        !path.with_extension("tmp").exists(),
+        "the temp file was left behind"
+    );
+
+    // A second install replaces the file.
+    let replacement = VALID_TOML.replace("First question?", "Replaced question?");
+    install_user_questions_at(&replacement, &path).expect("the replacement must install");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), replacement);
+
+    // A file where the parent is a file cannot install.
+    let blocked = temp_file("blocked");
+    std::fs::write(&blocked, "").unwrap();
+    let errors = install_user_questions_at(VALID_TOML, &blocked.join("questions.toml"))
+        .expect_err("a blocked parent must not install");
+    assert!(errors[0].contains("could not create"));
+
+    // A target that is a directory cannot be replaced; no temp left.
+    let dir = temp_file("dir");
+    std::fs::create_dir_all(&dir).unwrap();
+    let errors = install_user_questions_at(VALID_TOML, &dir)
+        .expect_err("a directory target must not install");
+    assert!(errors[0].contains("could not replace"));
+    assert!(!dir.with_extension("tmp").exists());
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(
+            mode & 0o777,
+            0o644,
+            "the questions file is a plain data file"
+        );
+    }
+
+    let _ = std::fs::remove_file(&blocked);
+    let _ = std::fs::remove_file(&path);
+    let _ = std::fs::remove_dir_all(&dir);
 }

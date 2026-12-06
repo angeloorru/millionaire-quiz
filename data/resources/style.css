@@ -292,3 +292,12 @@ window {
 .currency-btn.current label {
     color: #1c1c1c;
 }
+
+/* The import result on the welcome screen: red errors, green success. */
+.welcome-feedback.error {
+    color: #ff9d8a;
+}
+
+.welcome-feedback.success {
+    color: #8fd694;
+}

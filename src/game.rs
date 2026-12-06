@@ -5,7 +5,7 @@ use adw::prelude::*;
 use gtk::glib;
 use std::time::Duration;
 
-use crate::questions::{answer_index, game_questions, Question};
+use crate::questions::{answer_index, format_audience_answer, game_questions, Question};
 use crate::window::MillionaireQuizWindow;
 
 pub const CORRECT_CLASSES: [&str; 4] = [
@@ -187,7 +187,7 @@ impl MillionaireQuizWindow {
         self.music_toggle().set_enabled(phase == Phase::Playing);
         self.effects_toggle().set_enabled(phase == Phase::Playing);
         self.widgets()
-            .set_currency_sensitive(phase != Phase::Playing);
+            .set_welcome_sensitive(phase != Phase::Playing);
         // Leaving the rules page (Start, Continue, an end screen)
         // drops the How to Play notes again; `show_how_to_play`
         // re-shows them. The Welcome phase keeps whatever is shown,
@@ -526,10 +526,10 @@ impl MillionaireQuizWindow {
 
         let state = self.state().borrow();
         let question = &state.game_questions()[state.current_question()];
-        self.show_lifeline_text(
-            &self.widgets().btn_audience,
-            question.lifeline_audience_answer.as_str(),
-        );
+        // The file writes the entries on one line; the game breaks
+        // them, so authors never need `\n`.
+        let text = format_audience_answer(&question.lifeline_audience_answer);
+        self.show_lifeline_text(&self.widgets().btn_audience, &text);
     }
 
     fn show_lifeline_text(&self, button: &gtk::Button, text: &str) {

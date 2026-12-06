@@ -2,9 +2,9 @@
 //! the data directory overrides the packaged question set.
 //!
 //! This lives in its own file so it runs in its own process: the
-//! question bank is loaded once per process (a `OnceLock`), so the
-//! user file must be in place before the first game starts — after
-//! that, the bank is fixed.
+//! question bank is loaded lazily on the first game start (an import
+//! can reload it — these tests do not), so the user file must be in
+//! place before the first game starts.
 
 use gtk::prelude::*;
 use millionaire_quiz::window::{MillionaireQuizWindow, Phase};
@@ -51,7 +51,7 @@ correct_answer = \"B\"
 money_earned_if_answered = \"£42\"
 lifeline_fifty_fifty_hide = [\"A\", \"D\"]
 lifeline_call_answer = \"call a friend\"
-lifeline_audience_answer = \"ask the audience\"
+lifeline_audience_answer = \"The audience has voted: A: 96% B: 1% C: 1% D: 2%\"
 
 [[questions]]
 question = \"Custom question two?\"
@@ -60,7 +60,7 @@ correct_answer = \"C\"
 money_earned_if_answered = \"£43\"
 lifeline_fifty_fifty_hide = [\"A\", \"B\"]
 lifeline_call_answer = \"call a friend\"
-lifeline_audience_answer = \"ask the audience\"
+lifeline_audience_answer = \"The audience has voted: A: 96% B: 1% C: 1% D: 2%\"
 milestone = true
 ";
 

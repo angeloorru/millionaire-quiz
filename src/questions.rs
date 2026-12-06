@@ -4,8 +4,10 @@
 
 use gtk::glib;
 use serde::Deserialize;
-use std::path::Path;
-use std::sync::{LazyLock, OnceLock};
+use std::io::Write;
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex, MutexGuard};
 
 use crate::settings::Currency;
 use crate::{APPLICATION_ID, RESOURCE_BASE};
@@ -38,6 +40,18 @@ pub struct Question {
 /// this many, smaller sets play in full.
 pub const GAME_QUESTION_COUNT: usize = 15;
 
+/// The longest question text the board can show: seven lines of the
+/// 58-character banana question, the worst case that still fits.
+const MAX_QUESTION_CHARS: usize = 406;
+
+/// The longest answer: the answer buttons do not wrap, so longer texts
+/// would clip.
+const MAX_ANSWER_CHARS: usize = 80;
+
+/// The longest lifeline text: the lifeline box grows upward from the
+/// question, and this keeps it clear of the lifeline buttons.
+const MAX_LIFELINE_CHARS: usize = 200;
+
 /// The answer letter ('A'..='D') for an answer button index.
 pub fn answer_letter(index: usize) -> char {
     (b'A' + index as u8) as char
@@ -60,8 +74,21 @@ impl Question {
         if self.question.trim().is_empty() {
             return Err("the question text is empty".to_owned());
         }
+        if self.question.chars().count() > MAX_QUESTION_CHARS {
+            return Err(format!(
+                "the question text is longer than {MAX_QUESTION_CHARS} characters"
+            ));
+        }
         if self.answers.iter().any(|answer| answer.trim().is_empty()) {
             return Err("an answer is empty".to_owned());
+        }
+        for (index, answer) in self.answers.iter().enumerate() {
+            if answer.chars().count() > MAX_ANSWER_CHARS {
+                return Err(format!(
+                    "answer {} is longer than {MAX_ANSWER_CHARS} characters",
+                    answer_letter(index)
+                ));
+            }
         }
         if !('A'..='D').contains(&self.correct_answer) {
             return Err(format!(
@@ -81,13 +108,28 @@ impl Question {
                 "the money does not start with a supported currency symbol (£, € or $)".to_owned(),
             );
         }
+        // The number comes right after the symbol: `£100`, not
+        // `£%40`, `£ 100` or a bare `£`.
         if !self
             .money_earned_if_answered
             .chars()
-            .skip(1)
-            .any(|ch| ch.is_ascii_digit())
+            .nth(1)
+            .is_some_and(|ch| ch.is_ascii_digit())
         {
-            return Err("the money has no number".to_owned());
+            return Err("the money has no number right after the currency symbol".to_owned());
+        }
+        // And it stays a number: digits, thousands separators and
+        // spaces only — `£100A` or `£100 (shared)` are not prizes.
+        if !self
+            .money_earned_if_answered
+            .chars()
+            .skip(2)
+            .all(|ch| ch.is_ascii_digit() || ch == ',' || ch == '.' || ch == ' ')
+        {
+            return Err(
+                "the money is not a number (write digits, commas and spaces, like £1,000)"
+                    .to_owned(),
+            );
         }
         let [first, second] = self.lifeline_fifty_fifty_hide;
         if first == second {
@@ -106,28 +148,139 @@ impl Question {
         {
             return Err("a lifeline answer is empty".to_owned());
         }
+        if self.lifeline_call_answer.chars().count() > MAX_LIFELINE_CHARS {
+            return Err(format!(
+                "the call lifeline text is longer than {MAX_LIFELINE_CHARS} characters"
+            ));
+        }
+        if self.lifeline_audience_answer.chars().count() > MAX_LIFELINE_CHARS {
+            return Err(format!(
+                "the audience lifeline text is longer than {MAX_LIFELINE_CHARS} characters"
+            ));
+        }
+        // The audience answer follows the show's format: a header and
+        // four A-D entries with numbers, written on one line — the game
+        // breaks them into lines itself, so the file never needs `\n`.
+        let seen = audience_entry_letters(&self.lifeline_audience_answer);
+        if let Some(letter) = ['A', 'B', 'C', 'D']
+            .into_iter()
+            .find(|letter| !seen[(*letter as u8 - b'A') as usize])
+        {
+            return Err(format!(
+                "the audience answer has no {letter} entry with a number \
+                 (write A: 96% B: 1% C: 1% D: 2%)"
+            ));
+        }
         Ok(())
     }
 }
 
+/// The byte index of each audience entry: an uppercase A-D letter at
+/// the start of the text or after whitespace, followed by `:` and a
+/// number. Validation and the display formatter share this rule.
+fn audience_entries(text: &str) -> Vec<usize> {
+    let mut entries = Vec::new();
+    let mut at_boundary = true;
+    for (index, ch) in text.char_indices() {
+        let candidate = at_boundary
+            && ('A'..='D').contains(&ch)
+            && text[index + ch.len_utf8()..].starts_with(':');
+        if candidate {
+            let after = &text[index + ch.len_utf8() + 1..];
+            if after
+                .trim_start()
+                .chars()
+                .next()
+                .is_some_and(|ch| ch.is_ascii_digit())
+            {
+                entries.push(index);
+            }
+        }
+        at_boundary = ch.is_whitespace();
+    }
+    entries
+}
+
+/// Which of the four letters have a numbered audience entry.
+fn audience_entry_letters(text: &str) -> [bool; 4] {
+    let mut seen = [false; 4];
+    for index in audience_entries(text) {
+        let letter = text[index..]
+            .chars()
+            .next()
+            .expect("an entry starts with its letter");
+        seen[(letter as u8 - b'A') as usize] = true;
+    }
+    seen
+}
+
+/// One A-D entry per line: the header stays on its own line and the
+/// entries are trimmed. Text already broken with `\n` comes out
+/// unchanged. Public (doc-hidden) for the tests.
+#[doc(hidden)]
+pub fn format_audience_answer(text: &str) -> String {
+    let mut lines = Vec::new();
+    let mut start = 0;
+    for index in audience_entries(text) {
+        let segment = text[start..index].trim();
+        if !segment.is_empty() {
+            lines.push(segment);
+        }
+        start = index;
+    }
+    let tail = text[start..].trim();
+    if !tail.is_empty() {
+        lines.push(tail);
+    }
+    lines.join("\n")
+}
+
+/// The cached question bank: loaded on first use and reloaded when a
+/// file is imported. The GTK thread is the only user, and a running
+/// game owns its own copy of the questions, so a plain mutex is enough.
+static BANK: Mutex<Option<Vec<Question>>> = Mutex::new(None);
+
+fn bank() -> MutexGuard<'static, Option<Vec<Question>>> {
+    BANK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+fn load_bank() -> Vec<Question> {
+    user_file_questions()
+        .or_else(packaged_questions)
+        .unwrap_or_else(|| embedded_questions().to_vec())
+}
+
 /// The questions the game plays: the user file if it parses, otherwise
-/// the packaged TOML resource, otherwise the embedded set.
-pub(crate) fn questions() -> &'static [Question] {
-    static BANK: OnceLock<Vec<Question>> = OnceLock::new();
-    BANK.get_or_init(|| {
-        user_file_questions()
-            .or_else(packaged_questions)
-            .unwrap_or_else(|| embedded_questions().to_vec())
-    })
+/// the packaged TOML resource, otherwise the embedded set. Cloned from
+/// the cached bank, which an import can replace.
+pub(crate) fn questions() -> Vec<Question> {
+    bank().get_or_insert_with(load_bank).clone()
+}
+
+/// Re-read the user file, packaged resource and embedded fallback in
+/// that order and replace the cached bank; returns the new count.
+/// Public (doc-hidden) for the tests.
+#[doc(hidden)]
+pub fn reload_questions() -> usize {
+    let questions = load_bank();
+    let count = questions.len();
+    *bank() = Some(questions);
+    count
 }
 
 /// The user's questions file: `~/.local/share/<application_id>/questions.toml`.
-/// `None` when it is missing or invalid — a warning is printed in the
-/// latter case.
-fn user_file_questions() -> Option<Vec<Question>> {
-    let path = glib::user_data_dir()
+/// Public (doc-hidden) for the tests and the import.
+#[doc(hidden)]
+pub fn user_questions_path() -> PathBuf {
+    glib::user_data_dir()
         .join(APPLICATION_ID)
-        .join("questions.toml");
+        .join("questions.toml")
+}
+
+/// The questions in the user's file, or `None` when it is missing or
+/// invalid — a warning is printed in the latter case.
+fn user_file_questions() -> Option<Vec<Question>> {
+    let path = user_questions_path();
     match load_questions_from_path(&path) {
         Ok(questions) => Some(questions),
         Err(error) if path.exists() => {
@@ -168,7 +321,7 @@ pub fn load_questions_from_path(path: &Path) -> Result<Vec<Question>, String> {
 
 /// The questions for one game, drawn from the loaded bank.
 pub(crate) fn game_questions() -> Vec<Question> {
-    pick_questions(questions(), GAME_QUESTION_COUNT)
+    pick_questions(&questions(), GAME_QUESTION_COUNT)
 }
 
 /// Pick `count` questions from `pool` for one game. Pools of `count` or
@@ -191,18 +344,98 @@ pub fn pick_questions(pool: &[Question], count: usize) -> Vec<Question> {
     picked.iter().map(|&index| pool[index].clone()).collect()
 }
 
-/// Parse the TOML question set and check every question.
-fn parse_and_validate(text: &str) -> Result<Vec<Question>, String> {
-    let file: QuestionsFile = toml::from_str(text).map_err(|error| error.to_string())?;
+/// Parse the TOML question set and check every question, collecting
+/// one "question N: ..." entry per invalid question.
+fn parse_questions(text: &str) -> Result<Vec<Question>, Vec<String>> {
+    let file: QuestionsFile = toml::from_str(text).map_err(|error| vec![error.to_string()])?;
     if file.questions.is_empty() {
-        return Err("the question set is empty".to_owned());
+        return Err(vec!["the question set is empty".to_owned()]);
     }
-    for (index, question) in file.questions.iter().enumerate() {
-        question
-            .validate()
-            .map_err(|error| format!("question {index}: {error}"))?;
+    let errors: Vec<String> = file
+        .questions
+        .iter()
+        .enumerate()
+        .filter_map(|(index, question)| {
+            question
+                .validate()
+                .err()
+                .map(|error| format!("question {index}: {error}"))
+        })
+        .collect();
+    if errors.is_empty() {
+        Ok(file.questions)
+    } else {
+        Err(errors)
     }
-    Ok(file.questions)
+}
+
+/// Parse the TOML question set and check every question; on failure
+/// the first problem found is returned.
+fn parse_and_validate(text: &str) -> Result<Vec<Question>, String> {
+    parse_questions(text).map_err(|errors| {
+        errors
+            .into_iter()
+            .next()
+            .expect("a failed parse always reports at least one problem")
+    })
+}
+
+/// Every problem in `text`: a TOML syntax error alone, or one
+/// "question N: ..." entry per invalid question. Empty when valid.
+/// Public (doc-hidden) for the tests and the import feedback.
+#[doc(hidden)]
+pub fn collect_questions_errors(text: &str) -> Vec<String> {
+    parse_questions(text).err().unwrap_or_default()
+}
+
+/// Write `text` to `path` atomically (temp file + rename), creating
+/// the parent directory. The questions file is data, not a secret, so
+/// the mode is 0644.
+fn write_questions_file(path: &Path, text: &str) -> Result<(), String> {
+    let parent = path.parent().unwrap_or(Path::new("."));
+    std::fs::create_dir_all(parent)
+        .map_err(|error| format!("could not create {}: {error}", parent.display()))?;
+
+    let temporary = path.with_extension("tmp");
+    let write = || -> std::io::Result<()> {
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o644)
+            .open(&temporary)?;
+        file.write_all(text.as_bytes())?;
+        file.sync_all()
+    };
+    if let Err(error) = write() {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(format!("could not write {}: {error}", temporary.display()));
+    }
+    std::fs::rename(&temporary, path).map_err(|error| {
+        let _ = std::fs::remove_file(&temporary);
+        format!("could not replace {}: {error}", path.display())
+    })
+}
+
+/// Parse `text`, then install it at `path`: the validation runs before
+/// any filesystem change, so an invalid file never touches disk.
+/// Returns the question count. Public (doc-hidden) for the tests.
+#[doc(hidden)]
+pub fn install_user_questions_at(text: &str, path: &Path) -> Result<usize, Vec<String>> {
+    let questions = parse_questions(text)?;
+    write_questions_file(path, text).map_err(|error| vec![error])?;
+    Ok(questions.len())
+}
+
+/// Install `text` as the user's questions file (replacing the old one,
+/// if any) and reload the bank so the next game plays it. Public
+/// (doc-hidden) for the tests; the welcome screen goes through
+/// `MillionaireQuizWindow::import_questions_file`.
+#[doc(hidden)]
+pub fn install_user_questions(text: &str) -> Result<usize, Vec<String>> {
+    let count = install_user_questions_at(text, &user_questions_path())?;
+    reload_questions();
+    Ok(count)
 }
 
 /// The questions compiled into the binary: the last-resort fallback when

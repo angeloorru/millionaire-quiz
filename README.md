@@ -40,10 +40,11 @@ since GTK 4.18; so this project is Wayland-first by default.
 
 ## Dependencies
 
-A Rust toolchain plus GTK 4 and libadwaita development files (already
-installed on most GNOME desktops). Building also requires
-`glib-compile-resources`, which comes with the GTK development packages
-(`glib2` on Arch Linux, `libglib2.0-dev-bin` on Debian/Ubuntu).
+A Rust toolchain plus GTK 4 (≥ 4.10, for the file dialog) and
+libadwaita development files (already installed on most GNOME
+desktops). Building also requires `glib-compile-resources`, which comes
+with the GTK development packages (`glib2` on Arch Linux,
+`libglib2.0-dev-bin` on Debian/Ubuntu).
 
 ## Build and run
 
@@ -66,14 +67,27 @@ directory.
 
 ## Custom questions
 
-To play your own questions, put a `questions.toml` in the game's user
-data directory:
+The recommended way to get your own questions into the game is the
+**Import questions…** button on the welcome screen, next to the
+currency selector: it opens a picker (through the Flatpak portal, so
+it works sandboxed), validates the chosen file and reports the result
+right on the start screen. A valid file shows a green "Custom questions
+loaded" line, is copied into the data directory below, and the next
+game plays it; an invalid file never touches your existing one and the
+game lists what is wrong (two errors at a time, plus how many more).
+The button is disabled while a game runs.
+
+You can also place the file directly, which is what the button does
+for you — the game reads `questions.toml` from its data directory:
 
 - native install: `~/.local/share/io.github.angeloorru.millionaire-quiz/questions.toml`
 - flatpak: `~/.var/app/io.github.angeloorru.millionaire-quiz/data/questions.toml`
 
-Edit the file in your data directory — not the `data/resources/questions.toml`
-in this repository (or inside the install directory), which is compiled
+A file placed by hand that is invalid is ignored with a console
+warning and the built-in questions play instead — use the import
+button for on-screen feedback about what is wrong. And edit the file
+in your data directory — not the `data/resources/questions.toml` in
+this repository (or inside the install directory), which is compiled
 into the binary and only used when no user file exists.
 
 ```toml
@@ -83,8 +97,8 @@ answers = ["Yellow", "Blue", "Purple", "Orange"]
 correct_answer = "A"
 money_earned_if_answered = "£100"
 lifeline_fifty_fifty_hide = ["B", "C"]
-lifeline_call_answer = "I've never seen a blue or purple\n banana, so I'd say yellow."
-lifeline_audience_answer = "The audience has voted:\nA: 96%\nB: 1%\nC: 1%\nD: 2%"
+lifeline_call_answer = "I've never seen a blue or purple banana, so I'd say yellow."
+lifeline_audience_answer = "The audience has voted: A: 96% B: 1% C: 1% D: 2%"
 
 [[questions]]
 question = "How many legs does a spider have?"
@@ -92,22 +106,31 @@ answers = ["Six", "Eight", "Ten", "Twelve"]
 correct_answer = "B"
 money_earned_if_answered = "£200"
 lifeline_fifty_fifty_hide = ["A", "C"]
-lifeline_call_answer = "I've never counted them myself,\n but eight sounds about right."
-lifeline_audience_answer = "The audience has voted:\nA: 3%\nB: 94%\nC: 2%\nD: 1%"
+lifeline_call_answer = "I've never counted them myself, but eight sounds about right."
+lifeline_audience_answer = "The audience has voted: A: 3% B: 94% C: 2% D: 1%"
 ```
 
 Add one `[[questions]]` block per question, like above. The rules:
 
-- `answers` must list exactly four texts (A, B, C, D)
+- `question` is at most 406 characters (about seven lines on the board)
+- `answers` must list exactly four texts (A, B, C, D), each at most
+  80 characters — the answer buttons do not wrap longer texts
 - `correct_answer` must be one of `A`–`D`
 - `lifeline_fifty_fifty_hide` must hold two distinct letters, neither of
   them the correct answer
-- `money_earned_if_answered` must start with one of `£`, `€` or `$` and
-  contain at least one number — every currency symbol in the file is
-  shown in the selected currency, and the game never rewrites your file
+- `money_earned_if_answered` must start with one of `£`, `€` or `$`
+  followed immediately by a number (like `£100` or `€42`) and contain
+  only digits, commas, spaces and dots after it — every currency
+  symbol in the file is shown in the selected currency, and the game
+  never rewrites your file
 - `milestone = true` (optional) marks a safe haven: a wrong answer pays
   the highest cleared haven, £0 if none
-- `\n` in the lifeline texts renders as a line break
+- the lifeline texts are at most 200 characters; they are plain
+  strings — the game wraps them itself, so no line breaks are needed
+- `lifeline_audience_answer` keeps the show's format: a header plus
+  four numbered entries, e.g. `A: 96% B: 1% C: 1% D: 2%`, all on one
+  line. The game shows one entry per line; `\n` still renders as a
+  line break if you prefer to write it that way
 
 A game plays up to 15 questions. The bundled bank has exactly 15, so
 every game plays all of them in the listed difficulty order. Files with
@@ -165,6 +188,8 @@ Run a single suite at a time:
 
 `cargo test --test localisation`
 
+`cargo test --test import`
+
 Check formatting:
 
 ```sh
@@ -197,7 +222,7 @@ every push and pull request — see `.github/workflows/ci.yml`.
 - `src/board_layout.rs` — the custom layout manager that scales the board with the window
 - `src/timer.rs` — the answer clock: a draining gold ring with the seconds left, frozen while the game is suspended
 - `src/sound.rs` — the game sounds: one-shot answer and lifeline effects, the looping music, and the menu mutes
-- `src/questions.rs` — the questions: loaded from the user's data directory or the bundled TOML file, with the embedded set as fallback
+- `src/questions.rs` — the questions: loaded from the user's data directory or the bundled TOML file, with the embedded set as fallback; validates every rule, collects all errors, and installs imported files atomically
 - `src/settings.rs` — the persisted user settings: the display currency, in the XDG config directory with atomic private writes
 - `build.rs` — compiles `data/resources.gresource.xml` into the GResource bundle embedded in the binary
 - `tests/` — integration tests that drive the game through its public API (`cargo test`)
