@@ -219,6 +219,11 @@ fn gameplay_scenarios() {
     );
     run_scenario(
         &app,
+        "the_clock_ticks_down_on_screen",
+        the_clock_ticks_down_on_screen,
+    );
+    run_scenario(
+        &app,
         "music_toggle_mutes_the_music_only_during_the_game",
         music_toggle_mutes_the_music_only_during_the_game,
     );
@@ -720,6 +725,13 @@ fn question_timer_follows_the_uk_clock_format(app: &adw::Application) {
         "clock counting on an untimed question"
     );
 
+    // A lifeline on an untimed question leaves the clock off.
+    window.use_call_lifeline();
+    assert!(
+        !timer.running(),
+        "lifeline restarted the clock on an untimed question"
+    );
+
     // The tiers: first five 15 s, middle 30 s, last five untimed.
     assert_eq!(time_limit(0, 15), Some(15));
     assert_eq!(time_limit(4, 15), Some(15));
@@ -734,6 +746,12 @@ fn question_timer_follows_the_uk_clock_format(app: &adw::Application) {
     assert_eq!(time_limit(5, 10), None);
     assert_eq!(time_limit(5, 12), Some(30));
     assert_eq!(time_limit(7, 12), None);
+    // Tiny custom sets: everything is in the first-five band, or in
+    // the untimed last five when the set has more than five.
+    assert_eq!(time_limit(0, 2), Some(15));
+    assert_eq!(time_limit(1, 2), Some(15));
+    assert_eq!(time_limit(5, 8), None);
+    assert_eq!(time_limit(7, 8), None);
 }
 
 /// Running out of time is a wrong answer: the prize is the highest
@@ -765,6 +783,17 @@ fn running_out_of_time_pays_the_cleared_haven(app: &adw::Application) {
             "clock still running after the timeout"
         );
     }
+
+    // A timeout while the game is locked is ignored: the clock stops
+    // the moment an answer is locked in.
+    let window = started_game(app);
+    window.state().borrow_mut().lock();
+    window.on_timeout();
+    assert_eq!(
+        window.state().borrow().phase(),
+        Phase::Playing,
+        "a locked game timed out"
+    );
 }
 
 /// Using a lifeline restarts the clock: the countdown is back at the
@@ -815,6 +844,37 @@ fn answering_and_walking_away_stop_the_clock(app: &adw::Application) {
     window.widgets().btn_walk_away.emit_clicked();
     assert_eq!(window.state().borrow().phase(), Phase::WalkedAway);
     assert!(!timer.running(), "clock kept running after walking away");
+}
+
+/// The clock ticks down on screen: the frame clock drives the
+/// countdown and the label follows the whole seconds.
+fn the_clock_ticks_down_on_screen(app: &adw::Application) {
+    let window = millionaire_quiz::activate(app);
+    let widgets = window.widgets();
+    widgets.btn_start.emit_clicked();
+    window.present();
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), || window.width()
+            > 0),
+        "window was not allocated"
+    );
+
+    assert_eq!(widgets.timer.label().text().as_str(), "15");
+    wait_until(Instant::now() + Duration::from_millis(1600), || false);
+    let text = widgets.timer.label().text();
+    let shown: u64 = text
+        .parse()
+        .expect("the clock label holds the seconds left");
+    assert!(
+        shown <= 14,
+        "the clock did not tick down on screen ({text})"
+    );
+    assert!(
+        widgets.timer.remaining().expect("the clock is running") < Duration::from_secs(15),
+        "the countdown did not advance"
+    );
+
+    window.close();
 }
 
 /// Opening How to Play suspends the game: the clock freezes while the

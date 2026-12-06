@@ -382,6 +382,14 @@ impl MillionaireQuizWindow {
         self.show_current_question();
     }
 
+    /// The shared tail of a loss: clear the board, show the lost
+    /// screen with `message`, and end the game.
+    fn lose(&self, message: &str) {
+        self.reset_view();
+        self.widgets().lost.message.set_text(message);
+        self.set_phase(Phase::Lost);
+    }
+
     #[doc(hidden)]
     pub fn on_wrong_answer(&self) {
         // The show pays the highest cleared safe haven.
@@ -389,12 +397,7 @@ impl MillionaireQuizWindow {
         let prize = Self::kept_prize(state.game_questions(), state.current_question());
         drop(state);
 
-        self.reset_view();
-        self.widgets()
-            .lost
-            .message
-            .set_text(&format!("Game over. You leave with {prize}."));
-        self.set_phase(Phase::Lost);
+        self.lose(&format!("Game over. You leave with {prize}."));
     }
 
     /// The clock hit zero: the UK clock format treats running out of
@@ -415,12 +418,7 @@ impl MillionaireQuizWindow {
         let prize = Self::kept_prize(state.game_questions(), state.current_question());
         drop(state);
 
-        self.reset_view();
-        self.widgets()
-            .lost
-            .message
-            .set_text(&format!("Time's up. You leave with {prize}."));
-        self.set_phase(Phase::Lost);
+        self.lose(&format!("Time's up. You leave with {prize}."));
     }
 
     /// Walk away before answering the current question: the game ends
@@ -472,16 +470,23 @@ impl MillionaireQuizWindow {
         self.set_phase(Phase::Won);
     }
 
-    #[doc(hidden)]
-    pub fn use_call_lifeline(&self) {
+    /// Whether a lifeline can be used right now: the game must not be
+    /// locked. Using one restarts the clock (a no-op on the untimed
+    /// final five) and plays the tap.
+    fn begin_lifeline(&self) -> bool {
         if self.state().borrow().is_locked() {
-            return;
+            return false;
         }
-
-        // Using a lifeline restarts the clock (a no-op on the
-        // untimed final five).
         self.widgets().timer.restart();
         self.widgets().lifeline_sound.play();
+        true
+    }
+
+    #[doc(hidden)]
+    pub fn use_call_lifeline(&self) {
+        if !self.begin_lifeline() {
+            return;
+        }
 
         let state = self.state().borrow();
         let question = &state.game_questions()[state.current_question()];
@@ -493,14 +498,9 @@ impl MillionaireQuizWindow {
 
     #[doc(hidden)]
     pub fn use_audience_lifeline(&self) {
-        if self.state().borrow().is_locked() {
+        if !self.begin_lifeline() {
             return;
         }
-
-        // Using a lifeline restarts the clock (a no-op on the
-        // untimed final five).
-        self.widgets().timer.restart();
-        self.widgets().lifeline_sound.play();
 
         let state = self.state().borrow();
         let question = &state.game_questions()[state.current_question()];
@@ -519,14 +519,9 @@ impl MillionaireQuizWindow {
 
     #[doc(hidden)]
     pub fn use_fifty_fifty_lifeline(&self) {
-        if self.state().borrow().is_locked() {
+        if !self.begin_lifeline() {
             return;
         }
-
-        // Using a lifeline restarts the clock (a no-op on the
-        // untimed final five).
-        self.widgets().timer.restart();
-        self.widgets().lifeline_sound.play();
 
         let state = self.state().borrow();
         let question = &state.game_questions()[state.current_question()];
