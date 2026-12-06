@@ -23,6 +23,12 @@ right and a studio-glow background. The layout is responsive: it
 redistributes and scales (text included) with the window, up to full
 screen.
 
+A burger menu (top right) offers How to Play, Music, Effects, About and
+Quit. How to Play shows the rules without ending a running game:
+Continue returns to it exactly where it was left. The Music and Effects
+entries mute the background track and the click/lifeline sounds
+independently; both apply only while a game runs.
+
 GTK 4 is the latest GTK stable version. It renders natively through the
 Wayland backend when running in a Wayland session, and X11 is deprecated
 since GTK 4.18; so this project is Wayland-first by default.
@@ -44,7 +50,7 @@ cargo run
 ```
 
 `cargo build --release` writes the optimized binary to
-`target/release/millionaire-quiz`; 
+`target/release/millionaire-quiz`.
 
 `cargo run` builds and
 launches the game (debug build).
@@ -103,7 +109,7 @@ warning, and the game falls back to the built-in questions.
 
 ## Tests and checks
 
-Run everything — the gameplay integration tests take ~10s because they
+Run everything — the gameplay integration tests take ~20s because they
 wait out the game's real timers, and the responsive-layout tests present
 a real window (it briefly appears on screen; use `xvfb-run -a cargo test`
 for a headless run):
@@ -119,6 +125,8 @@ Run a single suite at a time:
 `cargo test --test gameplay`
 
 `cargo test --test questions`
+
+`cargo test --test user_questions`
 
 Check formatting:
 
@@ -150,7 +158,7 @@ every push and pull request — see `.github/workflows/ci.yml`.
 - `src/widgets.rs` — the UI, built in code
 - `src/game.rs` — the game state and flow (answers, verdicts, lifelines)
 - `src/board_layout.rs` — the custom layout manager that scales the board with the window
-- `src/sound.rs` — one-shot answer and lifeline sounds
+- `src/sound.rs` — the game sounds: one-shot answer and lifeline effects, the looping music, and the menu mutes
 - `src/questions.rs` — the questions: loaded from the user's data directory or the bundled TOML file, with the embedded set as fallback
 - `build.rs` — compiles `data/resources.gresource.xml` into the GResource bundle embedded in the binary
 - `tests/` — integration tests that drive the game through its public API (`cargo test`)
