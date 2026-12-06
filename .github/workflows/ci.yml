@@ -43,27 +43,7 @@ jobs:
       # watchdog that dumps a backtrace of every thread when it
       # stalls, then remove this and restore the plain cargo test.
       - name: Run tests
-        run: |
-          xvfb-run -a dbus-run-session -- bash -c '
-            cargo test --test gameplay -- --nocapture > /tmp/test.log 2>&1 &
-            TESTPID=$!
-            for _ in $(seq 1 150); do
-              if ! kill -0 "$TESTPID" 2>/dev/null; then break; fi
-              sleep 1
-            done
-            if kill -0 "$TESTPID" 2>/dev/null; then
-              echo "=== TEST HUNG AFTER 150s — dumping all thread backtraces ==="
-              GAMEPID=$(pgrep -f "gameplay-" | head -1)
-              sudo gdb -p "$GAMEPID" -batch \
-                -ex "set pagination off" \
-                -ex "thread apply all bt"
-              kill -9 "$TESTPID"
-              tail -40 /tmp/test.log
-              exit 1
-            fi
-            wait "$TESTPID"
-          '
-          tail -50 /tmp/test.log
+        run: xvfb-run -a dbus-run-session -- cargo test
 
   coverage:
     name: Test coverage
