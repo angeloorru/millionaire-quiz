@@ -6,6 +6,13 @@ use std::cell::RefCell;
 
 use crate::RESOURCE_BASE;
 
+/// Whether the `MILLIONAIRE_QUIZ_SILENT` environment variable mutes the
+/// game: the streams still play (the tests rely on that), but at zero
+/// volume.
+fn silent() -> bool {
+    std::env::var_os("MILLIONAIRE_QUIZ_SILENT").is_some()
+}
+
 /// A game sound. Each play builds a fresh `gtk::MediaFile`: replaying an
 /// ended `MediaStream` loses audio (the GStreamer sink does not restart
 /// properly after EOS), so a stream is never reused.
@@ -25,7 +32,7 @@ impl Sound {
         Self {
             stream: RefCell::new(gtk::MediaFile::new()),
             path,
-            volume: 1.0,
+            volume: if silent() { 0.0 } else { 1.0 },
             looping: false,
         }
     }
@@ -35,7 +42,7 @@ impl Sound {
         Self {
             stream: RefCell::new(gtk::MediaFile::new()),
             path,
-            volume: 0.5,
+            volume: if silent() { 0.0 } else { 0.5 },
             looping: true,
         }
     }

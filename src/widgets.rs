@@ -33,12 +33,16 @@ pub struct Widgets {
     pub answer_labels: [gtk::Label; 4],
     pub lbl_lifeline_answer: gtk::Label,
     pub btn_start: gtk::Button,
+    pub btn_walk_away: gtk::Button,
     pub lbl_won: gtk::Label,
     pub lbl_lost: gtk::Label,
+    pub lbl_walked_away: gtk::Label,
     pub btn_play_again_won: gtk::Button,
     pub btn_quit_won: gtk::Button,
     pub btn_play_again_lost: gtk::Button,
     pub btn_quit_lost: gtk::Button,
+    pub btn_play_again_walked_away: gtk::Button,
+    pub btn_quit_walked_away: gtk::Button,
     /// The click sound, rebuilt and replayed on each answer.
     pub(crate) answer_sound: Sound,
     /// The tap sound, rebuilt and replayed on each lifeline use.
@@ -171,9 +175,9 @@ impl Widgets {
             question_padding_x = px(24.0),
             ladder_padding_y = px(6.0),
             ladder_padding_x = px(14.0),
-            ladder_level = px(18.0),
-            ladder_min_height = px(42.0),
-            ladder_level_current = px(22.0),
+            ladder_level = px(16.0),
+            ladder_min_height = px(30.0),
+            ladder_level_current = px(19.0),
             lifeline_answer = px(20.0),
             lifeline_answer_padding_y = px(14.0),
             lifeline_answer_padding_x = px(24.0),
@@ -197,8 +201,10 @@ impl Widgets {
     /// the window.
     pub(crate) fn build(window: &MillionaireQuizWindow) -> Widgets {
         // The tests build windows directly, without calling `activate`,
-        // so register the compiled-in resources here too.
+        // so register the compiled-in resources here too. The log filter
+        // covers every window: the app's and the tests'.
         crate::ensure_resources_registered();
+        crate::quiet_transient_measure_warnings();
 
         window.set_title(Some("Millionaire Quiz"));
         window.set_default_size(1298, 720);
@@ -239,7 +245,7 @@ impl Widgets {
         let ladder = gtk::Box::new(gtk::Orientation::Vertical, 0);
         ladder.add_css_class("ladder");
         let lbl_ladder = RefCell::new(Vec::new());
-        Self::place(&board, &layout, &ladder, (1080.0, 120.0, 190.0, 440.0));
+        Self::place(&board, &layout, &ladder, (1080.0, 110.0, 190.0, 490.0));
 
         let lbl_lifeline_answer = gtk::Label::new(None);
         lbl_lifeline_answer.set_justify(gtk::Justification::Center);
@@ -267,6 +273,13 @@ impl Widgets {
         btn_audience.set_child(Some(&icon_audience));
         Self::place(&board, &layout, &btn_audience, (320.0, 40.0, 61.0, 61.0));
 
+        // Walk away: stop before answering the current question and keep
+        // the prize of the last correct answer.
+        let btn_walk_away = gtk::Button::with_label("Walk Away");
+        btn_walk_away.add_css_class("btn-gold");
+        btn_walk_away.add_css_class("pill");
+        Self::place(&board, &layout, &btn_walk_away, (440.0, 45.0, 180.0, 48.0));
+
         let lbl_question = gtk::Label::new(None);
         lbl_question.set_justify(gtk::Justification::Center);
         lbl_question.set_wrap(true);
@@ -275,20 +288,23 @@ impl Widgets {
 
         let (answer_buttons, answer_labels) = Self::build_answer_buttons(&board, &layout);
 
-        // The four screens: the welcome page, the game board, and the
-        // won / lost end screens. The phase (see `game.rs`) drives which
-        // page is visible.
+        // The screens: the welcome page, the game board, and the won /
+        // lost / walked-away end screens. The phase (see `game.rs`)
+        // drives which page is visible.
         let (welcome_page, btn_start) = Self::build_welcome_page();
         let (won_page, lbl_won, btn_play_again_won, btn_quit_won) =
             Self::build_end_page("Congratulations!");
         let (lost_page, lbl_lost, btn_play_again_lost, btn_quit_lost) =
             Self::build_end_page("Game over.");
+        let (walked_away_page, lbl_walked_away, btn_play_again_walked_away, btn_quit_walked_away) =
+            Self::build_end_page("You walk away with £0.");
         let stack = gtk::Stack::new();
         stack.set_transition_type(gtk::StackTransitionType::Crossfade);
         stack.add_named(&welcome_page, Some("welcome"));
         stack.add_named(&board, Some("game"));
         stack.add_named(&won_page, Some("won"));
         stack.add_named(&lost_page, Some("lost"));
+        stack.add_named(&walked_away_page, Some("walked-away"));
         stack.set_visible_child_name("welcome");
         content.append(&stack);
         window.set_content(Some(&content));
@@ -325,12 +341,16 @@ impl Widgets {
             answer_labels,
             lbl_lifeline_answer,
             btn_start,
+            btn_walk_away,
             lbl_won,
             lbl_lost,
+            lbl_walked_away,
             btn_play_again_won,
             btn_quit_won,
             btn_play_again_lost,
             btn_quit_lost,
+            btn_play_again_walked_away,
+            btn_quit_walked_away,
             answer_sound: Sound::new("sounds/click-a.ogg"),
             lifeline_sound: Sound::new("sounds/tap-b.ogg"),
             music: Sound::music("sounds/millionaireQuiz.mp3"),
@@ -359,12 +379,14 @@ impl Widgets {
         title.set_halign(gtk::Align::Center);
 
         let rules = gtk::Label::new(Some(
-            "Answer ten questions to win £1 million.\n\
+            "Answer fifteen questions to win £1 million.\n\
              Three lifelines can help you along the way: 50:50, phone a friend\n\
              and ask the audience.\n\
-             £400,000 and £700,000 are safe havens: answer wrong after clearing\n\
+             £1,000 and £32,000 are safe havens: answer wrong after clearing\n\
              one and you still leave with that prize. Answer wrong before them\n\
-             and you leave with £0.",
+             and you leave with £0.\n\
+             You can also walk away at any time and keep the prize of your\n\
+             last correct answer.",
         ));
         rules.set_justify(gtk::Justification::Center);
         rules.set_wrap(true);
@@ -525,7 +547,18 @@ impl Widgets {
             }
         });
 
-        for play_again in [&self.btn_play_again_won, &self.btn_play_again_lost] {
+        let window_walk_away = window.downgrade();
+        self.btn_walk_away.connect_clicked(move |_| {
+            if let Some(window) = window_walk_away.upgrade() {
+                window.walk_away();
+            }
+        });
+
+        for play_again in [
+            &self.btn_play_again_won,
+            &self.btn_play_again_lost,
+            &self.btn_play_again_walked_away,
+        ] {
             let window_again = window.downgrade();
             play_again.connect_clicked(move |_| {
                 if let Some(window) = window_again.upgrade() {
@@ -535,7 +568,11 @@ impl Widgets {
         }
 
         // The Quit buttons activate the app's quit action.
-        for quit in [&self.btn_quit_won, &self.btn_quit_lost] {
+        for quit in [
+            &self.btn_quit_won,
+            &self.btn_quit_lost,
+            &self.btn_quit_walked_away,
+        ] {
             let window_quit = window.downgrade();
             quit.connect_clicked(move |_| {
                 if let Some(window) = window_quit.upgrade() {

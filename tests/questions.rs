@@ -41,7 +41,7 @@ milestone = true
 #[test]
 fn embedded_questions_are_consistent() {
     let questions = embedded_questions();
-    assert_eq!(questions.len(), 10);
+    assert_eq!(questions.len(), 15);
 
     for (index, question) in questions.iter().enumerate() {
         if let Err(error) = question.validate() {
@@ -49,9 +49,31 @@ fn embedded_questions_are_consistent() {
         }
     }
 
+    // The show's safe havens: £1,000 (question 5), £32,000 (question 10)
+    // and £1,000,000 (question 15).
+    let milestones: Vec<usize> = questions
+        .iter()
+        .enumerate()
+        .filter_map(|(index, question)| question.milestone.then_some(index))
+        .collect();
+    assert_eq!(milestones, [4, 9, 14]);
+
     assert_eq!(
         questions.last().unwrap().money_earned_if_answered,
         "£1,000,000"
+    );
+}
+
+#[test]
+fn packaged_toml_matches_the_embedded_questions() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/resources/questions.toml");
+
+    let packaged = load_questions_from_path(&path).expect("the packaged TOML must load");
+
+    assert_eq!(
+        &packaged,
+        embedded_questions(),
+        "the packaged TOML and the embedded set drifted apart"
     );
 }
 

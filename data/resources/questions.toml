@@ -6,77 +6,70 @@
 # `answers` must hold exactly four texts (A, B, C, D), `correct_answer`
 # one of A-D, and `lifeline_fifty_fifty_hide` two distinct wrong letters.
 # `\n` in the lifeline texts renders as a line break.
+#
+# The file order is the ladder order: easiest first. `milestone` marks
+# a safe haven (see the README).
 
 [[questions]]
-question = "Which of these names is not in the title of a Shakespeare play?"
-answers = ["Hamlet", "Romeo", "Macbeth", "Darren"]
-correct_answer = "D"
-money_earned_if_answered = "£100,000"
-lifeline_fifty_fifty_hide = ["A", "B"]
-lifeline_call_answer = "I know that Hamlet and Romeo\n are but Darren looks like\n it could be the one that is not."
-lifeline_audience_answer = "The audience has voted:\nA: 2%\nB: 7%\nC: 38%\nD: 53%"
+question = "Which of these colours is a ripe banana most likely to be?"
+answers = ["Yellow", "Blue", "Purple", "Orange"]
+correct_answer = "A"
+money_earned_if_answered = "£100"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I've never seen a blue or purple\n banana, so I'd say yellow."
+lifeline_audience_answer = "The audience has voted:\nA: 96%\nB: 1%\nC: 1%\nD: 2%"
+
+[[questions]]
+question = "How many legs does a spider have?"
+answers = ["Six", "Eight", "Ten", "Twelve"]
+correct_answer = "B"
+money_earned_if_answered = "£200"
+lifeline_fifty_fifty_hide = ["A", "C"]
+lifeline_call_answer = "I've never counted them myself,\n but eight sounds about right."
+lifeline_audience_answer = "The audience has voted:\nA: 3%\nB: 94%\nC: 2%\nD: 1%"
+
+[[questions]]
+question = "What is the capital city of France?"
+answers = ["Paris", "Lyon", "Marseille", "Nice"]
+correct_answer = "A"
+money_earned_if_answered = "£300"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "That one is easy, it's Paris\n for sure."
+lifeline_audience_answer = "The audience has voted:\nA: 98%\nB: 1%\nC: 1%\nD: 0%"
+
+[[questions]]
+question = "Which planet is known as the Red Planet?"
+answers = ["Venus", "Mars", "Jupiter", "Saturn"]
+correct_answer = "B"
+money_earned_if_answered = "£500"
+lifeline_fifty_fifty_hide = ["A", "C"]
+lifeline_call_answer = "It's Mars, I'd put money on it.\n Well, if I had any."
+lifeline_audience_answer = "The audience has voted:\nA: 2%\nB: 95%\nC: 2%\nD: 1%"
 
 [[questions]]
 question = "What sort of animal is Walt Disney's Dumbo?"
 answers = ["Deer", "Rabbit", "Elephant", "Donkey"]
 correct_answer = "C"
-money_earned_if_answered = "£200,000"
+money_earned_if_answered = "£1,000"
+milestone = true
 lifeline_fifty_fifty_hide = ["A", "D"]
 lifeline_call_answer = "Dumbo was the Elephant,\n wasn't it?"
 lifeline_audience_answer = "The audience has voted:\nA: 7%\nB: 3%\nC: 80%\nD: 10%"
 
 [[questions]]
-question = "What does the word loquacious mean?"
-answers = ["Angry", "Chatty", "Beautiful", "Shy"]
-correct_answer = "B"
-money_earned_if_answered = "£300,000"
-lifeline_fifty_fifty_hide = ["C", "D"]
-lifeline_call_answer = "Hmm, I don't know... But\n if I had to guess I would\n say chatty."
-lifeline_audience_answer = "The audience has voted:\nA: 3%\nB: 87%\nC: 4%\nD: 6%"
-
-[[questions]]
-question = "The Ancient Incan Ruins Of Machu Picchu Are In Which Country?"
-answers = ["Peru", "Argentina", "Chile", "Mexico"]
+question = "What do bees produce that people collect from hives?"
+answers = ["Honey", "Milk", "Syrup", "Jam"]
 correct_answer = "A"
-money_earned_if_answered = "£400,000"
-milestone = true
-lifeline_fifty_fifty_hide = ["C", "D"]
-lifeline_call_answer = "I saw this on Discovery channel\n - it's in Peru."
-lifeline_audience_answer = "The audience has voted:\nA: 51%\nB: 30%\nC: 13%\nD: 21%"
-
-[[questions]]
-question = "Construction of which of these famous landmarks was completed first?"
-answers = ["Empire State Building", "Royal Albert Hall", "Eiffel Tower", "Big Ben Clock Tower"]
-correct_answer = "D"
-money_earned_if_answered = "£500,000"
-lifeline_fifty_fifty_hide = ["A", "B"]
-lifeline_call_answer = "To be honest, I really don't know.\n My wild guess is the Eiffel Tower."
-lifeline_audience_answer = "The audience has voted:\nA: 9%\nB: 7%\nC: 24%\nD: 62%"
-
-[[questions]]
-question = "What is the Celsius equivalent of 77 degrees Fahrenheit?"
-answers = ["15", "20", "25", "30"]
-correct_answer = "C"
-money_earned_if_answered = "£600,000"
-lifeline_fifty_fifty_hide = ["D", "B"]
-lifeline_call_answer = "I think that 100 F is about 30 in\n celsius. So I will say 15."
-lifeline_audience_answer = "The audience has voted:\nA: 11%\nB: 21%\nC: 59%\nD: 9%"
-
-[[questions]]
-question = "The word \"aristocracy\" literally means power in the hands of whom?"
-answers = ["The few", "The best", "The barons", "The rich"]
-correct_answer = "A"
-money_earned_if_answered = "£700,000"
-milestone = true
-lifeline_fifty_fifty_hide = ["B", "C"]
-lifeline_call_answer = "I know it's not the best. I think\n it's the few or the rich."
-lifeline_audience_answer = "The audience has voted:\nA: 85%\nB: 3%\nC: 27%\nD: 16%"
+money_earned_if_answered = "£2,000"
+lifeline_fifty_fifty_hide = ["B", "D"]
+lifeline_call_answer = "Bees make honey, everyone\n knows that."
+lifeline_audience_answer = "The audience has voted:\nA: 97%\nB: 1%\nC: 1%\nD: 1%"
 
 [[questions]]
 question = "A sports team playing in its own arena is said to have what type of advantage?"
 answers = ["Homecoming", "Home depot", "Home court", "Home sweet home"]
 correct_answer = "C"
-money_earned_if_answered = "£800,000"
+money_earned_if_answered = "£4,000"
 lifeline_fifty_fifty_hide = ["D", "A"]
 lifeline_call_answer = "I'm pretty sure it's home court."
 lifeline_audience_answer = "The audience has voted:\nA: 1%\nB: 0%\nC: 99%\nD: 0%"
@@ -85,7 +78,7 @@ lifeline_audience_answer = "The audience has voted:\nA: 1%\nB: 0%\nC: 99%\nD: 0%
 question = "In which of these games do players use a paddle to hit the ball?"
 answers = ["Ping-Pong", "Water polo", "Shuffleboard", "Football"]
 correct_answer = "A"
-money_earned_if_answered = "£900,000"
+money_earned_if_answered = "£8,000"
 lifeline_fifty_fifty_hide = ["B", "D"]
 lifeline_call_answer = "I don't know what Shuffleboard\n is but that would be my answer."
 lifeline_audience_answer = "The audience has voted:\nA: 90%\nB: 2%\nC: 3%\nD: 5%"
@@ -94,7 +87,63 @@ lifeline_audience_answer = "The audience has voted:\nA: 90%\nB: 2%\nC: 3%\nD: 5%
 question = "A dermatologist is best suited to treat which of these medical conditions?"
 answers = ["Headache", "Cavity", "Heart murmur", "Skin rash"]
 correct_answer = "D"
-money_earned_if_answered = "£1,000,000"
+money_earned_if_answered = "£16,000"
 lifeline_fifty_fifty_hide = ["C", "A"]
 lifeline_call_answer = "It's definitely a heart murmur.\n Just kidding, I think derma\n means skin."
 lifeline_audience_answer = "The audience has voted:\nA: 19%\nB: 28%\nC: 14%\nD: 58%"
+
+[[questions]]
+question = "The Ancient Incan Ruins Of Machu Picchu Are In Which Country?"
+answers = ["Peru", "Argentina", "Chile", "Mexico"]
+correct_answer = "A"
+money_earned_if_answered = "£32,000"
+milestone = true
+lifeline_fifty_fifty_hide = ["C", "D"]
+lifeline_call_answer = "I saw this on Discovery channel\n - it's in Peru."
+lifeline_audience_answer = "The audience has voted:\nA: 51%\nB: 30%\nC: 13%\nD: 21%"
+
+[[questions]]
+question = "What is the Celsius equivalent of 77 degrees Fahrenheit?"
+answers = ["15", "20", "25", "30"]
+correct_answer = "C"
+money_earned_if_answered = "£64,000"
+lifeline_fifty_fifty_hide = ["D", "B"]
+lifeline_call_answer = "I think that 100 F is about 30 in\n celsius. So I will say 15."
+lifeline_audience_answer = "The audience has voted:\nA: 11%\nB: 21%\nC: 59%\nD: 9%"
+
+[[questions]]
+question = "Which of these names is not in the title of a Shakespeare play?"
+answers = ["Hamlet", "Romeo", "Macbeth", "Darren"]
+correct_answer = "D"
+money_earned_if_answered = "£125,000"
+lifeline_fifty_fifty_hide = ["A", "B"]
+lifeline_call_answer = "I know that Hamlet and Romeo\n are but Darren looks like\n it could be the one that is not."
+lifeline_audience_answer = "The audience has voted:\nA: 2%\nB: 7%\nC: 38%\nD: 53%"
+
+[[questions]]
+question = "What does the word loquacious mean?"
+answers = ["Angry", "Chatty", "Beautiful", "Shy"]
+correct_answer = "B"
+money_earned_if_answered = "£250,000"
+lifeline_fifty_fifty_hide = ["C", "D"]
+lifeline_call_answer = "Hmm, I don't know... But\n if I had to guess I would\n say chatty."
+lifeline_audience_answer = "The audience has voted:\nA: 3%\nB: 87%\nC: 4%\nD: 6%"
+
+[[questions]]
+question = "The word \"aristocracy\" literally means power in the hands of whom?"
+answers = ["The few", "The best", "The barons", "The rich"]
+correct_answer = "A"
+money_earned_if_answered = "£500,000"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I know it's not the best. I think\n it's the few or the rich."
+lifeline_audience_answer = "The audience has voted:\nA: 85%\nB: 3%\nC: 27%\nD: 16%"
+
+[[questions]]
+question = "Construction of which of these famous landmarks was completed first?"
+answers = ["Empire State Building", "Royal Albert Hall", "Eiffel Tower", "Big Ben Clock Tower"]
+correct_answer = "D"
+money_earned_if_answered = "£1,000,000"
+milestone = true
+lifeline_fifty_fifty_hide = ["A", "B"]
+lifeline_call_answer = "To be honest, I really don't know.\n My wild guess is the Eiffel Tower."
+lifeline_audience_answer = "The audience has voted:\nA: 9%\nB: 7%\nC: 24%\nD: 62%"

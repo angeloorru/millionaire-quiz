@@ -17,8 +17,14 @@ fn init() {
             "XDG_DATA_HOME",
             std::env::temp_dir().join("millionaire-quiz-test-data"),
         );
+        // The tests play the game's sounds; mute them so a test run is
+        // silent. The streams still play, only at zero volume.
+        std::env::set_var("MILLIONAIRE_QUIZ_SILENT", "1");
         gtk::init().expect("failed to initialize GTK");
         adw::init().expect("failed to initialize Adwaita");
+        // The transient "Trying to measure" warnings are filtered by the
+        // library (`quiet_transient_measure_warnings`), installed on the
+        // first window build.
     });
 }
 
@@ -40,6 +46,11 @@ fn gameplay_scenarios() {
     play_again_restores_the_board(&app);
     wrong_answer_pays_the_highest_cleared_haven(&app);
     last_correct_answer_wins(&app);
+    ladder_lists_the_fifteen_rungs_with_the_show_prizes(&app);
+    walking_away_keeps_the_last_correct_prize(&app);
+    walking_away_on_the_first_question_pays_nothing(&app);
+    walking_away_is_ignored_while_the_game_is_locked(&app);
+    walking_away_before_the_final_question_keeps_500_000(&app);
     game_is_locked_until_verdict_is_revealed(&app);
     call_and_audience_lifelines_show_their_text(&app);
     each_play_builds_a_fresh_media_stream(&app);
@@ -109,8 +120,9 @@ fn answer_flow_runs_with_real_timers(app: &adw::Application) {
     let window = started_game(app);
     let widgets = window.widgets();
 
-    // Answer D is correct for question 1.
-    widgets.answer_buttons[3].emit_clicked();
+    // Click the correct answer for question 1.
+    let correct = embedded_questions()[0].correct_index();
+    widgets.answer_buttons[correct].emit_clicked();
     assert!(window.state().borrow().is_locked());
 
     let advanced = || window.state().borrow().current_question() == 1;
@@ -119,17 +131,17 @@ fn answer_flow_runs_with_real_timers(app: &adw::Application) {
         "game did not advance to question 2 within the timer delays"
     );
 
-    assert_eq!(widgets.lbl_money.text().as_str(), "£100,000");
+    assert_eq!(widgets.lbl_money.text().as_str(), "£100");
     assert_eq!(
         widgets.lbl_question.text().as_str(),
         embedded_questions()[1].question
     );
     assert!(
-        !widgets.answer_buttons[3].has_css_class("btn-answer-pulse"),
+        !widgets.answer_buttons[correct].has_css_class("btn-answer-pulse"),
         "pulse class left behind"
     );
     assert!(
-        !widgets.answer_buttons[3].has_css_class(CORRECT_CLASSES[3]),
+        !widgets.answer_buttons[correct].has_css_class(CORRECT_CLASSES[correct]),
         "highlight not cleared after advancing"
     );
 }
@@ -140,9 +152,10 @@ fn wrong_answer_flow_runs_with_real_timers(app: &adw::Application) {
     let window = started_game(app);
     let widgets = window.widgets();
 
-    // Answer A is wrong for question 1; the game must reach the lost
+    // Click a wrong answer for question 1; the game must reach the lost
     // screen on its own (the verdict chain runs on real timers).
-    widgets.answer_buttons[0].emit_clicked();
+    let wrong = (embedded_questions()[0].correct_index() + 1) % 4;
+    widgets.answer_buttons[wrong].emit_clicked();
     assert!(window.state().borrow().is_locked());
 
     let lost = || window.state().borrow().phase == Phase::Lost;
@@ -162,13 +175,13 @@ fn wrong_answer_flow_runs_with_real_timers(app: &adw::Application) {
         embedded_questions()[0].question
     );
     assert!(
-        !widgets.answer_buttons[0].has_css_class(INCORRECT_CLASSES[0]),
+        !widgets.answer_buttons[wrong].has_css_class(INCORRECT_CLASSES[wrong]),
         "highlight not cleared after restarting"
     );
 }
 
 /// The library's setup entry point opens on the welcome screen; Start
-/// begins the game with at most 10 sampled questions.
+/// begins the game with the full 15-question ladder.
 fn activate_sets_up_the_game(app: &adw::Application) {
     let window = millionaire_quiz::activate(app);
 
@@ -207,12 +220,12 @@ fn activate_sets_up_the_game(app: &adw::Application) {
     assert_eq!(window.state().borrow().phase, Phase::Playing);
     assert_eq!(widgets.lbl_money.text().as_str(), "£0");
 
-    // A game plays at most 10 questions, sampled from the bank.
-    assert_eq!(window.state().borrow().game_questions.len(), 10);
+    // A game plays the full 15-question ladder.
+    assert_eq!(window.state().borrow().game_questions.len(), 15);
     assert_eq!(
         widgets.lbl_ladder.borrow().len(),
-        10,
-        "the ladder does not match the sampled question set"
+        15,
+        "the ladder does not match the question set"
     );
 
     assert_eq!(
@@ -321,7 +334,7 @@ fn correct_answer_advances_to_next_question(app: &adw::Application) {
     );
     drop(state);
 
-    assert_eq!(widgets.lbl_money.text().as_str(), "£100,000");
+    assert_eq!(widgets.lbl_money.text().as_str(), "£100");
     assert_eq!(
         widgets.lbl_question.text().as_str(),
         embedded_questions()[1].question
@@ -405,40 +418,27 @@ fn play_again_restores_the_board(app: &adw::Application) {
 }
 
 /// A wrong answer pays the highest cleared safe haven: £0 before
-/// question 4, £400,000 up to question 7, £700,000 after.
+/// question 5 (the £1,000 haven), £1,000 up to question 10, £32,000
+/// after (the £32,000 haven).
 fn wrong_answer_pays_the_highest_cleared_haven(app: &adw::Application) {
-    let window = started_game(app);
-    window.on_wrong_answer();
-    assert!(
-        window.widgets().lbl_lost.text().as_str().contains("£0"),
-        "losing question 1 should pay £0"
-    );
-
-    let window = started_game(app);
-    window.state().borrow_mut().current_question = 4;
-    window.on_wrong_answer();
-    assert!(
-        window
-            .widgets()
-            .lbl_lost
-            .text()
-            .as_str()
-            .contains("£400,000"),
-        "losing question 5 should pay the £400,000 haven"
-    );
-
-    let window = started_game(app);
-    window.state().borrow_mut().current_question = 7;
-    window.on_wrong_answer();
-    assert!(
-        window
-            .widgets()
-            .lbl_lost
-            .text()
-            .as_str()
-            .contains("£700,000"),
-        "losing question 8 should pay the £700,000 haven"
-    );
+    let cases = [
+        (0, "£0"),       // lost question 1: no haven cleared
+        (4, "£0"),       // lost the £1,000 question itself
+        (5, "£1,000"),   // cleared the £1,000 haven
+        (9, "£1,000"),   // lost the £32,000 question itself
+        (10, "£32,000"), // cleared the £32,000 haven
+        (14, "£32,000"), // lost the final £1,000,000 question
+    ];
+    for (index, prize) in cases {
+        let window = started_game(app);
+        window.state().borrow_mut().current_question = index;
+        window.on_wrong_answer();
+        assert_eq!(
+            window.widgets().lbl_lost.text().as_str(),
+            format!("Game over. You leave with {prize}."),
+            "wrong answer at question index {index}"
+        );
+    }
 }
 
 fn last_correct_answer_wins(app: &adw::Application) {
@@ -498,18 +498,154 @@ fn last_correct_answer_wins(app: &adw::Application) {
     );
 }
 
+/// The game plays the full 15-rung show ladder, milestones included.
+fn ladder_lists_the_fifteen_rungs_with_the_show_prizes(app: &adw::Application) {
+    let window = started_game(app);
+    let state = window.state().borrow();
+    assert_eq!(state.game_questions.len(), 15);
+    let milestones: Vec<usize> = state
+        .game_questions
+        .iter()
+        .enumerate()
+        .filter_map(|(index, question)| question.milestone.then_some(index))
+        .collect();
+    assert_eq!(milestones, [4, 9, 14]);
+    drop(state);
+
+    let ladder = window.widgets().lbl_ladder.borrow();
+    assert_eq!(ladder.len(), 15);
+    let expected = [
+        "£1,000,000",
+        "£500,000",
+        "£250,000",
+        "£125,000",
+        "£64,000",
+        "£32,000",
+        "£16,000",
+        "£8,000",
+        "£4,000",
+        "£2,000",
+        "£1,000",
+        "£500",
+        "£300",
+        "£200",
+        "£100",
+    ];
+    for (index, (label, prize)) in ladder.iter().zip(expected).enumerate() {
+        assert_eq!(label.text().as_str(), prize, "wrong prize on rung {index}");
+    }
+}
+
+/// Walking away keeps the prize of the last correct answer, not the
+/// highest safe haven, and Play Again restores the board.
+fn walking_away_keeps_the_last_correct_prize(app: &adw::Application) {
+    let window = started_game(app);
+    let widgets = window.widgets();
+
+    window.on_correct_answer(); // £100, now on question 2
+    window.on_correct_answer(); // £200, now on question 3
+    window.use_fifty_fifty_lifeline();
+    window.use_call_lifeline();
+
+    widgets.btn_walk_away.emit_clicked();
+
+    assert_eq!(window.state().borrow().phase, Phase::WalkedAway);
+    assert_eq!(
+        widgets.stack.visible_child_name().unwrap().as_str(),
+        "walked-away"
+    );
+    assert_eq!(
+        widgets.lbl_walked_away.text().as_str(),
+        "You walk away with £200."
+    );
+    assert!(
+        window.state().borrow().is_locked(),
+        "game over should stay locked"
+    );
+
+    widgets.btn_play_again_walked_away.emit_clicked();
+
+    let state = window.state().borrow();
+    assert_eq!(state.phase, Phase::Playing);
+    assert_eq!(state.current_question(), 0);
+    assert!(!state.is_locked());
+    drop(state);
+    assert_eq!(widgets.lbl_money.text().as_str(), "£0");
+    assert_eq!(
+        widgets.lbl_question.text().as_str(),
+        embedded_questions()[0].question
+    );
+    for button in &widgets.answer_buttons {
+        assert!(button.get_visible(), "answer button hidden after restart");
+    }
+    assert!(widgets.btn_fifty_fifty.get_visible());
+    assert!(widgets.btn_call.get_visible());
+    assert!(widgets.btn_audience.get_visible());
+    assert!(!widgets.lbl_lifeline_answer.get_visible());
+}
+
+/// Walking away before answering anything pays nothing.
+fn walking_away_on_the_first_question_pays_nothing(app: &adw::Application) {
+    let window = started_game(app);
+
+    window.widgets().btn_walk_away.emit_clicked();
+
+    assert_eq!(window.state().borrow().phase, Phase::WalkedAway);
+    assert_eq!(
+        window.widgets().lbl_walked_away.text().as_str(),
+        "You walk away with £0."
+    );
+}
+
+/// The walk-away click is ignored while an answer is pending, like the
+/// lifelines.
+fn walking_away_is_ignored_while_the_game_is_locked(app: &adw::Application) {
+    let window = started_game(app);
+    window.state().borrow_mut().lock();
+
+    window.widgets().btn_walk_away.emit_clicked();
+
+    assert_eq!(window.state().borrow().phase, Phase::Playing);
+    assert_eq!(
+        window
+            .widgets()
+            .stack
+            .visible_child_name()
+            .unwrap()
+            .as_str(),
+        "game"
+    );
+    window.state().borrow_mut().unlock();
+}
+
+/// Walking away from the final question keeps the previous prize.
+fn walking_away_before_the_final_question_keeps_500_000(app: &adw::Application) {
+    let window = started_game(app);
+    window.state().borrow_mut().current_question = 14;
+
+    window.widgets().btn_walk_away.emit_clicked();
+
+    assert_eq!(window.state().borrow().phase, Phase::WalkedAway);
+    assert_eq!(
+        window.widgets().lbl_walked_away.text().as_str(),
+        "You walk away with £500,000."
+    );
+}
+
 fn game_is_locked_until_verdict_is_revealed(app: &adw::Application) {
     let window = started_game(app);
     let widgets = window.widgets();
 
-    window.on_answer(3);
+    let correct = embedded_questions()[0].correct_index();
+    window.on_answer(correct);
     assert!(window.state().borrow().is_locked());
-    assert!(widgets.answer_buttons[3].has_css_class("btn-answer-pulse"));
+    assert!(widgets.answer_buttons[correct].has_css_class("btn-answer-pulse"));
 
     // Further input is ignored while the verdict is pending.
-    window.on_answer(0);
+    let second = (correct + 1) % 4;
+    window.on_answer(second);
     assert!(
-        !widgets.answer_buttons[0].has_css_class("btn-answer-pulse"),
+        !widgets.answer_buttons[second].has_css_class("btn-answer-pulse"),
         "second click was not ignored"
     );
     window.use_fifty_fifty_lifeline();
@@ -530,10 +666,10 @@ fn game_is_locked_until_verdict_is_revealed(app: &adw::Application) {
     );
 
     // The verdict timer callback only invokes this handler.
-    window.reveal_verdict(3);
-    assert!(widgets.answer_buttons[3].has_css_class(CORRECT_CLASSES[3]));
+    window.reveal_verdict(correct);
+    assert!(widgets.answer_buttons[correct].has_css_class(CORRECT_CLASSES[correct]));
     assert!(
-        !widgets.answer_buttons[3].has_css_class("btn-answer-pulse"),
+        !widgets.answer_buttons[correct].has_css_class("btn-answer-pulse"),
         "pulse not stopped at the verdict"
     );
 }
@@ -583,7 +719,7 @@ fn each_play_builds_a_fresh_media_stream(app: &adw::Application) {
     );
 
     let first_answer = widgets.answer_sound();
-    window.on_answer(3);
+    window.on_answer(embedded_questions()[0].correct_index());
     assert_ne!(
         first_answer,
         widgets.answer_sound(),
@@ -601,12 +737,18 @@ fn each_play_builds_a_fresh_media_stream(app: &adw::Application) {
     );
 
     // The music plays from the window opening and restarts with every
-    // new game, looping quietly under the click sounds.
+    // new game, looping quietly under the click sounds. `init()` mutes
+    // the test run, so the volume is whatever `Sound` configured.
     let music_before = widgets.music();
     let music = widgets.music();
+    let expected_music_volume = if std::env::var_os("MILLIONAIRE_QUIZ_SILENT").is_some() {
+        0.0
+    } else {
+        0.5
+    };
     assert!(
-        (music.volume() - 0.5).abs() < 0.01,
-        "music does not play at half volume"
+        (music.volume() - expected_music_volume).abs() < 0.01,
+        "music does not play at the configured volume"
     );
     assert!(music.is_loop(), "music does not loop");
     widgets.btn_start.emit_clicked();

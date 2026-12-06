@@ -8,11 +8,13 @@
 A simple version of the popular quiz game, written in **Rust** with
 **gtk-rs** and **libadwaita**.
 
-The game ships with 10 questions played in a fixed order, no time limit,
-and three lifelines: 50/50, phone a friend and ask the audience. A
-welcome screen opens each session, and a wrong answer ends the game,
-paying the highest safe-haven prize you cleared. The questions can be
-replaced with your own — see
+The game ships with 15 questions played in a fixed order, no time limit,
+and three lifelines: 50/50, phone a friend and ask the audience. The
+prize ladder follows the show, from £100 to £1,000,000, with safe havens
+at £1,000 and £32,000: a wrong answer ends the game and pays the highest
+haven you cleared (£0 before the first one). You can also walk away
+before answering and keep the prize of your last correct answer. The
+questions can be replaced with your own — see
 [Custom questions](#custom-questions).
 
 The game sports a dark navy "game show" look drawn entirely in GTK CSS:
@@ -61,22 +63,22 @@ data directory:
 
 ```toml
 [[questions]]
-question = "Which of these names is not in the title of a Shakespeare play?"
-answers = ["Hamlet", "Romeo", "Macbeth", "Darren"]
-correct_answer = "D"
-money_earned_if_answered = "£100,000"
-lifeline_fifty_fifty_hide = ["A", "B"]
-lifeline_call_answer = "I know that Hamlet and Romeo\n are but Darren looks like\n it could be the one that is not."
-lifeline_audience_answer = "The audience has voted:\nA: 2%\nB: 7%\nC: 38%\nD: 53%"
+question = "Which of these colours is a ripe banana most likely to be?"
+answers = ["Yellow", "Blue", "Purple", "Orange"]
+correct_answer = "A"
+money_earned_if_answered = "£100"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I've never seen a blue or purple\n banana, so I'd say yellow."
+lifeline_audience_answer = "The audience has voted:\nA: 96%\nB: 1%\nC: 1%\nD: 2%"
 
 [[questions]]
-question = "What sort of animal is Walt Disney's Dumbo?"
-answers = ["Deer", "Rabbit", "Elephant", "Donkey"]
-correct_answer = "C"
-money_earned_if_answered = "£200,000"
-lifeline_fifty_fifty_hide = ["A", "D"]
-lifeline_call_answer = "Dumbo was the Elephant,\n wasn't it?"
-lifeline_audience_answer = "The audience has voted:\nA: 7%\nB: 3%\nC: 80%\nD: 10%"
+question = "How many legs does a spider have?"
+answers = ["Six", "Eight", "Ten", "Twelve"]
+correct_answer = "B"
+money_earned_if_answered = "£200"
+lifeline_fifty_fifty_hide = ["A", "C"]
+lifeline_call_answer = "I've never counted them myself,\n but eight sounds about right."
+lifeline_audience_answer = "The audience has voted:\nA: 3%\nB: 94%\nC: 2%\nD: 1%"
 ```
 
 Add one `[[questions]]` block per question, like above. The rules:
@@ -91,12 +93,13 @@ Add one `[[questions]]` block per question, like above. The rules:
   the highest cleared haven, £0 if none
 - `\n` in the lifeline texts renders as a line break
 
-A game plays 10 questions: files with more than 10 questions get a
-random pick of 10 on every new game (played in file order, so a
-difficulty progression survives), and files with fewer play in full.
-The money ladder, the prize and the win message follow the set. A file
-that is missing or invalid is ignored with a warning, and the game falls
-back to the built-in questions.
+A game plays up to 15 questions. The bundled bank has exactly 15, so
+every game plays all of them in the listed difficulty order. Files with
+more than 15 questions get a random pick of 15 on every new game (played
+in file order, so a difficulty progression survives), and files with
+fewer play in full. The money ladder, the prize and the win message
+follow the set. A file that is missing or invalid is ignored with a
+warning, and the game falls back to the built-in questions.
 
 ## Tests and checks
 
@@ -106,6 +109,10 @@ a real window (it briefly appears on screen; use `xvfb-run -a cargo test`
 for a headless run):
 
 `cargo test`
+
+The gameplay tests play the game's sounds and are muted by setting
+`MILLIONAIRE_QUIZ_SILENT=1` themselves. Set that variable yourself to
+run the game with the audio silenced.
 
 Run a single suite at a time:
 

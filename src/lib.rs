@@ -105,6 +105,34 @@ pub(crate) fn ensure_resources_registered() {
     });
 }
 
+/// Quiet GTK's transient "Trying to measure" warnings. The board's
+/// scaled styles refresh when the window size changes, but the widget
+/// size caches can lag one frame behind a resize (notably when
+/// unmaximizing), so GTK warns about a measurement it redoes correctly
+/// right after. The warning is benign — drop only it and let any other
+/// warning through.
+///
+/// Both the app and the tests build windows, so both go through
+/// `Widgets::build`, which calls this. `Once` installs the writer at
+/// most once per process.
+pub(crate) fn quiet_transient_measure_warnings() {
+    static QUIETED: std::sync::Once = std::sync::Once::new();
+
+    QUIETED.call_once(|| {
+        glib::log_set_writer_func(|level, fields| {
+            let measuring = fields
+                .iter()
+                .find(|field| field.key() == "MESSAGE")
+                .and_then(|field| field.value_str())
+                .is_some_and(|message| message.contains("Trying to measure"));
+            if level == glib::LogLevel::Warning && measuring {
+                return glib::LogWriterOutput::Handled;
+            }
+            glib::log_writer_default(level, fields)
+        });
+    });
+}
+
 fn load_stylesheet() {
     ensure_resources_registered();
 

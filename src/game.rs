@@ -30,6 +30,7 @@ pub enum Phase {
     Playing,
     Won,
     Lost,
+    WalkedAway,
 }
 
 impl Phase {
@@ -40,6 +41,7 @@ impl Phase {
             Phase::Playing => "game",
             Phase::Won => "won",
             Phase::Lost => "lost",
+            Phase::WalkedAway => "walked-away",
         }
     }
 }
@@ -262,6 +264,31 @@ impl MillionaireQuizWindow {
             .lbl_lost
             .set_text(&format!("Game over. You leave with {prize}."));
         self.set_phase(Phase::Lost);
+    }
+
+    /// Walk away before answering the current question: the game ends
+    /// and the player keeps the prize of the last correct answer, or
+    /// £0 when no question was answered yet.
+    #[doc(hidden)]
+    pub fn walk_away(&self) {
+        let mut state = self.state().borrow_mut();
+        if state.is_locked() {
+            return;
+        }
+        let prize = match state.current_question() {
+            0 => "£0".to_owned(),
+            index => state.game_questions[index - 1]
+                .money_earned_if_answered
+                .clone(),
+        };
+        state.lock();
+        drop(state);
+
+        self.reset_view();
+        self.widgets()
+            .lbl_walked_away
+            .set_text(&format!("You walk away with {prize}."));
+        self.set_phase(Phase::WalkedAway);
     }
 
     fn show_win_screen(&self) {
