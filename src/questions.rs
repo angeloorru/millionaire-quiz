@@ -7,6 +7,7 @@ use serde::Deserialize;
 use std::path::Path;
 use std::sync::{LazyLock, OnceLock};
 
+use crate::settings::Currency;
 use crate::{APPLICATION_ID, RESOURCE_BASE};
 
 /// The TOML top level: a `[[questions]]` list. The key defaults to an
@@ -68,8 +69,25 @@ impl Question {
                 self.correct_answer
             ));
         }
-        if !self.money_earned_if_answered.starts_with('£') {
-            return Err("the money does not start with '£'".to_owned());
+        // The prize may use any of the supported currency symbols; the
+        // display currency swaps them all. Anything else (a bare
+        // number, ¥, ...) is rejected, as is a symbol with no number
+        // behind it.
+        if !self
+            .money_earned_if_answered
+            .starts_with(Currency::is_symbol)
+        {
+            return Err(
+                "the money does not start with a supported currency symbol (£, € or $)".to_owned(),
+            );
+        }
+        if !self
+            .money_earned_if_answered
+            .chars()
+            .skip(1)
+            .any(|ch| ch.is_ascii_digit())
+        {
+            return Err("the money has no number".to_owned());
         }
         let [first, second] = self.lifeline_fifty_fifty_hide;
         if first == second {

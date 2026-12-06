@@ -9,6 +9,32 @@ use millionaire_quiz::window::{
 };
 use std::time::{Duration, Instant};
 
+/// The settings file the game reads: `$XDG_CONFIG_HOME/<application id>/settings.toml`.
+fn settings_path() -> std::path::PathBuf {
+    std::env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .expect("init sets XDG_CONFIG_HOME")
+        .join("io.github.angeloorru.millionaire-quiz")
+        .join("settings.toml")
+}
+
+/// The settings for the bulk of the scenarios: the assertions pin the
+/// canonical £ texts, so the display currency must stay GBP.
+const GBP_SETTINGS: &str = "currency = \"GBP\"\n";
+
+/// Write the currency settings file the next window will load.
+fn write_settings(contents: &str) {
+    let path = settings_path();
+    std::fs::create_dir_all(path.parent().expect("the settings file has a parent"))
+        .expect("could not create the scratch config dir");
+    std::fs::write(&path, contents).expect("could not write the settings file");
+}
+
+/// Remove the currency settings file, leaving the default currency.
+fn remove_settings() {
+    std::fs::remove_file(settings_path()).ok();
+}
+
 fn init() {
     static INIT: std::sync::Once = std::sync::Once::new();
     INIT.call_once(|| {
@@ -18,6 +44,12 @@ fn init() {
             "XDG_DATA_HOME",
             std::env::temp_dir().join("millionaire-quiz-test-data"),
         );
+        // Same for the config dir: the tests read and write the
+        // currency settings, and GTK reads its own settings.ini there.
+        std::env::set_var(
+            "XDG_CONFIG_HOME",
+            std::env::temp_dir().join("millionaire-quiz-test-config"),
+        );
         // The tests play the game's sounds; mute them so a test run is
         // silent. The streams still play, only at zero volume.
         std::env::set_var("MILLIONAIRE_QUIZ_SILENT", "1");
@@ -26,6 +58,7 @@ fn init() {
         // The transient "Trying to measure" warnings are filtered by the
         // library (`quiet_transient_measure_warnings`), installed on the
         // first window build.
+        write_settings(GBP_SETTINGS);
     });
 }
 
@@ -41,6 +74,29 @@ fn gameplay_scenarios() {
     // Emit startup so windows can be added without a warning.
     let _ = app.register(gtk::gio::Cancellable::NONE);
 
+    // The currency scenarios run first: they swap the settings file
+    // the later scenarios rely on, so each one restores GBP before
+    // returning.
+    run_scenario(
+        &app,
+        "default_currency_is_usd_without_a_settings_file",
+        default_currency_is_usd_without_a_settings_file,
+    );
+    run_scenario(
+        &app,
+        "invalid_settings_file_falls_back_to_usd",
+        invalid_settings_file_falls_back_to_usd,
+    );
+    run_scenario(
+        &app,
+        "welcome_selector_switches_currency_and_persists",
+        welcome_selector_switches_currency_and_persists,
+    );
+    run_scenario(
+        &app,
+        "how_to_play_documents_currency_and_file_rules",
+        how_to_play_documents_currency_and_file_rules,
+    );
     run_scenario(
         &app,
         "welcome_screen_shows_before_start",
@@ -306,6 +362,18 @@ fn welcome_panel_fits_the_window_at_any_size(app: &adw::Application) {
         "welcome panel is taller than the board at design scale ({natural} > 673)"
     );
 
+    // The How to Play notes replace the logo row; the panel must fit
+    // the board in that shape too.
+    widgets.set_details_visible(true);
+    let (_, natural, _, _) = widgets
+        .welcome_panel
+        .measure(gtk::Orientation::Vertical, -1);
+    assert!(
+        natural <= 673,
+        "welcome panel with the How to Play notes is taller than the board ({natural} > 673)"
+    );
+    widgets.set_details_visible(false);
+
     let fits = |window: &MillionaireQuizWindow| {
         let widgets = window.widgets();
         let alloc = widgets.welcome_panel.allocation();
@@ -338,6 +406,184 @@ fn welcome_panel_fits_the_window_at_any_size(app: &adw::Application) {
     wait_until(Instant::now() + Duration::from_millis(300), || false);
     assert!(fits(&window), "panel does not fit the snapped window");
     window.close();
+}
+
+/// Without a settings file the game shows dollars, the fallback
+/// currency, everywhere.
+fn default_currency_is_usd_without_a_settings_file(app: &adw::Application) {
+    remove_settings();
+    let window = MillionaireQuizWindow::new(app);
+    let widgets = window.widgets();
+
+    let rules = widgets.welcome_rules.text();
+    assert!(
+        rules.contains("$1 million"),
+        "rules should be in dollars: {rules}"
+    );
+    assert!(
+        !rules.contains('£'),
+        "rules should not show pounds: {rules}"
+    );
+    assert_eq!(widgets.lbl_money.text().as_str(), "$0");
+    assert_eq!(
+        widgets.walked_away.message.text().as_str(),
+        "You walk away with $0."
+    );
+    assert!(
+        widgets.currency_buttons[2].has_css_class("current"),
+        "the dollar button is active"
+    );
+    assert!(
+        !widgets.currency_buttons[0].has_css_class("current"),
+        "the pound button is not active"
+    );
+
+    widgets.btn_start.emit_clicked();
+    let ladder = widgets.lbl_ladder.borrow();
+    assert_eq!(ladder[0].text().as_str(), "$1,000,000");
+    drop(ladder);
+    assert_eq!(widgets.lbl_money.text().as_str(), "$0");
+
+    write_settings(GBP_SETTINGS);
+}
+
+/// A settings file the game cannot parse falls back to dollars (with a
+/// warning).
+fn invalid_settings_file_falls_back_to_usd(app: &adw::Application) {
+    write_settings("currency = \"YEN\"\n");
+    let window = MillionaireQuizWindow::new(app);
+    let widgets = window.widgets();
+
+    assert!(widgets.welcome_rules.text().contains("$1 million"));
+    assert!(
+        widgets.currency_buttons[2].has_css_class("current"),
+        "the dollar button is active"
+    );
+
+    write_settings(GBP_SETTINGS);
+}
+
+/// The welcome selector changes the currency everywhere, persists the
+/// choice for the next window, and locks while a game runs.
+fn welcome_selector_switches_currency_and_persists(app: &adw::Application) {
+    write_settings(GBP_SETTINGS);
+    let window = MillionaireQuizWindow::new(app);
+    let widgets = window.widgets();
+
+    // Clicking the already active currency is a no-op.
+    widgets.currency_buttons[0].emit_clicked();
+    assert!(widgets.currency_buttons[0].has_css_class("current"));
+
+    // Switch to euros: the welcome texts, the counter and the
+    // walked-away fallback follow, and the choice is persisted.
+    widgets.currency_buttons[1].emit_clicked();
+    assert!(widgets.welcome_rules.text().contains("€1 million"));
+    assert!(
+        !widgets.welcome_rules.text().contains('£'),
+        "the rules still show pounds"
+    );
+    assert_eq!(widgets.lbl_money.text().as_str(), "€0");
+    assert_eq!(
+        widgets.walked_away.message.text().as_str(),
+        "You walk away with €0."
+    );
+    assert!(widgets.currency_buttons[1].has_css_class("current"));
+    assert!(
+        !widgets.currency_buttons[0].has_css_class("current"),
+        "the pound button is still active"
+    );
+    let saved = std::fs::read_to_string(settings_path()).expect("the settings file exists");
+    assert!(saved.contains("EUR"), "the choice was not saved: {saved}");
+
+    // A new window opens in the saved currency.
+    let window = MillionaireQuizWindow::new(app);
+    let widgets = window.widgets();
+    assert!(
+        widgets.currency_buttons[1].has_css_class("current"),
+        "the new window does not restore the euros"
+    );
+    widgets.btn_start.emit_clicked();
+    assert_eq!(widgets.lbl_ladder.borrow()[0].text().as_str(), "€1,000,000");
+    assert!(
+        !widgets.currency_buttons[1].is_sensitive(),
+        "the selector is not locked during the game"
+    );
+
+    // Mid-game the How to Play page reuses the welcome screen; the
+    // selector stays locked while the game is suspended, and Continue
+    // returns to the board.
+    let _ = gtk::prelude::WidgetExt::activate_action(&window, "win.how-to-play", None);
+    assert_eq!(window.state().borrow().phase(), Phase::Playing);
+    assert!(
+        !widgets.currency_buttons[1].is_sensitive(),
+        "the selector is not locked on the suspended rules page"
+    );
+    widgets.btn_start.emit_clicked();
+    assert_eq!(window.state().borrow().phase(), Phase::Playing);
+
+    // The prizes follow the currency through the game.
+    window.on_correct_answer();
+    assert_eq!(widgets.lbl_money.text().as_str(), "€100");
+    window.on_wrong_answer();
+    assert_eq!(
+        widgets.lost.message.text().as_str(),
+        "Game over. You leave with €0."
+    );
+    assert!(
+        widgets.currency_buttons[1].is_sensitive(),
+        "the selector does not unlock on the lost screen"
+    );
+
+    write_settings(GBP_SETTINGS);
+}
+
+/// The burger menu's How to Play entry adds notes about the currency
+/// choice and the questions file to the rules page; the plain start
+/// page stays clean, and leaving the rules page drops the notes again.
+fn how_to_play_documents_currency_and_file_rules(app: &adw::Application) {
+    let window = MillionaireQuizWindow::new(app);
+    let widgets = window.widgets();
+
+    assert!(
+        !widgets.welcome_details.get_visible(),
+        "the start page shows the How to Play notes"
+    );
+
+    let _ = gtk::prelude::WidgetExt::activate_action(&window, "win.how-to-play", None);
+    assert!(
+        widgets.welcome_details.get_visible(),
+        "the How to Play entry hides the notes"
+    );
+    assert!(
+        !widgets.welcome_logo.get_visible(),
+        "the logo should step aside for the notes"
+    );
+    let details = widgets.welcome_details.text();
+    assert!(
+        details.contains("falls back to dollars"),
+        "the notes do not explain the fallbacks: {details}"
+    );
+
+    // Starting a game drops the notes and brings the logo back.
+    widgets.btn_start.emit_clicked();
+    assert!(
+        !widgets.welcome_details.get_visible(),
+        "the notes follow into the game"
+    );
+    assert!(
+        widgets.welcome_logo.get_visible(),
+        "the logo does not come back after the notes"
+    );
+
+    // Mid-game the How to Play entry shows them again; Continue
+    // hides them.
+    let _ = gtk::prelude::WidgetExt::activate_action(&window, "win.how-to-play", None);
+    assert!(widgets.welcome_details.get_visible());
+    widgets.btn_start.emit_clicked();
+    assert!(
+        !widgets.welcome_details.get_visible(),
+        "the notes stay after Continue"
+    );
 }
 
 /// A fresh window opens on the welcome screen, with no question shown

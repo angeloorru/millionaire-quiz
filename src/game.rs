@@ -147,6 +147,10 @@ impl MillionaireQuizWindow {
         widgets
             .btn_start
             .set_label(if playing { "Continue" } else { "Start" });
+        // The burger menu entry shows the extra notes about the
+        // currency choice and the questions file; the plain start page
+        // does not.
+        widgets.set_details_visible(true);
         if playing {
             // Suspend: change the page only, leaving the game state
             // (and any pending verdict timer) untouched. The clock
@@ -182,6 +186,15 @@ impl MillionaireQuizWindow {
         // are insensitive.
         self.music_toggle().set_enabled(phase == Phase::Playing);
         self.effects_toggle().set_enabled(phase == Phase::Playing);
+        self.widgets()
+            .set_currency_sensitive(phase != Phase::Playing);
+        // Leaving the rules page (Start, Continue, an end screen)
+        // drops the How to Play notes again; `show_how_to_play`
+        // re-shows them. The Welcome phase keeps whatever is shown,
+        // because How to Play itself lands there.
+        if phase != Phase::Welcome {
+            self.widgets().set_details_visible(false);
+        }
         self.widgets()
             .stack
             .set_visible_child_name(phase.page_name());
@@ -251,7 +264,7 @@ impl MillionaireQuizWindow {
         // the game.
         widgets.music.play();
         let selected = game_questions();
-        widgets.set_ladder(&selected);
+        widgets.set_ladder(&selected, self.currency());
 
         let mut state = self.state().borrow_mut();
         state.reset();
@@ -262,7 +275,7 @@ impl MillionaireQuizWindow {
         widgets.btn_call.set_visible(true);
         widgets.btn_audience.set_visible(true);
 
-        widgets.lbl_money.set_text("£0");
+        widgets.lbl_money.set_text(&self.currency().swap("£0"));
         self.show_current_question();
         self.set_phase(Phase::Playing);
     }
@@ -279,9 +292,12 @@ impl MillionaireQuizWindow {
         let current = state.current_question();
         let question = &state.game_questions()[current];
 
-        widgets.lbl_question.set_text(question.question.as_str());
+        let currency = self.currency();
+        widgets
+            .lbl_question
+            .set_text(&currency.swap(&question.question));
         for (label, answer) in widgets.answer_labels.iter().zip(&question.answers) {
-            label.set_text(answer);
+            label.set_text(&currency.swap(answer));
         }
 
         // Highlight the current rung of the money ladder.
@@ -363,9 +379,9 @@ impl MillionaireQuizWindow {
         let mut state = self.state().borrow_mut();
 
         widgets.lbl_money.set_text(
-            state.game_questions()[state.current_question()]
-                .money_earned_if_answered
-                .as_str(),
+            &self
+                .currency()
+                .swap(&state.game_questions()[state.current_question()].money_earned_if_answered),
         );
 
         if state.is_last_question() {
@@ -383,10 +399,15 @@ impl MillionaireQuizWindow {
     }
 
     /// The shared tail of a loss: clear the board, show the lost
-    /// screen with `message`, and end the game.
+    /// screen with `message` in the display currency, and end the
+    /// game. `message` is canonical (the prize inside starts with £);
+    /// the swap happens exactly here.
     fn lose(&self, message: &str) {
         self.reset_view();
-        self.widgets().lost.message.set_text(message);
+        self.widgets()
+            .lost
+            .message
+            .set_text(&self.currency().swap(message));
         self.set_phase(Phase::Lost);
     }
 
@@ -441,10 +462,11 @@ impl MillionaireQuizWindow {
 
         self.widgets().timer.stop();
         self.reset_view();
-        self.widgets()
-            .walked_away
-            .message
-            .set_text(&format!("You walk away with {prize}."));
+        self.widgets().walked_away.message.set_text(
+            &self
+                .currency()
+                .swap(&format!("You walk away with {prize}.")),
+        );
         self.set_phase(Phase::WalkedAway);
     }
 
@@ -463,9 +485,9 @@ impl MillionaireQuizWindow {
             .last()
             .expect("a game always has questions")
             .money_earned_if_answered;
-        widgets.won.message.set_text(&format!(
+        widgets.won.message.set_text(&self.currency().swap(&format!(
             "Congratulations! You have won {prize}, don't spend it all at once."
-        ));
+        )));
         drop(state);
         self.set_phase(Phase::Won);
     }
@@ -512,7 +534,9 @@ impl MillionaireQuizWindow {
 
     fn show_lifeline_text(&self, button: &gtk::Button, text: &str) {
         let widgets = self.widgets();
-        widgets.lbl_lifeline_answer.set_text(text);
+        widgets
+            .lbl_lifeline_answer
+            .set_text(&self.currency().swap(text));
         button.set_visible(false);
         widgets.lbl_lifeline_answer.set_visible(true);
     }

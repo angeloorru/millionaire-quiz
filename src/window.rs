@@ -13,6 +13,7 @@ use std::cell::{Cell, RefCell};
 pub use crate::board_layout::BoardLayout;
 pub use crate::game::{time_limit, GameState, Phase, CORRECT_CLASSES, INCORRECT_CLASSES};
 pub use crate::questions::answer_letter;
+pub use crate::settings::{Currency, Settings};
 pub use crate::widgets::Widgets;
 
 mod imp {
@@ -22,6 +23,10 @@ mod imp {
     pub struct MillionaireQuizWindow {
         pub widgets: std::cell::OnceCell<Widgets>,
         pub state: RefCell<GameState>,
+        /// The currency prizes are displayed in: loaded from the
+        /// settings file when the window is built and changed by the
+        /// welcome screen's selector.
+        pub currency: Cell<Currency>,
         /// The window size the last font update was scheduled for.
         last_size: Cell<(i32, i32)>,
         /// The pending verdict timer (see `game.rs::after`), canceled
@@ -44,6 +49,9 @@ mod imp {
         fn constructed(&self) {
             self.parent_constructed();
             let obj = self.obj();
+            // The welcome screen shows the saved currency from the
+            // moment it is built.
+            self.currency.set(Settings::load().currency);
             let widgets = Widgets::build(&obj);
             // The window opens on the welcome screen; the Start button
             // begins the game. The music starts right away.
@@ -177,6 +185,25 @@ impl MillionaireQuizWindow {
             .widgets
             .get()
             .expect("widgets are built in constructed()")
+    }
+
+    /// The currency prizes are displayed in.
+    pub(crate) fn currency(&self) -> Currency {
+        self.imp().currency.get()
+    }
+
+    /// Change the display currency, refresh the visible texts and
+    /// persist the choice. A failed save only warns: the choice still
+    /// applies for this run.
+    pub(crate) fn select_currency(&self, currency: Currency) {
+        if self.currency() == currency {
+            return;
+        }
+        self.imp().currency.set(currency);
+        self.widgets().set_currency(currency);
+        if let Err(error) = (Settings { currency }).save() {
+            eprintln!("Could not save the currency preference: {error}");
+        }
     }
 
     /// The mutable game state (number of the current question, lock

@@ -6,6 +6,7 @@ use std::cell::{Cell, RefCell};
 
 use crate::board_layout::{BoardLayout, DesignRects, Rect};
 use crate::questions::{answer_letter, Question};
+use crate::settings::Currency;
 use crate::sound::Sound;
 use crate::timer::Timer;
 use crate::window::{MillionaireQuizWindow, Phase};
@@ -21,6 +22,17 @@ pub struct EndScreen {
     pub message: gtk::Label,
     pub play_again: gtk::Button,
     pub quit: gtk::Button,
+}
+
+/// The pieces of the welcome page `Widgets::build` keeps.
+struct WelcomePage {
+    page: gtk::Box,
+    btn_start: gtk::Button,
+    panel: gtk::Box,
+    logo: gtk::Image,
+    rules: gtk::Label,
+    details: gtk::Label,
+    currency_buttons: [gtk::Button; 3],
 }
 
 /// The game's widgets.
@@ -64,6 +76,16 @@ pub struct Widgets {
     /// scale with the window like the board, so it always fits.
     pub welcome_panel: gtk::Box,
     pub welcome_logo: gtk::Image,
+    /// The welcome page's rules text, refreshed when the currency
+    /// changes.
+    pub welcome_rules: gtk::Label,
+    /// The extra notes shown only when the rules page is opened from
+    /// the burger menu's How to Play entry: how the currency choice
+    /// and the questions file fall back. Hidden on the start page.
+    pub welcome_details: gtk::Label,
+    /// The welcome page's currency selector (£ / € / $), in
+    /// `Currency::ALL` order.
+    pub currency_buttons: [gtk::Button; 3],
     /// The answer clock: the ring with the seconds left, shown while
     /// a question is timed.
     pub timer: Timer,
@@ -178,8 +200,8 @@ impl Widgets {
     }
 
     /// Rebuild the money ladder for a new game's questions: the prizes
-    /// highest first.
-    pub(crate) fn set_ladder(&self, game_questions: &[Question]) {
+    /// highest first, shown in `currency`.
+    pub(crate) fn set_ladder(&self, game_questions: &[Question], currency: Currency) {
         while let Some(child) = self.ladder.first_child() {
             self.ladder.remove(&child);
         }
@@ -187,13 +209,56 @@ impl Widgets {
             .iter()
             .rev()
             .map(|question| {
-                let label = gtk::Label::new(Some(question.money_earned_if_answered.as_str()));
+                let label =
+                    gtk::Label::new(Some(&currency.swap(&question.money_earned_if_answered)));
                 label.add_css_class("ladder-level");
                 self.ladder.append(&label);
                 label
             })
             .collect();
         *self.lbl_ladder.borrow_mut() = labels;
+    }
+
+    /// Apply `currency` to the texts the game flow does not set itself:
+    /// the welcome rules, the counter's initial prize, the walked-away
+    /// screen's initial message and the selector highlight. The ladder,
+    /// questions and end messages are swapped by `game.rs` as they are
+    /// set.
+    pub(crate) fn set_currency(&self, currency: Currency) {
+        self.welcome_rules
+            .set_text(&currency.swap(Self::RULES_TEXT));
+        self.lbl_money.set_text(&currency.swap("£0"));
+        self.walked_away
+            .message
+            .set_text(&currency.swap(Self::WALKED_AWAY_TEXT));
+        for (button, candidate) in self.currency_buttons.iter().zip(Currency::ALL) {
+            if candidate == currency {
+                button.add_css_class("current");
+            } else {
+                button.remove_css_class("current");
+            }
+        }
+    }
+
+    /// The selector belongs to the welcome screen; while a game runs
+    /// (including the suspended How to Play view, which reuses the
+    /// welcome page) it is insensitive, so the board cannot be left in
+    /// a different currency from the selector.
+    pub(crate) fn set_currency_sensitive(&self, sensitive: bool) {
+        for button in &self.currency_buttons {
+            button.set_sensitive(sensitive);
+        }
+    }
+
+    /// Show or hide the How to Play notes. The logo steps aside for
+    /// them: the panel is sized so the start page fills the board, and
+    /// the notes need the logo's row to fit (see
+    /// `welcome_panel_fits_the_window_at_any_size`). Public (doc-hidden)
+    /// for the tests.
+    #[doc(hidden)]
+    pub fn set_details_visible(&self, visible: bool) {
+        self.welcome_details.set_visible(visible);
+        self.welcome_logo.set_visible(!visible);
     }
 
     /// Place `widget` on the board with its design rectangle in each
@@ -389,11 +454,14 @@ impl Widgets {
              min-height: {letter_min_height}px; margin: {letter_margin_top}px 0 {letter_margin_bottom}px {letter_margin_left}px; }}\n\
              .welcome-title {{ font-size: {welcome_title}px; }}\n\
              .welcome-rules {{ font-size: {welcome_rules}px; }}\n\
+             .welcome-details {{ font-size: {welcome_details}px; }}\n\
              .end-message {{ font-size: {end_message}px; }}\n\
              .btn-gold label {{ font-size: {btn_gold}px; }}\n\
              .screen-panel {{ padding: {panel_padding_y}px {panel_padding_x}px; }}\n\
              .btn-gold {{ padding: {btn_gold_padding_y}px {btn_gold_padding_x}px; \
              min-height: {btn_gold_min_height}px; }}\n\
+             .currency-btn {{ font-size: {currency_btn}px; min-height: {currency_btn_min_height}px; \
+             padding: {currency_btn_padding_y}px {currency_btn_padding_x}px; }}\n\
              .timer-label {{ font-size: {timer_label}px; }}\n",
             // The portrait counter is left-aligned with the ladder,
             // so its text grows to the right; the smaller font keeps
@@ -422,6 +490,7 @@ impl Widgets {
             letter_margin_left = px(12.0),
             welcome_title = px(44.0),
             welcome_rules = px(20.0),
+            welcome_details = px(13.0),
             end_message = px(32.0),
             btn_gold = px(22.0),
             panel_padding_y = px(32.0),
@@ -429,6 +498,10 @@ impl Widgets {
             btn_gold_padding_y = px(8.0),
             btn_gold_padding_x = px(36.0),
             btn_gold_min_height = px(44.0),
+            currency_btn = px(16.0),
+            currency_btn_min_height = px(30.0),
+            currency_btn_padding_y = px(2.0),
+            currency_btn_padding_x = px(10.0),
             timer_label = px(24.0),
         )
     }
@@ -706,14 +779,15 @@ impl Widgets {
 
         // The screens: the welcome page, the game board, and the won /
         // lost / walked-away end screens. The phase (see `game.rs`)
-        // drives which page is visible.
-        let (welcome_page, btn_start, welcome_panel, welcome_logo) = Self::build_welcome_page();
+        // drives which page is visible. The end-screen messages are the
+        // canonical fallbacks; the game flow sets the real ones.
+        let welcome = Self::build_welcome_page();
         let won = Self::build_end_page("Congratulations!");
         let lost = Self::build_end_page("Game over.");
-        let walked_away = Self::build_end_page("You walk away with £0.");
+        let walked_away = Self::build_end_page(Self::WALKED_AWAY_TEXT);
         let stack = gtk::Stack::new();
         stack.set_transition_type(gtk::StackTransitionType::Crossfade);
-        stack.add_named(&welcome_page, Some("welcome"));
+        stack.add_named(&welcome.page, Some("welcome"));
         stack.add_named(&board, Some("game"));
         stack.add_named(&won.page, Some("won"));
         stack.add_named(&lost.page, Some("lost"));
@@ -758,10 +832,13 @@ impl Widgets {
             letter_labels,
             portrait: Cell::new(false),
             lbl_lifeline_answer,
-            btn_start,
+            btn_start: welcome.btn_start,
             btn_walk_away,
-            welcome_panel,
-            welcome_logo,
+            welcome_panel: welcome.panel,
+            welcome_logo: welcome.logo,
+            welcome_rules: welcome.rules,
+            welcome_details: welcome.details,
+            currency_buttons: welcome.currency_buttons,
             timer,
             won,
             lost,
@@ -771,6 +848,11 @@ impl Widgets {
             music: Sound::music("sounds/millionaireQuiz.mp3"),
         };
 
+        // The saved currency fills every currency-dependent text (the
+        // welcome rules, the initial counter, the walked-away message)
+        // and highlights the selector — one path for build time and
+        // for later changes.
+        widgets.set_currency(window.currency());
         widgets.connect_signals(window);
 
         widgets
@@ -790,12 +872,44 @@ impl Widgets {
         menu
     }
 
-    /// The welcome page: the game title, the rules and the Start button,
-    /// over a dimmed backdrop and on a navy panel. The panel's pieces
-    /// are sized to fit the design board (673px tall) at scale 1 and
-    /// scale with the window like the board, so the panel always fits:
-    /// at the design size, maximized, and in a snapped window.
-    fn build_welcome_page() -> (gtk::Box, gtk::Button, gtk::Box, gtk::Image) {
+    /// The welcome screen's rules in the canonical currency; the
+    /// display currency swaps the £ signs (see `Currency::swap`).
+    const RULES_TEXT: &str = "Answer fifteen questions to win £1 million. Three lifelines help\n\
+             you along the way: 50:50, phone a friend and ask the audience.\n\
+             The first five questions give you 15 seconds each, the next five\n\
+             30 seconds, and the final five are untimed. A lifeline restarts the\n\
+             clock, and running out of time counts as a wrong answer.\n\
+             £1,000 and £32,000 are safe havens: answer wrong after clearing one\n\
+             and you still leave with that prize; before them, you leave with £0.\n\
+             You can also walk away at any time and keep the prize of your last\n\
+             correct answer.";
+
+    /// The walked-away screen's initial message in the canonical
+    /// currency, before the game flow replaces it with the actual
+    /// prize.
+    const WALKED_AWAY_TEXT: &str = "You walk away with £0.";
+
+    /// The extra notes the How to Play entry adds below the rules:
+    /// what the game does with the currency choice and the questions
+    /// file when they cannot be used. No currency symbols on purpose:
+    /// the text names the behaviour, not the amounts.
+    /// The extra notes the How to Play entry adds below the rules:
+    /// what the game does with the currency choice and the questions
+    /// file when they cannot be used. Kept to two lines so the panel
+    /// still fits the board (see `welcome_panel_fits_the_window_at_any_size`).
+    /// No currency symbols on purpose: the text names the behaviour,
+    /// not the amounts.
+    const DETAILS_TEXT: &str = "Your currency choice is saved for the next launch; an unreadable \
+         preference file falls back to dollars. An unreadable questions file \
+         is ignored with a warning and the built-in questions play.";
+
+    /// The welcome page: the game title, the rules, the currency
+    /// selector and the Start button, over a dimmed backdrop and on a
+    /// navy panel. The panel's pieces are sized to fit the design board
+    /// (673px tall) at scale 1 and scale with the window like the
+    /// board, so the panel always fits: at the design size, maximized,
+    /// and in a snapped window.
+    fn build_welcome_page() -> WelcomePage {
         let title = gtk::Label::new(Some("Millionaire Quiz"));
         title.add_css_class("welcome-title");
         title.set_halign(gtk::Align::Center);
@@ -804,21 +918,36 @@ impl Widgets {
         logo.set_pixel_size(120);
         logo.set_halign(gtk::Align::Center);
 
-        let rules = gtk::Label::new(Some(
-            "Answer fifteen questions to win £1 million. Three lifelines help\n\
-             you along the way: 50:50, phone a friend and ask the audience.\n\
-             The first five questions give you 15 seconds each, the next five\n\
-             30 seconds, and the final five are untimed. A lifeline restarts the\n\
-             clock, and running out of time counts as a wrong answer.\n\
-             £1,000 and £32,000 are safe havens: answer wrong after clearing one\n\
-             and you still leave with that prize; before them, you leave with £0.\n\
-             You can also walk away at any time and keep the prize of your last\n\
-             correct answer.",
-        ));
+        // The rules text is filled by `set_currency`, so it always
+        // shows the selected currency.
+        let rules = gtk::Label::new(None);
         rules.set_justify(gtk::Justification::Center);
         rules.set_wrap(true);
         rules.add_css_class("welcome-rules");
         rules.set_halign(gtk::Align::Center);
+
+        // The How to Play extras: shown only when the rules page is
+        // opened from the burger menu, never on the start page.
+        let details = gtk::Label::new(Some(Self::DETAILS_TEXT));
+        details.set_justify(gtk::Justification::Center);
+        details.set_wrap(true);
+        details.add_css_class("welcome-details");
+        details.set_halign(gtk::Align::Center);
+        details.set_visible(false);
+
+        // The currency selector: three small pills (£ / € / $), the
+        // active one highlighted in gold.
+        let currency_row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        currency_row.set_halign(gtk::Align::Center);
+        let currency_buttons = std::array::from_fn(|index| {
+            let currency = Currency::ALL[index];
+            let button = gtk::Button::with_label(currency.symbol());
+            button.add_css_class("currency-btn");
+            button.add_css_class("pill");
+            button.set_tooltip_text(Some(currency.name()));
+            currency_row.append(&button);
+            button
+        });
 
         let btn_start = gtk::Button::with_label("Start");
         btn_start.add_css_class("btn-gold");
@@ -830,6 +959,8 @@ impl Widgets {
         panel.append(&logo);
         panel.append(&title);
         panel.append(&rules);
+        panel.append(&details);
+        panel.append(&currency_row);
         panel.append(&btn_start);
 
         let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -840,7 +971,15 @@ impl Widgets {
         page.set_halign(gtk::Align::Center);
         page.append(&panel);
 
-        (page, btn_start, panel, logo)
+        WelcomePage {
+            page,
+            btn_start,
+            panel,
+            logo,
+            rules,
+            details,
+            currency_buttons,
+        }
     }
 
     /// A centred end screen: `message` over a Play Again / Quit row, on
@@ -1057,6 +1196,15 @@ impl Widgets {
                 window.walk_away();
             }
         });
+
+        for (index, button) in self.currency_buttons.iter().enumerate() {
+            let window_currency = window.downgrade();
+            button.connect_clicked(move |_| {
+                if let Some(window) = window_currency.upgrade() {
+                    window.select_currency(Currency::ALL[index]);
+                }
+            });
+        }
 
         for play_again in [
             &self.won.play_again,

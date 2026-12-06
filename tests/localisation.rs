@@ -1,0 +1,207 @@
+//! Integration test for the currency localisation: a user questions
+//! file written with mixed currency symbols is shown in the selected
+//! currency, end to end.
+//!
+//! This lives in its own file so it runs in its own process: the
+//! question bank is loaded once per process (a `OnceLock`), so the
+//! questions and the settings must be in place before the first game
+//! starts — after that, the bank is fixed.
+
+use gtk::prelude::*;
+use millionaire_quiz::window::{MillionaireQuizWindow, Phase};
+use std::path::{Path, PathBuf};
+
+/// Point the data and config dirs at scratch dirs holding a custom
+/// `questions.toml` with mixed currency symbols and a settings file
+/// selecting euros, then initialize GTK. Returns the scratch root so
+/// the test can clean it up.
+fn init() -> PathBuf {
+    static INIT: std::sync::Once = std::sync::Once::new();
+    let root = std::env::temp_dir().join(format!(
+        "millionaire-quiz-localisation-{}",
+        std::process::id()
+    ));
+    INIT.call_once(|| {
+        std::env::set_var("XDG_DATA_HOME", root.join("data"));
+        std::env::set_var("XDG_CONFIG_HOME", root.join("config"));
+        let data_dir = root
+            .join("data")
+            .join("io.github.angeloorru.millionaire-quiz");
+        std::fs::create_dir_all(&data_dir).expect("could not create the scratch data dir");
+        std::fs::write(data_dir.join("questions.toml"), CUSTOM_TOML)
+            .expect("could not write the custom questions file");
+        let config_dir = root
+            .join("config")
+            .join("io.github.angeloorru.millionaire-quiz");
+        std::fs::create_dir_all(&config_dir).expect("could not create the scratch config dir");
+        std::fs::write(config_dir.join("settings.toml"), "currency = \"EUR\"\n")
+            .expect("could not write the settings file");
+        // Mute the sounds like the other test binaries.
+        std::env::set_var("MILLIONAIRE_QUIZ_SILENT", "1");
+        gtk::init().expect("failed to initialize GTK");
+        adw::init().expect("failed to initialize Adwaita");
+    });
+    root
+}
+
+/// The settings file the game reads.
+fn settings_path(root: &Path) -> PathBuf {
+    root.join("config")
+        .join("io.github.angeloorru.millionaire-quiz")
+        .join("settings.toml")
+}
+
+/// Two questions written with a mix of currency symbols: the prizes
+/// use € and $ (never £), the texts sprinkle all three around, and
+/// one answer carries an unsupported symbol. Whatever the selected
+/// currency, every supported symbol must follow it and the ¥ must
+/// stay as written.
+const CUSTOM_TOML: &str = "\
+[[questions]]
+question = \"Which of these costs £100?\"
+answers = [\"£100\", \"$200\", \"€300\", \"400\"]
+correct_answer = \"A\"
+money_earned_if_answered = \"€100\"
+lifeline_fifty_fifty_hide = [\"C\", \"D\"]
+lifeline_call_answer = \"I am sure it is £100.\"
+lifeline_audience_answer = \"The audience says $100.\"
+
+[[questions]]
+question = \"Which prize is the biggest: €1,000 or $2,000?\"
+answers = [\"€1,000\", \"$2,000\", \"£500\", \"¥3,000\"]
+correct_answer = \"B\"
+money_earned_if_answered = \"$200\"
+lifeline_fifty_fifty_hide = [\"C\", \"D\"]
+lifeline_call_answer = \"Go with €2,000.\"
+lifeline_audience_answer = \"The audience likes $2,000.\"
+milestone = true
+";
+
+/// The whole question data — question, answers, lifelines and prizes —
+/// is shown in the selected currency, whichever of the supported
+/// symbols the file uses, and the user's file is never rewritten.
+#[test]
+fn question_data_is_shown_in_the_selected_currency() {
+    let root = init();
+    let app = adw::Application::builder()
+        .application_id("io.github.angeloorru.millionaire-quiz.test")
+        .build();
+    let _ = app.register(gtk::gio::Cancellable::NONE);
+
+    // Euros, as saved: the file's £, € and $ all become €.
+    let window = MillionaireQuizWindow::new(&app);
+    let widgets = window.widgets();
+    assert!(
+        widgets.currency_buttons[1].has_css_class("current"),
+        "the window does not open in the saved euros"
+    );
+    widgets.btn_start.emit_clicked();
+    assert_eq!(
+        widgets.lbl_question.text().as_str(),
+        "Which of these costs €100?"
+    );
+    assert_eq!(widgets.answer_labels[0].text().as_str(), "€100");
+    assert_eq!(widgets.answer_labels[1].text().as_str(), "€200");
+    assert_eq!(widgets.answer_labels[2].text().as_str(), "€300");
+    assert_eq!(widgets.answer_labels[3].text().as_str(), "400");
+    assert_eq!(widgets.lbl_money.text().as_str(), "€0");
+    let ladder = widgets.lbl_ladder.borrow();
+    assert_eq!(ladder.len(), 2, "the ladder does not match the custom set");
+    assert_eq!(ladder[0].text().as_str(), "€200");
+    assert_eq!(ladder[1].text().as_str(), "€100");
+    drop(ladder);
+
+    // The lifeline texts swap too.
+    window.use_call_lifeline();
+    assert_eq!(
+        widgets.lbl_lifeline_answer.text().as_str(),
+        "I am sure it is €100."
+    );
+    window.use_audience_lifeline();
+    assert_eq!(
+        widgets.lbl_lifeline_answer.text().as_str(),
+        "The audience says €100."
+    );
+
+    // The second question: the unsupported ¥ stays as written.
+    window.on_correct_answer();
+    assert_eq!(
+        widgets.lbl_question.text().as_str(),
+        "Which prize is the biggest: €1,000 or €2,000?"
+    );
+    assert_eq!(widgets.answer_labels[2].text().as_str(), "€500");
+    assert_eq!(
+        widgets.answer_labels[3].text().as_str(),
+        "¥3,000",
+        "unsupported symbols are the file author's text"
+    );
+
+    // Win after the last question: the win message is in euros.
+    window.on_correct_answer();
+    assert_eq!(window.state().borrow().phase(), Phase::Won);
+    assert!(widgets.won.message.text().contains("€200"));
+    assert!(!widgets.won.message.text().contains('£'));
+    assert!(!widgets.won.message.text().contains('$'));
+
+    // The end messages follow the currency too.
+    let window = MillionaireQuizWindow::new(&app);
+    window.widgets().btn_start.emit_clicked();
+    window.on_wrong_answer();
+    assert_eq!(
+        window.widgets().lost.message.text().as_str(),
+        "Game over. You leave with €0."
+    );
+
+    let window = MillionaireQuizWindow::new(&app);
+    window.widgets().btn_start.emit_clicked();
+    window.walk_away();
+    assert_eq!(
+        window.widgets().walked_away.message.text().as_str(),
+        "You walk away with €0."
+    );
+
+    // The user's file was never rewritten: still the exact mixed text.
+    let path = root
+        .join("data")
+        .join("io.github.angeloorru.millionaire-quiz")
+        .join("questions.toml");
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("the user file is still there"),
+        CUSTOM_TOML,
+        "the user's questions file was modified"
+    );
+
+    // The same file shows any other selected currency: the file is not
+    // written in any one currency, the selection wins.
+    std::fs::write(settings_path(&root), "currency = \"USD\"\n")
+        .expect("could not write the settings file");
+    let window = MillionaireQuizWindow::new(&app);
+    let widgets = window.widgets();
+    assert!(widgets.currency_buttons[2].has_css_class("current"));
+    widgets.btn_start.emit_clicked();
+    assert_eq!(
+        widgets.lbl_question.text().as_str(),
+        "Which of these costs $100?"
+    );
+    let ladder = widgets.lbl_ladder.borrow();
+    assert_eq!(ladder[0].text().as_str(), "$200");
+    assert_eq!(ladder[1].text().as_str(), "$100");
+    drop(ladder);
+
+    std::fs::write(settings_path(&root), "currency = \"GBP\"\n")
+        .expect("could not write the settings file");
+    let window = MillionaireQuizWindow::new(&app);
+    let widgets = window.widgets();
+    assert!(widgets.currency_buttons[0].has_css_class("current"));
+    widgets.btn_start.emit_clicked();
+    assert_eq!(
+        widgets.lbl_question.text().as_str(),
+        "Which of these costs £100?"
+    );
+    let ladder = widgets.lbl_ladder.borrow();
+    assert_eq!(ladder[0].text().as_str(), "£200");
+    assert_eq!(ladder[1].text().as_str(), "£100");
+    drop(ladder);
+
+    let _ = std::fs::remove_dir_all(&root);
+}

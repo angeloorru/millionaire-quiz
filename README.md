@@ -17,7 +17,9 @@ ladder follows the show, from £100 to £1,000,000, with safe havens at
 £1,000 and £32,000: a wrong answer ends the game and pays the highest
 haven you cleared (£0 before the first one). You can also walk away
 before answering and keep the prize of your last correct answer. The
-questions can be replaced with your own — see
+prizes are shown in the currency picked on the welcome screen (£, € or
+$; `$` until you pick one) — see [Currency](#currency). The questions
+can be replaced with your own — see
 [Custom questions](#custom-questions).
 
 The game sports a dark navy "game show" look drawn entirely in GTK CSS:
@@ -70,6 +72,10 @@ data directory:
 - native install: `~/.local/share/io.github.angeloorru.millionaire-quiz/questions.toml`
 - flatpak: `~/.var/app/io.github.angeloorru.millionaire-quiz/data/questions.toml`
 
+Edit the file in your data directory — not the `data/resources/questions.toml`
+in this repository (or inside the install directory), which is compiled
+into the binary and only used when no user file exists.
+
 ```toml
 [[questions]]
 question = "Which of these colours is a ripe banana most likely to be?"
@@ -96,8 +102,9 @@ Add one `[[questions]]` block per question, like above. The rules:
 - `correct_answer` must be one of `A`–`D`
 - `lifeline_fifty_fifty_hide` must hold two distinct letters, neither of
   them the correct answer
-- `money_earned_if_answered` must start with `£` — the game is not
-  localised yet, so the prize is shown exactly as written
+- `money_earned_if_answered` must start with one of `£`, `€` or `$` and
+  contain at least one number — every currency symbol in the file is
+  shown in the selected currency, and the game never rewrites your file
 - `milestone = true` (optional) marks a safe haven: a wrong answer pays
   the highest cleared haven, £0 if none
 - `\n` in the lifeline texts renders as a line break
@@ -108,7 +115,32 @@ more than 15 questions get a random pick of 15 on every new game (played
 in file order, so a difficulty progression survives), and files with
 fewer play in full. The money ladder, the prize and the win message
 follow the set. A file that is missing or invalid is ignored with a
-warning, and the game falls back to the built-in questions.
+warning, and the game falls back to the built-in questions — the game
+always starts, it just plays the built-in set instead. The warning is
+printed to the console the game was launched from (invisible when
+launched from a desktop entry; check the How to Play entry in the
+burger menu for the rules the game applies).
+
+## Currency
+
+The welcome screen has a small selector (£ / € / $) that picks the
+currency every prize is shown in — the ladder, the money counter, the
+end screens and any currency symbol inside your questions, whichever of
+the three the file uses. Only the symbols change; the numbers are shown
+exactly as written, so £1,000 becomes €1,000 or $1,000, not a converted
+amount. Symbols the game does not know (like ¥) are shown as written.
+
+The choice is saved on selection and restored on the next launch; until
+you pick one, the game shows `$`. The preference file:
+
+- native install: `~/.config/io.github.angeloorru.millionaire-quiz/settings.toml`
+- flatpak: `~/.var/app/io.github.angeloorru.millionaire-quiz/config/io.github.angeloorru.millionaire-quiz/settings.toml`
+
+The file is written on the first selection (mode 0600) and stores the
+currency as `GBP`, `EUR` or `USD` (the lowercase names and the symbols
+themselves are also accepted). A missing or invalid file falls back to
+`$` with a warning, and a selection that cannot be saved still applies
+for the running game.
 
 ## Tests and checks
 
@@ -130,6 +162,8 @@ Run a single suite at a time:
 `cargo test --test questions`
 
 `cargo test --test user_questions`
+
+`cargo test --test localisation`
 
 Check formatting:
 
@@ -164,6 +198,7 @@ every push and pull request — see `.github/workflows/ci.yml`.
 - `src/timer.rs` — the answer clock: a draining gold ring with the seconds left, frozen while the game is suspended
 - `src/sound.rs` — the game sounds: one-shot answer and lifeline effects, the looping music, and the menu mutes
 - `src/questions.rs` — the questions: loaded from the user's data directory or the bundled TOML file, with the embedded set as fallback
+- `src/settings.rs` — the persisted user settings: the display currency, in the XDG config directory with atomic private writes
 - `build.rs` — compiles `data/resources.gresource.xml` into the GResource bundle embedded in the binary
 - `tests/` — integration tests that drive the game through its public API (`cargo test`)
 - `data/resources/` — source assets compiled into the binary: the stylesheet, the generated studio background, the letter badges, the app logo (`img/logo.svg`), the lifeline icons (Kenney CC0 — see `img/KENNEY-CREDITS.txt`), the sounds and the packaged `questions.toml`

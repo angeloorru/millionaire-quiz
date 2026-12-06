@@ -124,7 +124,7 @@ fn validation_rejects_each_bad_question() {
         question
     };
 
-    let cases: [(&str, Question, &str); 9] = [
+    let cases: [(&str, Question, &str); 11] = [
         (
             "empty question text",
             mutate(|q| q.question = "   ".to_owned()),
@@ -141,9 +141,19 @@ fn validation_rejects_each_bad_question() {
             "is not A-D",
         ),
         (
-            "money without the pound sign",
+            "money without a currency symbol",
             mutate(|q| q.money_earned_if_answered = "100".to_owned()),
-            "does not start with '£'",
+            "does not start with a supported currency symbol",
+        ),
+        (
+            "money with an unsupported symbol",
+            mutate(|q| q.money_earned_if_answered = "¥100".to_owned()),
+            "does not start with a supported currency symbol",
+        ),
+        (
+            "money without a number",
+            mutate(|q| q.money_earned_if_answered = "£".to_owned()),
+            "the money has no number",
         ),
         (
             "50/50 hides the same answer twice",
@@ -179,6 +189,21 @@ fn validation_rejects_each_bad_question() {
         assert!(
             error.contains(expected),
             "{name}: expected \"{expected}\" in the error, got: {error}"
+        );
+    }
+}
+
+/// A prize may be written in any of the supported currencies: the
+/// display currency swaps the symbol, so the file does not force the
+/// pound.
+#[test]
+fn prizes_in_any_supported_currency_validate() {
+    let mut question = embedded_questions()[0].clone();
+    for prize in ["£100", "€100", "$100"] {
+        question.money_earned_if_answered = prize.to_owned();
+        assert!(
+            question.validate().is_ok(),
+            "the prize {prize} should validate"
         );
     }
 }

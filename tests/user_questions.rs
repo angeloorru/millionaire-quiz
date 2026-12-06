@@ -21,10 +21,20 @@ fn init() -> PathBuf {
     ));
     INIT.call_once(|| {
         std::env::set_var("XDG_DATA_HOME", &data_dir);
+        // Same for the config dir: the tests read the currency
+        // settings, and GTK reads its own settings.ini there. The
+        // assertions pin the canonical £ texts, so the settings file
+        // selects GBP.
+        let config_dir = data_dir.join("config");
+        std::env::set_var("XDG_CONFIG_HOME", &config_dir);
         let questions_dir = data_dir.join("io.github.angeloorru.millionaire-quiz");
         std::fs::create_dir_all(&questions_dir).expect("could not create the scratch data dir");
         std::fs::write(questions_dir.join("questions.toml"), CUSTOM_TOML)
             .expect("could not write the custom questions file");
+        let settings_dir = config_dir.join("io.github.angeloorru.millionaire-quiz");
+        std::fs::create_dir_all(&settings_dir).expect("could not create the scratch config dir");
+        std::fs::write(settings_dir.join("settings.toml"), "currency = \"GBP\"\n")
+            .expect("could not write the settings file");
         // Mute the sounds like the other test binaries.
         std::env::set_var("MILLIONAIRE_QUIZ_SILENT", "1");
         gtk::init().expect("failed to initialize GTK");

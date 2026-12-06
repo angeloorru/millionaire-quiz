@@ -109,6 +109,10 @@ window {
     color: #cfe0ff;
 }
 
+.welcome-details {
+    color: #8fa8d8;
+}
+
 .end-message {
     color: white;
     font-weight: bold;
@@ -259,4 +263,32 @@ window {
     100% {
         filter: brightness(1);
     }
+}
+
+/* The welcome screen's currency selector: three small pills; the
+   active currency is highlighted in gold. Sizes scale with the
+   window via the provider in `widgets.rs`. */
+.currency-btn {
+    background-image: linear-gradient(to bottom, #24366e, #0b1430);
+    border: 1px solid rgba(201, 163, 58, 0.8);
+    padding: 2px 10px;
+    min-height: 30px;
+}
+
+.currency-btn label {
+    font-weight: bold;
+    color: #cfe0ff;
+}
+
+.currency-btn:hover {
+    filter: brightness(1.15);
+}
+
+.currency-btn.current {
+    background-image: linear-gradient(to bottom, #e8b64c 0%, #b67f18 50%, #8a5a08 100%);
+    border-color: #e8c34a;
+}
+
+.currency-btn.current label {
+    color: #1c1c1c;
 }
