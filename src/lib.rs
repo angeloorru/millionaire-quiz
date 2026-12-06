@@ -7,6 +7,7 @@ mod board_layout;
 mod game;
 pub mod questions;
 mod sound;
+pub mod timer;
 mod widgets;
 pub mod window;
 

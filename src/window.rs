@@ -11,7 +11,7 @@ use gtk::glib;
 use std::cell::{Cell, RefCell};
 
 pub use crate::board_layout::BoardLayout;
-pub use crate::game::{GameState, Phase, CORRECT_CLASSES, INCORRECT_CLASSES};
+pub use crate::game::{time_limit, GameState, Phase, CORRECT_CLASSES, INCORRECT_CLASSES};
 pub use crate::questions::answer_letter;
 pub use crate::widgets::Widgets;
 

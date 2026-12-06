@@ -4,7 +4,8 @@
 use gtk::prelude::*;
 use millionaire_quiz::questions::embedded_questions;
 use millionaire_quiz::window::{
-    answer_letter, MillionaireQuizWindow, Phase, Widgets, CORRECT_CLASSES, INCORRECT_CLASSES,
+    answer_letter, time_limit, BoardLayout, MillionaireQuizWindow, Phase, Widgets, CORRECT_CLASSES,
+    INCORRECT_CLASSES,
 };
 use std::time::{Duration, Instant};
 
@@ -44,6 +45,11 @@ fn gameplay_scenarios() {
         &app,
         "welcome_screen_shows_before_start",
         welcome_screen_shows_before_start,
+    );
+    run_scenario(
+        &app,
+        "welcome_panel_fits_the_window_at_any_size",
+        welcome_panel_fits_the_window_at_any_size,
     );
     run_scenario(
         &app,
@@ -143,6 +149,26 @@ fn gameplay_scenarios() {
     );
     run_scenario(
         &app,
+        "resize_near_the_square_boundary_flips_once",
+        resize_near_the_square_boundary_flips_once,
+    );
+    run_scenario(
+        &app,
+        "a_tall_window_anchors_the_board_to_the_top",
+        a_tall_window_anchors_the_board_to_the_top,
+    );
+    run_scenario(
+        &app,
+        "a_taller_window_keeps_sections_at_their_edges",
+        a_taller_window_keeps_sections_at_their_edges,
+    );
+    run_scenario(
+        &app,
+        "the_board_keeps_its_design_geometry",
+        the_board_keeps_its_design_geometry,
+    );
+    run_scenario(
+        &app,
         "window_measures_below_the_design_size_for_snapped_windows",
         window_measures_below_the_design_size_for_snapped_windows,
     );
@@ -170,6 +196,36 @@ fn gameplay_scenarios() {
         &app,
         "how_to_play_after_the_game_ends_starts_a_new_game",
         how_to_play_after_the_game_ends_starts_a_new_game,
+    );
+    run_scenario(
+        &app,
+        "question_timer_follows_the_uk_clock_format",
+        question_timer_follows_the_uk_clock_format,
+    );
+    run_scenario(
+        &app,
+        "running_out_of_time_pays_the_cleared_haven",
+        running_out_of_time_pays_the_cleared_haven,
+    );
+    run_scenario(
+        &app,
+        "using_a_lifeline_restarts_the_clock",
+        using_a_lifeline_restarts_the_clock,
+    );
+    run_scenario(
+        &app,
+        "answering_and_walking_away_stop_the_clock",
+        answering_and_walking_away_stop_the_clock,
+    );
+    run_scenario(
+        &app,
+        "a_suspended_game_freezes_the_clock",
+        a_suspended_game_freezes_the_clock,
+    );
+    run_scenario(
+        &app,
+        "the_clock_ticks_down_on_screen",
+        the_clock_ticks_down_on_screen,
     );
     run_scenario(
         &app,
@@ -228,6 +284,60 @@ fn wait_until(deadline: Instant, condition: impl Fn() -> bool) -> bool {
         gtk::glib::MainContext::default().iteration(false);
     }
     condition()
+}
+
+/// The welcome panel was sized to fit the design board and scales
+/// with the window like the board, so it never overflows the window:
+/// a taller rules panel once pushed its top edge into the header bar
+/// at the default size.
+fn welcome_panel_fits_the_window_at_any_size(app: &adw::Application) {
+    // activate() loads the stylesheet, so the panel measures with its
+    // real paddings and fonts.
+    let window = millionaire_quiz::activate(app);
+    let widgets = window.widgets();
+
+    // At design scale the panel is comfortably inside the design
+    // board height.
+    let (_, natural, _, _) = widgets
+        .welcome_panel
+        .measure(gtk::Orientation::Vertical, -1);
+    assert!(
+        natural <= 673,
+        "welcome panel is taller than the board at design scale ({natural} > 673)"
+    );
+
+    let fits = |window: &MillionaireQuizWindow| {
+        let widgets = window.widgets();
+        let alloc = widgets.welcome_panel.allocation();
+        alloc.y() >= 0
+            && alloc.y() + alloc.height() <= widgets.stack.height()
+            && alloc.x() + alloc.width() <= widgets.stack.width()
+    };
+
+    // At the default window size the panel stays inside the stack.
+    window.present();
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), || window.width()
+            > 0),
+        "window was not allocated"
+    );
+    wait_until(Instant::now() + Duration::from_millis(300), || false);
+    assert!(fits(&window), "panel does not fit the default window");
+    window.close();
+
+    // A snapped window rescales the panel down instead of clipping it.
+    let window = millionaire_quiz::activate(app);
+    window.set_default_size(600, 700);
+    window.present();
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), || {
+            window.width() > 0 && window.width() < 700
+        }),
+        "snapped window was not allocated"
+    );
+    wait_until(Instant::now() + Duration::from_millis(300), || false);
+    assert!(fits(&window), "panel does not fit the snapped window");
+    window.close();
 }
 
 /// A fresh window opens on the welcome screen, with no question shown
@@ -562,6 +672,265 @@ fn how_to_play_after_the_game_ends_starts_a_new_game(app: &adw::Application) {
     for button in &widgets.answer_buttons {
         assert!(button.get_visible(), "a fresh game must show all answers");
     }
+}
+
+/// The per-question clock follows the UK 2010 format: 15 seconds for
+/// the first five questions, 30 for the middle band, no clock on the
+/// final five. The tiers are ladder positions, not question fields,
+/// so a sampled or reordered bank cannot move them.
+fn question_timer_follows_the_uk_clock_format(app: &adw::Application) {
+    // The clock is hidden before the game starts.
+    let fresh = MillionaireQuizWindow::new(app);
+    let timer = &fresh.widgets().timer;
+    assert!(!timer.running(), "clock running before the game starts");
+    assert!(
+        !timer.widget().get_visible(),
+        "clock shown before the game starts"
+    );
+    assert!(
+        timer.remaining().is_none(),
+        "clock counting before the game starts"
+    );
+
+    let window = started_game(app);
+    let timer = &window.widgets().timer;
+
+    // Question 1: 15 seconds.
+    assert!(timer.running(), "no clock on question 1");
+    assert!(timer.widget().get_visible(), "clock hidden on question 1");
+    assert_eq!(timer.label().text().as_str(), "15");
+    let remaining = timer.remaining().expect("the clock is running");
+    assert!(
+        remaining <= Duration::from_secs(15) && remaining > Duration::from_secs(14),
+        "question 1 does not start at 15 seconds ({remaining:?})"
+    );
+
+    // Question 6: 30 seconds.
+    for _ in 0..5 {
+        window.on_correct_answer();
+    }
+    assert_eq!(timer.label().text().as_str(), "30");
+    let remaining = timer.remaining().expect("the clock is running");
+    assert!(
+        remaining <= Duration::from_secs(30) && remaining > Duration::from_secs(29),
+        "question 6 does not start at 30 seconds ({remaining:?})"
+    );
+
+    // Question 11: the final five are untimed.
+    for _ in 0..5 {
+        window.on_correct_answer();
+    }
+    assert!(!timer.running(), "the final five should be untimed");
+    assert!(
+        !timer.widget().get_visible(),
+        "clock shown on an untimed question"
+    );
+    assert!(
+        timer.remaining().is_none(),
+        "clock counting on an untimed question"
+    );
+
+    // A lifeline on an untimed question leaves the clock off.
+    window.use_call_lifeline();
+    assert!(
+        !timer.running(),
+        "lifeline restarted the clock on an untimed question"
+    );
+
+    // The tiers: first five 15 s, middle 30 s, last five untimed.
+    assert_eq!(time_limit(0, 15), Some(15));
+    assert_eq!(time_limit(4, 15), Some(15));
+    assert_eq!(time_limit(5, 15), Some(30));
+    assert_eq!(time_limit(9, 15), Some(30));
+    assert_eq!(time_limit(10, 15), None);
+    assert_eq!(time_limit(14, 15), None);
+    // A shorter custom set: with ten questions the last five (from
+    // index 5) are untimed, and the 30-second band only exists when
+    // there are more than ten questions.
+    assert_eq!(time_limit(0, 10), Some(15));
+    assert_eq!(time_limit(5, 10), None);
+    assert_eq!(time_limit(5, 12), Some(30));
+    assert_eq!(time_limit(7, 12), None);
+    // Tiny custom sets: everything is in the first-five band, or in
+    // the untimed last five when the set has more than five.
+    assert_eq!(time_limit(0, 2), Some(15));
+    assert_eq!(time_limit(1, 2), Some(15));
+    assert_eq!(time_limit(5, 8), None);
+    assert_eq!(time_limit(7, 8), None);
+}
+
+/// Running out of time is a wrong answer: the prize is the highest
+/// cleared safe haven, and the message says the clock ran out.
+fn running_out_of_time_pays_the_cleared_haven(app: &adw::Application) {
+    let cases = [
+        (0, "£0"),       // timed out on question 1: no haven cleared
+        (5, "£1,000"),   // cleared the £1,000 haven
+        (10, "£32,000"), // cleared the £32,000 haven
+    ];
+    for (index, prize) in cases {
+        let window = started_game(app);
+        window.state().borrow_mut().set_current_question(index);
+
+        window.on_timeout();
+
+        assert_eq!(window.state().borrow().phase(), Phase::Lost);
+        assert_eq!(
+            window.widgets().lost.message.text().as_str(),
+            format!("Time's up. You leave with {prize}."),
+            "timeout at question index {index}"
+        );
+        assert!(
+            window.state().borrow().is_locked(),
+            "timeout did not lock the game"
+        );
+        assert!(
+            !window.widgets().timer.running(),
+            "clock still running after the timeout"
+        );
+    }
+
+    // A timeout while the game is locked is ignored: the clock stops
+    // the moment an answer is locked in.
+    let window = started_game(app);
+    window.state().borrow_mut().lock();
+    window.on_timeout();
+    assert_eq!(
+        window.state().borrow().phase(),
+        Phase::Playing,
+        "a locked game timed out"
+    );
+}
+
+/// Using a lifeline restarts the clock: the countdown is back at the
+/// question's full time.
+fn using_a_lifeline_restarts_the_clock(app: &adw::Application) {
+    let window = started_game(app);
+    let timer = &window.widgets().timer;
+
+    let lifelines: [fn(&MillionaireQuizWindow); 3] = [
+        MillionaireQuizWindow::use_call_lifeline,
+        MillionaireQuizWindow::use_audience_lifeline,
+        MillionaireQuizWindow::use_fifty_fifty_lifeline,
+    ];
+    for use_lifeline in lifelines {
+        // Let the clock run a little: without the restart the
+        // remaining time would be below 14.8 s; the lifeline puts
+        // it back at the full 15 s.
+        std::thread::sleep(Duration::from_millis(250));
+        use_lifeline(&window);
+        let after = timer.remaining().expect("the clock is running");
+        assert!(
+            after > Duration::from_millis(14_800),
+            "a lifeline did not restart the clock ({after:?})"
+        );
+    }
+}
+
+/// Locking an answer and walking away both stop the clock; the next
+/// question starts it again.
+fn answering_and_walking_away_stop_the_clock(app: &adw::Application) {
+    let window = started_game(app);
+    let timer = &window.widgets().timer;
+
+    window.on_answer(embedded_questions()[0].correct_index());
+    assert!(!timer.running(), "clock kept running after an answer");
+    assert!(
+        !timer.widget().get_visible(),
+        "clock still visible after an answer"
+    );
+
+    // A fresh question restarts it.
+    window.on_correct_answer();
+    assert!(
+        timer.running(),
+        "clock did not restart on the next question"
+    );
+
+    window.widgets().btn_walk_away.emit_clicked();
+    assert_eq!(window.state().borrow().phase(), Phase::WalkedAway);
+    assert!(!timer.running(), "clock kept running after walking away");
+}
+
+/// The clock ticks down on screen: the frame clock drives the
+/// countdown and the label follows the whole seconds.
+fn the_clock_ticks_down_on_screen(app: &adw::Application) {
+    let window = millionaire_quiz::activate(app);
+    let widgets = window.widgets();
+    widgets.btn_start.emit_clicked();
+    window.present();
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), || window.width()
+            > 0),
+        "window was not allocated"
+    );
+
+    assert_eq!(widgets.timer.label().text().as_str(), "15");
+    wait_until(Instant::now() + Duration::from_millis(1600), || false);
+    let text = widgets.timer.label().text();
+    let shown: u64 = text
+        .parse()
+        .expect("the clock label holds the seconds left");
+    assert!(
+        shown <= 14,
+        "the clock did not tick down on screen ({text})"
+    );
+    assert!(
+        widgets.timer.remaining().expect("the clock is running") < Duration::from_secs(15),
+        "the countdown did not advance"
+    );
+
+    window.close();
+}
+
+/// Opening How to Play suspends the game: the clock freezes while the
+/// board is hidden and resumes from the same time on Continue.
+fn a_suspended_game_freezes_the_clock(app: &adw::Application) {
+    let window = started_game(app);
+    let widgets = window.widgets();
+    window.present();
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), || window.width()
+            > 0),
+        "window was not allocated"
+    );
+
+    let _ = gtk::prelude::WidgetExt::activate_action(&window, "win.how-to-play", None);
+    assert_eq!(
+        widgets
+            .stack
+            .visible_child_name()
+            .expect("the stack has a visible child")
+            .as_str(),
+        "welcome"
+    );
+    let paused = widgets
+        .timer
+        .remaining()
+        .expect("the clock is running while suspended");
+
+    // Give a running clock time to leak, then check it did not.
+    std::thread::sleep(Duration::from_millis(250));
+    let later = widgets
+        .timer
+        .remaining()
+        .expect("the clock is running while suspended");
+    assert!(
+        paused.saturating_sub(later) < Duration::from_millis(100),
+        "the clock ran while the game was suspended ({paused:?} -> {later:?})"
+    );
+
+    widgets.btn_start.emit_clicked(); // Continue
+    std::thread::sleep(Duration::from_millis(250));
+    let resumed = widgets
+        .timer
+        .remaining()
+        .expect("the clock is running after Continue");
+    assert!(
+        resumed < later,
+        "the clock did not resume after Continue ({later:?} -> {resumed:?})"
+    );
+
+    window.close();
 }
 
 /// The burger menu's Music toggle mutes the background music — and
@@ -992,6 +1361,14 @@ fn walking_away_keeps_the_last_correct_prize(app: &adw::Application) {
     window.use_fifty_fifty_lifeline();
     window.use_call_lifeline();
 
+    // The walk-away button is an icon, so its meaning lives in the
+    // tooltip.
+    assert_eq!(
+        widgets.btn_walk_away.tooltip_text().as_deref(),
+        Some("Walk Away"),
+        "the walk-away tooltip is missing"
+    );
+
     widgets.btn_walk_away.emit_clicked();
 
     assert_eq!(window.state().borrow().phase(), Phase::WalkedAway);
@@ -1301,6 +1678,17 @@ fn long_questions_grow_their_box(app: &adw::Application) {
         design_height,
     );
 
+    // A visible lifeline answer rides above the growing question
+    // instead of being covered by it.
+    widgets.btn_call.emit_clicked();
+    wait_until(Instant::now() + Duration::from_millis(300), || false);
+    let lifeline = widgets.lbl_lifeline_answer.allocation();
+    let question = widgets.lbl_question.allocation();
+    assert!(
+        lifeline.y() + lifeline.height() <= question.y(),
+        "the growing question covers the lifeline answer"
+    );
+
     window.close();
 }
 
@@ -1401,11 +1789,13 @@ fn tall_window_switches_to_the_portrait_layout(app: &adw::Application) {
     wait_until(Instant::now() + Duration::from_secs(5), || {
         window.width() >= 1298
     });
-    let portrait =
-        Widgets::is_portrait(widgets.board.width() as f64, widgets.board.height() as f64);
-    if !portrait {
-        // The window manager clamped the window into landscape; the
-        // portrait checks do not apply here.
+    // The layout switches with hysteresis: only a board that is
+    // clearly taller than wide gets the portrait design. A window
+    // manager may clamp the height to its work area, so when the
+    // resulting board is not clearly portrait the checks do not
+    // apply here (the mode follows the layout's decision).
+    wait_until(Instant::now() + Duration::from_millis(300), || false);
+    if !widgets.portrait_mode() {
         window.close();
         return;
     }
@@ -1413,7 +1803,7 @@ fn tall_window_switches_to_the_portrait_layout(app: &adw::Application) {
     let scale_matches = || {
         let width = widgets.board.width() as f64;
         let height = widgets.board.height() as f64;
-        let scale = Widgets::uniform_scale(width, height, Widgets::is_portrait(width, height));
+        let scale = Widgets::uniform_scale(width, height, widgets.portrait_mode());
         (window.font_scale() - scale).abs() < 0.01
     };
     assert!(
@@ -1432,6 +1822,231 @@ fn tall_window_switches_to_the_portrait_layout(app: &adw::Application) {
         "portrait layout is not lifelines / question / answers"
     );
 
+    window.close();
+}
+
+/// Resizing near the square boundary must not flip the board design
+/// back and forth: the layout sticks until the window is clearly the
+/// other shape. Real snapped shapes are far beyond the margin, so
+/// the portrait design still serves them.
+fn resize_near_the_square_boundary_flips_once(app: &adw::Application) {
+    let layout = BoardLayout::new();
+
+    // The default window is landscape; a near-square board keeps it.
+    assert!(
+        !layout.decide(1298.0, 673.0),
+        "default board should be landscape"
+    );
+    assert!(
+        !layout.decide(800.0, 750.0),
+        "near-square board should keep the landscape design"
+    );
+    // A clearly tall board (the shape of a half-width snap) flips.
+    assert!(
+        layout.decide(700.0, 900.0),
+        "clearly tall board should switch to portrait"
+    );
+    // Back to near-square: the portrait design sticks.
+    assert!(
+        layout.decide(800.0, 750.0),
+        "near-square board should keep the portrait design"
+    );
+    // Only a clearly wide board flips back.
+    assert!(
+        !layout.decide(1000.0, 700.0),
+        "clearly wide board should switch back to landscape"
+    );
+
+    // A near-square window keeps the landscape design: before the
+    // hysteresis, crossing the raw square boundary flipped it.
+    let window = millionaire_quiz::activate(app);
+    window.set_default_size(750, 700);
+    window.present();
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), || window.width()
+            > 0),
+        "window was not allocated"
+    );
+    wait_until(Instant::now() + Duration::from_millis(300), || false);
+    assert!(
+        !window.widgets().portrait_mode(),
+        "a near-square window flipped the design"
+    );
+    window.close();
+}
+
+/// When the board is taller than the landscape design, the extra
+/// vertical space is distributed the way the show's set is arranged:
+/// The settled board design at the design scale: the question spans
+/// the answer section's width bottom-pinned above the answers, the
+/// ladder and the money counter share the walk-away icon's 15 px
+/// right margin with the ladder ending inline with the answers, the
+/// money counter sits 15 px above the ladder, the clock is centered
+/// on the board, the lifeline message hangs 40 px above the
+/// question, and the timer's label paints over its disc.
+fn the_board_keeps_its_design_geometry(app: &adw::Application) {
+    let window = millionaire_quiz::activate(app);
+    let widgets = window.widgets();
+    widgets.btn_start.emit_clicked();
+    window.present();
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), || window.width()
+            > 0),
+        "window was not allocated"
+    );
+    wait_until(Instant::now() + Duration::from_millis(300), || false);
+
+    // The default window opens at the design scale: the checks pin
+    // the design geometry exactly there (scaling is covered by the
+    // resizing scenarios).
+    if (window.font_scale() - 1.0).abs() >= 0.01 {
+        window.close();
+        return;
+    }
+
+    fn right(widget: &impl IsA<gtk::Widget>) -> i32 {
+        widget.allocation().x() + widget.allocation().width()
+    }
+    fn bottom(widget: &impl IsA<gtk::Widget>) -> i32 {
+        widget.allocation().y() + widget.allocation().height()
+    }
+
+    // The question spans the answer section's width, bottom-pinned
+    // 16 px above the first answer row.
+    let question = widgets.lbl_question.allocation();
+    assert_eq!(question.x(), 42, "the question lost its left edge");
+    assert_eq!(question.width(), 990, "the question lost its width");
+    assert_eq!(
+        bottom(&widgets.lbl_question),
+        504,
+        "the question lost its bottom edge"
+    );
+
+    // The ladder shares the icon's 15 px right margin and ends
+    // inline with the answers' bottom.
+    assert_eq!(
+        right(widgets.ladder_box()),
+        1283,
+        "the ladder lost its right margin"
+    );
+    assert_eq!(
+        bottom(widgets.ladder_box()),
+        652,
+        "the ladder lost the answer alignment"
+    );
+    assert_eq!(
+        bottom(&widgets.answer_buttons[2]),
+        652,
+        "the bottom answer row moved"
+    );
+
+    // The money counter sits 15 px above the ladder's top.
+    assert_eq!(bottom(&widgets.lbl_money), 137, "the money counter moved");
+
+    // The walk-away icon hugs the top right corner.
+    let icon = widgets.btn_walk_away.allocation();
+    assert_eq!(
+        right(&widgets.btn_walk_away),
+        1283,
+        "the icon lost its right margin"
+    );
+    assert_eq!(icon.y(), 15, "the icon lost its top margin");
+    assert_eq!(icon.width(), 26, "the icon lost its size");
+
+    // The clock is centered on the board.
+    assert_eq!(
+        widgets.timer.widget().allocation().x(),
+        607,
+        "the clock lost its center"
+    );
+
+    // The lifeline message hangs 40 px above the question's top.
+    widgets.btn_call.emit_clicked();
+    wait_until(Instant::now() + Duration::from_millis(300), || false);
+    assert_eq!(
+        bottom(&widgets.lbl_lifeline_answer),
+        374,
+        "the lifeline message lost its anchor"
+    );
+
+    // The timer's drawing area is the main child and the label the
+    // overlay, so the disc behind the number never tints it.
+    let timer_main = widgets
+        .timer
+        .widget()
+        .first_child()
+        .expect("the timer has a main child");
+    assert!(
+        timer_main.is::<gtk::DrawingArea>(),
+        "the timer's stacking order changed"
+    );
+
+    window.close();
+}
+
+/// the top strip anchors to the top, the answers keep the bottom,
+/// and the ladder stretches between.
+fn a_taller_window_keeps_sections_at_their_edges(app: &adw::Application) {
+    let window = millionaire_quiz::activate(app);
+    window.widgets().btn_start.emit_clicked();
+    window.set_default_size(1298, 900);
+    window.present();
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), || window.width()
+            > 0),
+        "window was not allocated"
+    );
+    wait_until(Instant::now() + Duration::from_millis(300), || false);
+
+    let widgets = window.widgets();
+    let scale = window.font_scale();
+    let extra = (widgets.board.height() as f64 - 673.0 * scale).round() as i32;
+
+    // The top strip stays at the design top (y 40).
+    assert_eq!(
+        widgets.btn_fifty_fifty.allocation().y(),
+        (40.0 * scale).round() as i32,
+        "the top strip drifted with the extra space"
+    );
+    // The first answer row keeps the design bottom (y 520 + extra).
+    assert_eq!(
+        widgets.answer_buttons[0].allocation().y(),
+        (520.0 * scale).round() as i32 + extra,
+        "the answers did not keep the bottom"
+    );
+    // The ladder stretches over the extra space (design height 500).
+    assert_eq!(
+        widgets.ladder_box().allocation().height(),
+        (500.0 * scale).round() as i32 + extra,
+        "the ladder did not stretch over the extra space"
+    );
+    window.close();
+}
+
+/// A taller window puts the extra space at the bottom: the board is
+/// anchored to its top edge, so the sections keep their places when
+/// the window grows vertically instead of drifting toward the center.
+fn a_tall_window_anchors_the_board_to_the_top(app: &adw::Application) {
+    let window = millionaire_quiz::activate(app);
+    window.widgets().btn_start.emit_clicked();
+    window.set_default_size(1298, 900);
+    window.present();
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), || window.width()
+            > 0),
+        "window was not allocated"
+    );
+    wait_until(Instant::now() + Duration::from_millis(300), || false);
+
+    // The lifelines sit at their design y (40, scaled) regardless of
+    // the letterbox: top-anchored, not centered.
+    let widgets = window.widgets();
+    let scale = window.font_scale();
+    assert_eq!(
+        widgets.btn_fifty_fifty.allocation().y(),
+        (40.0 * scale).round() as i32,
+        "the board is not anchored to the top edge"
+    );
     window.close();
 }
 

@@ -39,6 +39,23 @@ window {
     color: #e8c34a;
 }
 
+/* The answer clock: the seconds inside the draining ring. The ring
+   itself is drawn by `timer.rs`; the label only carries the text. */
+.timer-label {
+    font-weight: bold;
+    color: #e8c34a;
+}
+
+/* The low-time pulse: `timer.rs` alternates these two shades every
+   half second. */
+.timer-label-low {
+    color: #ff9d8a;
+}
+
+.timer-label-low.timer-label-low-dim {
+    color: #c4534a;
+}
+
 /* Question */
 .question {
     color: white;
@@ -74,11 +91,13 @@ window {
     background-color: rgba(5, 7, 26, 0.5);
 }
 
+/* The panel paddings are scaled with the window by the provider in
+   `widgets.rs`; these are the design-scale fallbacks. */
 .screen-panel {
     background-image: linear-gradient(to bottom, #1c2a52, #0b1330);
     border: 1px solid #c9a33a;
     border-radius: 16px;
-    padding: 48px 64px;
+    padding: 32px 56px;
 }
 
 .welcome-title {
@@ -95,11 +114,12 @@ window {
     font-weight: bold;
 }
 
-/* The gold action buttons: Start and Play Again. */
+/* The gold action buttons: Start and Play Again. The sizing scales
+   with the window via the provider in `widgets.rs`. */
 .btn-gold {
     background-image: linear-gradient(to bottom, #e8b64c 0%, #b67f18 50%, #8a5a08 100%);
     color: #1c1c1c;
-    padding: 8px 40px;
+    padding: 8px 36px;
     min-height: 44px;
 }
 

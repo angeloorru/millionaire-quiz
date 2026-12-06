@@ -4,7 +4,7 @@
 use gtk::glib;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use crate::widgets::Widgets;
 
@@ -21,11 +21,28 @@ pub struct Rect {
 /// The design rectangle in each layout: landscape and portrait.
 pub type DesignRects = (Rect, Rect);
 
+/// How a board child uses the vertical space when the board differs
+/// from the active design.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Vertical {
+    /// Anchored to the design top: the extra space stays below.
+    Top,
+    /// Shifted down with the extra space: keeps the design bottom.
+    Bottom,
+    /// Grows over the extra space (the ladder).
+    Stretch,
+    /// The question: grows upward from its design bottom edge so long
+    /// text fits, and its top edge anchors the lifeline answer.
+    Question,
+    /// The lifeline answer: grows upward, anchored `gap` design px
+    /// above the question's top edge, so a growing question pushes it
+    /// up instead of covering it.
+    AboveQuestion { gap: f64 },
+}
+
 /// A child with its design rectangles, placed at design coordinates
-/// scaled to the board's allocation. The flag marks children that grow
-/// vertically to fit their text (the question, the win message and the
-/// lifeline answer).
-pub(crate) type PlacedChild = (glib::WeakRef<gtk::Widget>, DesignRects, bool);
+/// scaled to the board's allocation (see `Vertical`).
+pub(crate) type PlacedChild = (glib::WeakRef<gtk::Widget>, DesignRects, Vertical);
 
 mod imp {
     use super::*;
@@ -33,6 +50,9 @@ mod imp {
     #[derive(Default)]
     pub struct BoardLayout {
         pub(crate) children: RefCell<Vec<PlacedChild>>,
+        /// The layout the last `decide` settled on: the sticky state
+        /// the hysteresis swings around.
+        pub(crate) portrait: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -44,6 +64,25 @@ mod imp {
 
     impl ObjectImpl for BoardLayout {}
 
+    impl BoardLayout {
+        /// The sticky orientation decision (see the public `decide`):
+        /// the previous layout sticks until the board is clearly the
+        /// other shape, so a resize crossing the square boundary does
+        /// not flip the design frame by frame.
+        pub(crate) fn decide(&self, width: f64, height: f64) -> bool {
+            let was_portrait = self.portrait.get();
+            let portrait = if was_portrait {
+                // Leave the portrait design only when the board is
+                // clearly wider than tall.
+                width <= height + SQUARE_MARGIN
+            } else {
+                height > width + SQUARE_MARGIN
+            };
+            self.portrait.set(portrait);
+            portrait
+        }
+    }
+
     impl LayoutManagerImpl for BoardLayout {
         fn allocate(&self, _widget: &gtk::Widget, width: i32, height: i32, _baseline: i32) {
             // One uniform scale for both axes: scaling x and y
@@ -51,37 +90,82 @@ mod imp {
             // aspect ratio differs from the design (a window snapped
             // to half the screen is much taller than wide, turning
             // circles into eggs). The content keeps the active design
-            // aspect ratio and is centered in the board; the board's
-            // background still fills the window. A board taller than
-            // wide switches to the portrait design, which rearranges
-            // the pieces instead of letterboxing them.
-            let portrait = Widgets::is_portrait(width as f64, height as f64);
+            // aspect ratio; the board's background still fills the
+            // window. A board taller than wide switches to the
+            // portrait design, which rearranges the pieces instead of
+            // letterboxing them; the switch is sticky (see `decide`),
+            // so a resize that crosses the square boundary does not
+            // flip the design frame by frame.
+            let portrait = self.decide(width as f64, height as f64);
             let scale = Widgets::uniform_scale(width as f64, height as f64, portrait);
             let content_w = (Widgets::DESIGN_WIDTH * scale).round() as i32;
             let content_h = (Widgets::design_height(portrait) * scale).round() as i32;
+            // The vertical letterbox, when the board is taller than
+            // the content: the extra space is distributed instead of
+            // left as a band — top children anchor to the design top,
+            // bottom children keep the design bottom, and stretch
+            // children (the ladder) grow over it, so the sections
+            // keep the show's arrangement at any height. The
+            // horizontal letterbox stays centered: the ladder side
+            // keeps the board balanced when the window is wider than
+            // the design.
+            let extra = height - content_h;
             let offset_x = (width - content_w) / 2;
-            let offset_y = (height - content_h) / 2;
-            for (child, (landscape, portrait_rect), grow) in self.children.borrow().iter() {
+            // The question's top edge, computed first: the lifeline
+            // answer anchors to it, so a growing question pushes the
+            // answer up instead of covering it.
+            let question_top = self.children.borrow().iter().find_map(
+                |(child, (landscape, portrait_rect), vertical)| {
+                    if !matches!(vertical, Vertical::Question) {
+                        return None;
+                    }
+                    let rect = if portrait { *portrait_rect } else { *landscape };
+                    let child = child.upgrade()?;
+                    let alloc_w = (rect.width * scale).round() as i32;
+                    let alloc_h = (rect.height * scale).round() as i32;
+                    let (_, natural_h, _, _) = child.measure(gtk::Orientation::Vertical, alloc_w);
+                    let height = natural_h.max(alloc_h);
+                    Some(((rect.y + rect.height) * scale).round() + extra as f64 - height as f64)
+                },
+            );
+            for (child, (landscape, portrait_rect), vertical) in self.children.borrow().iter() {
                 if let Some(child) = child.upgrade() {
                     let rect = if portrait { *portrait_rect } else { *landscape };
                     let alloc_w = (rect.width * scale).round() as i32;
                     let alloc_h = (rect.height * scale).round() as i32;
-                    let (alloc_y, alloc_h) = if *grow {
-                        // Grow upward from the design bottom edge so the
-                        // text always fits inside the box.
-                        let (_, natural_h, _, _) =
-                            child.measure(gtk::Orientation::Vertical, alloc_w);
-                        let height = natural_h.max(alloc_h);
-                        (
-                            ((rect.y + rect.height) * scale).round() as i32 - height,
-                            height,
-                        )
-                    } else {
-                        ((rect.y * scale).round() as i32, alloc_h)
+                    let (alloc_y, alloc_h) = match vertical {
+                        Vertical::Top => ((rect.y * scale).round() as i32, alloc_h),
+                        Vertical::Stretch => ((rect.y * scale).round() as i32, alloc_h + extra),
+                        Vertical::Bottom => ((rect.y * scale).round() as i32 + extra, alloc_h),
+                        Vertical::Question => {
+                            // Grow upward from the design bottom edge
+                            // (shifted by the extra), so the text
+                            // always fits inside the box.
+                            let (_, natural_h, _, _) =
+                                child.measure(gtk::Orientation::Vertical, alloc_w);
+                            let height = natural_h.max(alloc_h);
+                            (
+                                ((rect.y + rect.height) * scale).round() as i32 + extra - height,
+                                height,
+                            )
+                        }
+                        Vertical::AboveQuestion { gap } => {
+                            // Grow upward, anchored `gap` design px
+                            // above the question's top edge.
+                            let (_, natural_h, _, _) =
+                                child.measure(gtk::Orientation::Vertical, alloc_w);
+                            let height = natural_h.max(alloc_h);
+                            let bottom = question_top
+                                .unwrap_or((rect.y + rect.height) * scale + extra as f64);
+                            (
+                                (bottom - gap * scale - height as f64).round() as i32,
+                                height,
+                            )
+                        }
                     };
                     let allocation = gtk::Allocation::new(
                         offset_x + (rect.x * scale).round() as i32,
-                        offset_y + alloc_y,
+                        alloc_y,
                         alloc_w,
                         alloc_h,
                     );
@@ -133,32 +217,85 @@ impl Default for BoardLayout {
     }
 }
 
+/// A window must be this much taller than wide (or wider than tall)
+/// before the board switches designs. Real snapped shapes are far
+/// beyond it (half a monitor is ~1:2), so the margin only absorbs
+/// near-square resizes.
+const SQUARE_MARGIN: f64 = 80.0;
+
 impl BoardLayout {
     pub fn new() -> Self {
         glib::Object::builder().build()
     }
 
+    /// The layout for a board of `width` x `height`: the portrait
+    /// design when the board is clearly taller than wide. The decision
+    /// is sticky around the square boundary — the previous layout
+    /// sticks until the board is clearly the other shape — so dragging
+    /// the window across the boundary does not flip the design back
+    /// and forth frame by frame. Public (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub fn decide(&self, width: f64, height: f64) -> bool {
+        self.imp().decide(width, height)
+    }
+
     /// Place `widget` on the board with its design rectangle in each
     /// layout (landscape and portrait), scaled proportionally with the
-    /// board.
+    /// board and anchored to the design top.
     pub fn add(
         &self,
         board: &impl IsA<gtk::Widget>,
         widget: &impl IsA<gtk::Widget>,
         rects: DesignRects,
     ) {
-        self.add_internal(board, widget, rects, false);
+        self.add_internal(board, widget, rects, Vertical::Top);
     }
 
-    /// Like `add`, but the child grows vertically from its design
-    /// bottom edge so long text fits inside the box.
-    pub fn add_growing(
+    /// Like `add`, but the child keeps the design bottom when the
+    /// board is taller than the design.
+    pub fn add_bottom(
         &self,
         board: &impl IsA<gtk::Widget>,
         widget: &impl IsA<gtk::Widget>,
         rects: DesignRects,
     ) {
-        self.add_internal(board, widget, rects, true);
+        self.add_internal(board, widget, rects, Vertical::Bottom);
+    }
+
+    /// Place the question: it grows upward from its design bottom
+    /// edge so long text fits inside the box, and its top edge is the
+    /// anchor the lifeline answer hangs from.
+    pub fn add_question(
+        &self,
+        board: &impl IsA<gtk::Widget>,
+        widget: &impl IsA<gtk::Widget>,
+        rects: DesignRects,
+    ) {
+        self.add_internal(board, widget, rects, Vertical::Question);
+    }
+
+    /// Like `add_question`, but the child anchors `gap` design px
+    /// above the question's top edge, so a growing question pushes it
+    /// up instead of covering it.
+    pub fn add_above_question(
+        &self,
+        board: &impl IsA<gtk::Widget>,
+        widget: &impl IsA<gtk::Widget>,
+        rects: DesignRects,
+        gap: f64,
+    ) {
+        self.add_internal(board, widget, rects, Vertical::AboveQuestion { gap });
+    }
+
+    /// Like `add`, but the child grows over the extra vertical space
+    /// when the board is taller than the design.
+    pub fn add_stretch(
+        &self,
+        board: &impl IsA<gtk::Widget>,
+        widget: &impl IsA<gtk::Widget>,
+        rects: DesignRects,
+    ) {
+        self.add_internal(board, widget, rects, Vertical::Stretch);
     }
 
     fn add_internal(
@@ -166,13 +303,13 @@ impl BoardLayout {
         board: &impl IsA<gtk::Widget>,
         widget: &impl IsA<gtk::Widget>,
         rects: DesignRects,
-        grow: bool,
+        vertical: Vertical,
     ) {
         widget.set_parent(board);
         let widget: gtk::Widget = widget.clone().upcast();
         self.imp()
             .children
             .borrow_mut()
-            .push((widget.downgrade(), rects, grow));
+            .push((widget.downgrade(), rects, vertical));
     }
 }
