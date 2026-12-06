@@ -28,6 +28,9 @@ pub struct Widgets {
     /// The screen stack: welcome, game, won and lost pages.
     pub stack: gtk::Stack,
     pub board: gtk::Box,
+    /// The header bar above the stack: its measured height tells the
+    /// style scaling how tall the board really is.
+    header: gtk::HeaderBar,
     /// The board's layout manager: `update_font_scale` asks it for
     /// the sticky orientation decision, so the styles always agree
     /// with the geometry.
@@ -75,11 +78,11 @@ pub struct Widgets {
 }
 
 impl Widgets {
-    /// The design size of the game area: the 1298x720 window minus the
-    /// Adwaita header bar, which is 47px tall.
-    /// All coordinates below use this coordinate space and are converted
-    /// to fractions, so the board scales with the window.
-    /// Public (doc-hidden) for the tests.
+    /// The design size of the game area: 1298x673 design pixels, the
+    /// shape the default window opens at (plus the header bar's height
+    /// on top). All coordinates below use this coordinate space and
+    /// are converted to fractions, so the board scales with the
+    /// window. Public (doc-hidden) for the tests.
     #[doc(hidden)]
     pub const DESIGN_WIDTH: f64 = 1298.0;
 
@@ -87,9 +90,6 @@ impl Widgets {
     /// tests.
     #[doc(hidden)]
     pub const DESIGN_HEIGHT: f64 = 673.0;
-
-    /// The height of the Adwaita header bar above the board.
-    pub(crate) const HEADER_HEIGHT: i32 = 47;
 
     /// The design height of the portrait board: the layout used when
     /// the board is taller than wide, the shape a window manager snap
@@ -279,7 +279,13 @@ impl Widgets {
     /// the portrait design when the board is taller than wide.
     pub(crate) fn update_font_scale(&self, window_width: i32, window_height: i32) {
         let board_w = window_width as f64;
-        let board_h = (window_height - Self::HEADER_HEIGHT) as f64;
+        // The board height follows the header bar's real height, not
+        // a fixed assumption: a theme with a taller header bar
+        // shrinks the board, and the styles must know. Measuring
+        // works before the first allocation, so the very first
+        // size_allocate already gets the right scale.
+        let header_h = self.header.measure(gtk::Orientation::Vertical, -1).1;
+        let board_h = (window_height - header_h).max(0) as f64;
         // The layout's sticky decision: the styles follow the same
         // orientation the board allocates with, hysteresis included.
         let portrait = self.layout.decide(board_w, board_h);
@@ -702,6 +708,7 @@ impl Widgets {
         let widgets = Widgets {
             stack,
             board,
+            header,
             layout,
             font_provider,
             font_scale: Cell::new(1.0),
