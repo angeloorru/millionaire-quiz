@@ -18,6 +18,19 @@
     </a>
 </div>
 
+Each GitHub release carries a ready-to-install Flatpak bundle. Download
+the `.flatpak` file and install it with:
+
+```sh
+flatpak install --user millionaire-quiz-vX.Y.Z.flatpak
+```
+
+Remove it again with:
+
+```sh
+flatpak uninstall --user io.github.angeloorru.millionaire-quiz
+```
+
 Millionaire Quiz is a quiz game in the classic TV game show style:
 climb the prize ladder from £100 to £1,000,000 by answering fifteen
 multiple-choice questions, with three lifelines to fall back on and
