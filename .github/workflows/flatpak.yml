@@ -40,9 +40,17 @@ jobs:
           python3 build-aux/flatpak-cargo-generator.py Cargo.lock -o /tmp/cargo-sources.json
           diff -u build-aux/cargo-sources.json /tmp/cargo-sources.json
 
-      # Builds the manifest pinned in build-aux/ (the git source needs
-      # the tag it pins to be pushed). --repo runs the export stage, so
-      # desktop file and metainfo problems fail here, not on Flathub.
+      # Branch and PR builds cannot use the manifest's tag pin: the
+      # release tag only exists after the merge. Point the git source
+      # at the commit being built instead; main and tag builds keep the
+      # tag pin, which the release workflow checks for.
+      - name: Point manifest at the commit being built
+        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
+        run: |
+          sed -i 's|tag: .*|commit: ${{ github.sha }}|' build-aux/io.github.angeloorru.millionaire-quiz.yml
+
+      # --repo runs the export stage, so desktop file and metainfo
+      # problems fail here, not on Flathub.
       - name: Build the flatpak
         run: |
           flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
