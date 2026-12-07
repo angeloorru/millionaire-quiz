@@ -5,12 +5,18 @@
 
 # Millionaire Quiz
 
-<!--<div align="center"> -->
-<!--    <a href="https://flathub.org/apps/io.github.angeloorru.millionaire-quiz"> -->
-<!--        <img src="https://dl.flathub.org/assets/badges/flathub-badge-en.svg" -->
-<!--             width="240px" alt="Download on Flathub" /> -->
-<!--    </a> -->
-<!--</div> -->
+<div align="center">
+    <!-- The Flathub badge once the app is published there:
+    <a href="https://flathub.org/apps/io.github.angeloorru.millionaire-quiz">
+        <img src="https://dl.flathub.org/assets/badges/flathub-badge-en.svg"
+             width="240px" alt="Download on Flathub" />
+    </a>
+    -->
+    <a href="https://github.com/angeloorru/millionaire-quiz/releases/latest">
+        <img src="https://img.shields.io/badge/Download-Flatpak-4a90d9?style=for-the-badge&logo=flatpak&logoColor=white"
+             alt="Download the Flatpak bundle" />
+    </a>
+</div>
 
 Millionaire Quiz is a quiz game in the classic TV game show style:
 climb the prize ladder from £100 to £1,000,000 by answering fifteen
