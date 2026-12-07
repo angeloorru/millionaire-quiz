@@ -43,27 +43,13 @@ milestone = true
 #[test]
 fn embedded_questions_are_consistent() {
     let questions = embedded_questions();
-    assert_eq!(questions.len(), 15);
+    assert_eq!(questions.len(), 80);
 
     for (index, question) in questions.iter().enumerate() {
         if let Err(error) = question.validate() {
             panic!("question {index} is invalid: {error}");
         }
     }
-
-    // The show's safe havens: £1,000 (question 5), £32,000 (question 10)
-    // and £1,000,000 (question 15).
-    let milestones: Vec<usize> = questions
-        .iter()
-        .enumerate()
-        .filter_map(|(index, question)| question.milestone.then_some(index))
-        .collect();
-    assert_eq!(milestones, [4, 9, 14]);
-
-    assert_eq!(
-        questions.last().unwrap().money_earned_if_answered,
-        "£1,000,000"
-    );
 }
 
 #[test]
@@ -311,7 +297,7 @@ fn sorted_names(picked: &[Question]) -> Vec<&str> {
 /// and puts the havens at their fixed rungs.
 #[test]
 fn assign_ladder_stamps_the_show_prizes() {
-    let mut questions = embedded_questions().to_vec();
+    let mut questions = embedded_questions()[..GAME_QUESTION_COUNT].to_vec();
     // Shuffle so the stamps do not line up with the bank's own values.
     questions.rotate_left(3);
     let stamped = assign_ladder(questions);

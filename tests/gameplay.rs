@@ -2,7 +2,9 @@
 //! public API only — the way an external user of the library would.
 
 use gtk::prelude::*;
-use millionaire_quiz::questions::{GAME_QUESTION_COUNT, Question, embedded_questions};
+use millionaire_quiz::questions::{
+    GAME_QUESTION_COUNT, embedded_questions, format_audience_answer,
+};
 use millionaire_quiz::window::{
     BoardLayout, CORRECT_CLASSES, INCORRECT_CLASSES, MillionaireQuizWindow, Phase, Widgets,
     answer_letter, time_limit,
@@ -1729,20 +1731,9 @@ fn ladder_lists_the_fifteen_rungs_with_the_show_prizes(app: &adw::Application) {
     }
 }
 
-/// The question names of an order, sorted: the order-agnostic
-/// fingerprint used by the reshuffle assertions.
-fn sorted_names(order: &[Question]) -> Vec<&str> {
-    let mut names: Vec<&str> = order
-        .iter()
-        .map(|question| question.question.as_str())
-        .collect();
-    names.sort_unstable();
-    names
-}
-
 /// Every game draws its own order from the bank: consecutive games
-/// (Play Again) are permutations of the same fifteen questions, and
-/// they do not all come out in the same order.
+/// (Play Again) are fresh samples of fifteen questions from the full
+/// bank, and they do not all come out in the same order.
 fn each_game_draws_a_fresh_question_order(app: &adw::Application) {
     let window = started_game(app);
     let mut orders = vec![window.state().borrow().game_questions().to_vec()];
@@ -1752,21 +1743,26 @@ fn each_game_draws_a_fresh_question_order(app: &adw::Application) {
         orders.push(window.state().borrow().game_questions().to_vec());
     }
 
-    let mut expected: Vec<&str> = embedded_questions()
+    let bank: std::collections::HashSet<&str> = embedded_questions()
         .iter()
         .map(|question| question.question.as_str())
         .collect();
-    expected.sort_unstable();
     for order in &orders {
         assert_eq!(
-            sorted_names(order),
-            expected,
-            "a game does not play the full bank"
+            order.len(),
+            GAME_QUESTION_COUNT,
+            "a game does not play a full fifteen"
         );
+        for question in order {
+            assert!(
+                bank.contains(question.question.as_str()),
+                "a game plays a question that is not in the bank"
+            );
+        }
     }
 
-    // Five consecutive games in the same order would beat a 1/15!
-    // draw every single time.
+    // Five consecutive games in the same order would be a vanishingly
+    // unlikely draw from a bank this size.
     assert!(
         orders.windows(2).any(|pair| {
             pair[0]
@@ -1978,7 +1974,7 @@ fn call_and_audience_lifelines_show_their_text(app: &adw::Application) {
     );
     assert_eq!(
         widgets.lbl_lifeline_answer.text().as_str(),
-        gq[0].lifeline_audience_answer
+        format_audience_answer(&gq[0].lifeline_audience_answer)
     );
 }
 
@@ -2059,7 +2055,7 @@ fn money_ladder_highlights_the_current_question(app: &adw::Application) {
 
     // The ladder lists the prizes highest first (the questions reversed).
     let is_highlighted = |question_index: usize| {
-        widgets.lbl_ladder.borrow()[embedded_questions().len() - 1 - question_index]
+        widgets.lbl_ladder.borrow()[GAME_QUESTION_COUNT - 1 - question_index]
             .has_css_class("current")
     };
     assert!(is_highlighted(0), "first rung not highlighted at the start");
