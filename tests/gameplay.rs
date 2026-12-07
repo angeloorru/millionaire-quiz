@@ -2,12 +2,38 @@
 //! public API only — the way an external user of the library would.
 
 use gtk::prelude::*;
-use millionaire_quiz::questions::embedded_questions;
+use millionaire_quiz::questions::{embedded_questions, Question, GAME_QUESTION_COUNT};
 use millionaire_quiz::window::{
     answer_letter, time_limit, BoardLayout, MillionaireQuizWindow, Phase, Widgets, CORRECT_CLASSES,
     INCORRECT_CLASSES,
 };
 use std::time::{Duration, Instant};
+
+/// The settings file the game reads: `$XDG_CONFIG_HOME/<application id>/settings.toml`.
+fn settings_path() -> std::path::PathBuf {
+    std::env::var_os("XDG_CONFIG_HOME")
+        .map(std::path::PathBuf::from)
+        .expect("init sets XDG_CONFIG_HOME")
+        .join("io.github.angeloorru.millionaire-quiz")
+        .join("settings.toml")
+}
+
+/// The settings for the bulk of the scenarios: the assertions pin the
+/// canonical £ texts, so the display currency must stay GBP.
+const GBP_SETTINGS: &str = "currency = \"GBP\"\n";
+
+/// Write the currency settings file the next window will load.
+fn write_settings(contents: &str) {
+    let path = settings_path();
+    std::fs::create_dir_all(path.parent().expect("the settings file has a parent"))
+        .expect("could not create the scratch config dir");
+    std::fs::write(&path, contents).expect("could not write the settings file");
+}
+
+/// Remove the currency settings file, leaving the default currency.
+fn remove_settings() {
+    std::fs::remove_file(settings_path()).ok();
+}
 
 fn init() {
     static INIT: std::sync::Once = std::sync::Once::new();
@@ -18,6 +44,12 @@ fn init() {
             "XDG_DATA_HOME",
             std::env::temp_dir().join("millionaire-quiz-test-data"),
         );
+        // Same for the config dir: the tests read and write the
+        // currency settings, and GTK reads its own settings.ini there.
+        std::env::set_var(
+            "XDG_CONFIG_HOME",
+            std::env::temp_dir().join("millionaire-quiz-test-config"),
+        );
         // The tests play the game's sounds; mute them so a test run is
         // silent. The streams still play, only at zero volume.
         std::env::set_var("MILLIONAIRE_QUIZ_SILENT", "1");
@@ -26,6 +58,7 @@ fn init() {
         // The transient "Trying to measure" warnings are filtered by the
         // library (`quiet_transient_measure_warnings`), installed on the
         // first window build.
+        write_settings(GBP_SETTINGS);
     });
 }
 
@@ -41,6 +74,34 @@ fn gameplay_scenarios() {
     // Emit startup so windows can be added without a warning.
     let _ = app.register(gtk::gio::Cancellable::NONE);
 
+    // The currency scenarios run first: they swap the settings file
+    // the later scenarios rely on, so each one restores GBP before
+    // returning.
+    run_scenario(
+        &app,
+        "default_currency_is_usd_without_a_settings_file",
+        default_currency_is_usd_without_a_settings_file,
+    );
+    run_scenario(
+        &app,
+        "invalid_settings_file_falls_back_to_usd",
+        invalid_settings_file_falls_back_to_usd,
+    );
+    run_scenario(
+        &app,
+        "welcome_selector_switches_currency_and_persists",
+        welcome_selector_switches_currency_and_persists,
+    );
+    run_scenario(
+        &app,
+        "how_to_play_documents_currency_and_file_rules",
+        how_to_play_documents_currency_and_file_rules,
+    );
+    run_scenario(
+        &app,
+        "questions_file_button_locks_and_feedback_swaps",
+        questions_file_button_locks_and_feedback_swaps,
+    );
     run_scenario(
         &app,
         "welcome_screen_shows_before_start",
@@ -76,6 +137,11 @@ fn gameplay_scenarios() {
         &app,
         "ladder_lists_the_fifteen_rungs_with_the_show_prizes",
         ladder_lists_the_fifteen_rungs_with_the_show_prizes,
+    );
+    run_scenario(
+        &app,
+        "each_game_draws_a_fresh_question_order",
+        each_game_draws_a_fresh_question_order,
     );
     run_scenario(
         &app,
@@ -306,6 +372,39 @@ fn welcome_panel_fits_the_window_at_any_size(app: &adw::Application) {
         "welcome panel is taller than the board at design scale ({natural} > 673)"
     );
 
+    // The How to Play notes replace the logo row; the panel must fit
+    // the board in that shape too.
+    widgets.set_details_visible(true);
+    let (_, natural, _, _) = widgets
+        .welcome_panel
+        .measure(gtk::Orientation::Vertical, -1);
+    assert!(
+        natural <= 673,
+        "welcome panel with the How to Play notes is taller than the board ({natural} > 673)"
+    );
+    widgets.set_details_visible(false);
+
+    // The import feedback shares the notes' slot; the panel must fit
+    // with it too, and clearing it brings the logo back.
+    widgets.show_feedback(
+        "question 1: the question text is longer than 406 characters\n\
+         question 2: answer C is longer than 38 characters\n\
+         and 3 more",
+        false,
+    );
+    let (_, natural, _, _) = widgets
+        .welcome_panel
+        .measure(gtk::Orientation::Vertical, -1);
+    assert!(
+        natural <= 673,
+        "welcome panel with the import feedback is taller than the board ({natural} > 673)"
+    );
+    widgets.clear_feedback();
+    assert!(
+        widgets.welcome_logo.get_visible(),
+        "the logo does not come back after the feedback"
+    );
+
     let fits = |window: &MillionaireQuizWindow| {
         let widgets = window.widgets();
         let alloc = widgets.welcome_panel.allocation();
@@ -340,6 +439,241 @@ fn welcome_panel_fits_the_window_at_any_size(app: &adw::Application) {
     window.close();
 }
 
+/// Without a settings file the game shows dollars, the fallback
+/// currency, everywhere.
+fn default_currency_is_usd_without_a_settings_file(app: &adw::Application) {
+    remove_settings();
+    let window = MillionaireQuizWindow::new(app);
+    let widgets = window.widgets();
+
+    let rules = widgets.welcome_rules.text();
+    assert!(
+        rules.contains("$1 million"),
+        "rules should be in dollars: {rules}"
+    );
+    assert!(
+        !rules.contains('£'),
+        "rules should not show pounds: {rules}"
+    );
+    assert_eq!(widgets.lbl_money.text().as_str(), "$0");
+    assert_eq!(
+        widgets.walked_away.message.text().as_str(),
+        "You walk away with $0."
+    );
+    assert!(
+        widgets.currency_buttons[2].has_css_class("current"),
+        "the dollar button is active"
+    );
+    assert!(
+        !widgets.currency_buttons[0].has_css_class("current"),
+        "the pound button is not active"
+    );
+
+    widgets.btn_start.emit_clicked();
+    // The ladder is the game's constant: the shuffle picks the
+    // questions, the ladder stays the show's.
+    let ladder = widgets.lbl_ladder.borrow();
+    assert_eq!(ladder[0].text().as_str(), "$1,000,000");
+    drop(ladder);
+    assert_eq!(widgets.lbl_money.text().as_str(), "$0");
+
+    write_settings(GBP_SETTINGS);
+}
+
+/// A settings file the game cannot parse falls back to dollars (with a
+/// warning).
+fn invalid_settings_file_falls_back_to_usd(app: &adw::Application) {
+    write_settings("currency = \"YEN\"\n");
+    let window = MillionaireQuizWindow::new(app);
+    let widgets = window.widgets();
+
+    assert!(widgets.welcome_rules.text().contains("$1 million"));
+    assert!(
+        widgets.currency_buttons[2].has_css_class("current"),
+        "the dollar button is active"
+    );
+
+    write_settings(GBP_SETTINGS);
+}
+
+/// The welcome selector changes the currency everywhere, persists the
+/// choice for the next window, and locks while a game runs.
+fn welcome_selector_switches_currency_and_persists(app: &adw::Application) {
+    write_settings(GBP_SETTINGS);
+    let window = MillionaireQuizWindow::new(app);
+    let widgets = window.widgets();
+
+    // Clicking the already active currency is a no-op.
+    widgets.currency_buttons[0].emit_clicked();
+    assert!(widgets.currency_buttons[0].has_css_class("current"));
+
+    // Switch to euros: the welcome texts, the counter and the
+    // walked-away fallback follow, and the choice is persisted.
+    widgets.currency_buttons[1].emit_clicked();
+    assert!(widgets.welcome_rules.text().contains("€1 million"));
+    assert!(
+        !widgets.welcome_rules.text().contains('£'),
+        "the rules still show pounds"
+    );
+    assert_eq!(widgets.lbl_money.text().as_str(), "€0");
+    assert_eq!(
+        widgets.walked_away.message.text().as_str(),
+        "You walk away with €0."
+    );
+    assert!(widgets.currency_buttons[1].has_css_class("current"));
+    assert!(
+        !widgets.currency_buttons[0].has_css_class("current"),
+        "the pound button is still active"
+    );
+    let saved = std::fs::read_to_string(settings_path()).expect("the settings file exists");
+    assert!(saved.contains("EUR"), "the choice was not saved: {saved}");
+
+    // A new window opens in the saved currency.
+    let window = MillionaireQuizWindow::new(app);
+    let widgets = window.widgets();
+    assert!(
+        widgets.currency_buttons[1].has_css_class("current"),
+        "the new window does not restore the euros"
+    );
+    widgets.btn_start.emit_clicked();
+    // The ladder is the game's constant; the shuffle picks the
+    // questions.
+    assert_eq!(widgets.lbl_ladder.borrow()[0].text().as_str(), "€1,000,000");
+    assert!(
+        !widgets.currency_buttons[1].is_sensitive(),
+        "the selector is not locked during the game"
+    );
+
+    // Mid-game the How to Play page reuses the welcome screen; the
+    // selector stays locked while the game is suspended, and Continue
+    // returns to the board.
+    let _ = gtk::prelude::WidgetExt::activate_action(&window, "win.how-to-play", None);
+    assert_eq!(window.state().borrow().phase(), Phase::Playing);
+    assert!(
+        !widgets.currency_buttons[1].is_sensitive(),
+        "the selector is not locked on the suspended rules page"
+    );
+    widgets.btn_start.emit_clicked();
+    assert_eq!(window.state().borrow().phase(), Phase::Playing);
+
+    // The prizes follow the currency through the game.
+    window.on_correct_answer();
+    assert_eq!(widgets.lbl_money.text().as_str(), "€100");
+    window.on_wrong_answer();
+    assert_eq!(
+        widgets.lost.message.text().as_str(),
+        "Game over. You leave with €0."
+    );
+    assert!(
+        widgets.currency_buttons[1].is_sensitive(),
+        "the selector does not unlock on the lost screen"
+    );
+
+    write_settings(GBP_SETTINGS);
+}
+
+/// The burger menu's How to Play entry adds notes about the currency
+/// choice and the questions file to the rules page; the plain start
+/// page stays clean, and leaving the rules page drops the notes again.
+fn how_to_play_documents_currency_and_file_rules(app: &adw::Application) {
+    let window = MillionaireQuizWindow::new(app);
+    let widgets = window.widgets();
+
+    // The burger menu offers the repository link (not activated here:
+    // it would launch the default browser).
+    assert!(
+        window.has_action("project-repository"),
+        "the repository action is missing from the menu"
+    );
+
+    assert!(
+        !widgets.welcome_details.get_visible(),
+        "the start page shows the How to Play notes"
+    );
+
+    let _ = gtk::prelude::WidgetExt::activate_action(&window, "win.how-to-play", None);
+    assert!(
+        widgets.welcome_details.get_visible(),
+        "the How to Play entry hides the notes"
+    );
+    assert!(
+        !widgets.welcome_logo.get_visible(),
+        "the logo should step aside for the notes"
+    );
+    let details = widgets.welcome_details.text();
+    assert!(
+        details.contains("falls back to dollars"),
+        "the notes do not explain the fallbacks: {details}"
+    );
+
+    // Starting a game drops the notes and brings the logo back.
+    widgets.btn_start.emit_clicked();
+    assert!(
+        !widgets.welcome_details.get_visible(),
+        "the notes follow into the game"
+    );
+    assert!(
+        widgets.welcome_logo.get_visible(),
+        "the logo does not come back after the notes"
+    );
+
+    // Mid-game the How to Play entry shows them again; Continue
+    // hides them.
+    let _ = gtk::prelude::WidgetExt::activate_action(&window, "win.how-to-play", None);
+    assert!(widgets.welcome_details.get_visible());
+    widgets.btn_start.emit_clicked();
+    assert!(
+        !widgets.welcome_details.get_visible(),
+        "the notes stay after Continue"
+    );
+}
+
+/// The questions-file import belongs to the welcome screen: its button
+/// locks with the currency selector during a game, and its feedback
+/// shares the How to Play notes' slot.
+fn questions_file_button_locks_and_feedback_swaps(app: &adw::Application) {
+    let window = MillionaireQuizWindow::new(app);
+    let widgets = window.widgets();
+
+    // The button is sensitive on the welcome screen; no feedback yet.
+    assert!(widgets.btn_questions_file.is_sensitive());
+    assert!(!widgets.welcome_feedback.get_visible());
+
+    // An import result fills the slot: the notes and the logo step
+    // aside, and the classes swap between the outcomes.
+    widgets.show_feedback("Custom questions loaded: 2 questions.", true);
+    assert!(widgets.welcome_feedback.get_visible());
+    assert!(widgets.welcome_feedback.has_css_class("success"));
+    assert!(!widgets.welcome_details.get_visible());
+    assert!(!widgets.welcome_logo.get_visible());
+    widgets.show_feedback("question 0: something is wrong", false);
+    assert!(widgets.welcome_feedback.has_css_class("error"));
+    assert!(
+        !widgets.welcome_feedback.has_css_class("success"),
+        "the success class survives an error"
+    );
+    widgets.clear_feedback();
+    assert!(!widgets.welcome_feedback.get_visible());
+    assert!(widgets.welcome_logo.get_visible());
+
+    // The How to Play notes replace the feedback and vice versa.
+    widgets.show_feedback("question 0: something is wrong", false);
+    let _ = gtk::prelude::WidgetExt::activate_action(&window, "win.how-to-play", None);
+    assert!(widgets.welcome_details.get_visible());
+    assert!(!widgets.welcome_feedback.get_visible());
+    assert!(!widgets.welcome_logo.get_visible());
+
+    // Starting a game locks the import button with the currency
+    // selector; the end screens unlock both again.
+    widgets.btn_start.emit_clicked();
+    assert!(!widgets.btn_questions_file.is_sensitive());
+    assert!(!widgets.currency_buttons[0].is_sensitive());
+    window.on_wrong_answer();
+    assert_eq!(window.state().borrow().phase(), Phase::Lost);
+    assert!(widgets.btn_questions_file.is_sensitive());
+    assert!(widgets.currency_buttons[0].is_sensitive());
+}
+
 /// A fresh window opens on the welcome screen, with no question shown
 /// until Start is pressed.
 fn welcome_screen_shows_before_start(app: &adw::Application) {
@@ -369,9 +703,10 @@ fn welcome_screen_shows_before_start(app: &adw::Application) {
 fn answer_flow_runs_with_real_timers(app: &adw::Application) {
     let window = started_game(app);
     let widgets = window.widgets();
+    let gq = window.state().borrow().game_questions().to_vec();
 
     // Click the correct answer for question 1.
-    let correct = embedded_questions()[0].correct_index();
+    let correct = gq[0].correct_index();
     widgets.answer_buttons[correct].emit_clicked();
     assert!(window.state().borrow().is_locked());
 
@@ -381,10 +716,13 @@ fn answer_flow_runs_with_real_timers(app: &adw::Application) {
         "game did not advance to question 2 within the timer delays"
     );
 
-    assert_eq!(widgets.lbl_money.text().as_str(), "£100");
+    assert_eq!(
+        widgets.lbl_money.text().as_str(),
+        gq[0].money_earned_if_answered.as_str()
+    );
     assert_eq!(
         widgets.lbl_question.text().as_str(),
-        embedded_questions()[1].question
+        gq[1].question.as_str()
     );
     assert!(
         !widgets.answer_buttons[correct].has_css_class("btn-answer-pulse"),
@@ -404,7 +742,8 @@ fn wrong_answer_flow_runs_with_real_timers(app: &adw::Application) {
 
     // Click a wrong answer for question 1; the game must reach the lost
     // screen on its own (the verdict chain runs on real timers).
-    let wrong = (embedded_questions()[0].correct_index() + 1) % 4;
+    let gq = window.state().borrow().game_questions().to_vec();
+    let wrong = (gq[0].correct_index() + 1) % 4;
     widgets.answer_buttons[wrong].emit_clicked();
     assert!(window.state().borrow().is_locked());
 
@@ -420,9 +759,11 @@ fn wrong_answer_flow_runs_with_real_timers(app: &adw::Application) {
 
     widgets.lost.play_again.emit_clicked();
     assert_eq!(window.state().borrow().phase(), Phase::Playing);
-    assert_eq!(
-        widgets.lbl_question.text().as_str(),
-        embedded_questions()[0].question
+    assert!(
+        embedded_questions()
+            .iter()
+            .any(|question| question.question == widgets.lbl_question.text().as_str()),
+        "the fresh game does not show a question from the bank"
     );
     assert!(
         !widgets.answer_buttons[wrong].has_css_class(INCORRECT_CLASSES[wrong]),
@@ -480,7 +821,9 @@ fn activate_sets_up_the_game(app: &adw::Application) {
 
     assert_eq!(
         widgets.lbl_question.text().as_str(),
-        embedded_questions()[0].question
+        window.state().borrow().game_questions()[0]
+            .question
+            .as_str()
     );
 }
 
@@ -547,7 +890,8 @@ fn continuing_after_how_to_play_keeps_the_board(app: &adw::Application) {
 
     widgets.btn_fifty_fifty.emit_clicked(); // hides B and C
     widgets.btn_call.emit_clicked(); // shows the call text
-    let question = &embedded_questions()[0];
+    let gq = window.state().borrow().game_questions().to_vec();
+    let question = &gq[0];
     assert!(widgets.lbl_lifeline_answer.get_visible());
 
     let _ = gtk::prelude::WidgetExt::activate_action(&window, "win.how-to-play", None);
@@ -591,8 +935,9 @@ fn continuing_after_how_to_play_keeps_the_board(app: &adw::Application) {
 fn continuing_after_how_to_play_keeps_the_current_question(app: &adw::Application) {
     let window = started_game(app);
     let widgets = window.widgets();
+    let gq = window.state().borrow().game_questions().to_vec();
 
-    window.on_correct_answer(); // question 2, £100
+    window.on_correct_answer(); // question 2
 
     let _ = gtk::prelude::WidgetExt::activate_action(&window, "win.how-to-play", None);
     widgets.btn_start.emit_clicked(); // Continue
@@ -606,10 +951,13 @@ fn continuing_after_how_to_play_keeps_the_current_question(app: &adw::Applicatio
     drop(state);
     assert_eq!(
         widgets.lbl_question.text().as_str(),
-        embedded_questions()[1].question,
+        gq[1].question.as_str(),
         "Continue did not return to the question in progress"
     );
-    assert_eq!(widgets.lbl_money.text().as_str(), "£100");
+    assert_eq!(
+        widgets.lbl_money.text().as_str(),
+        gq[0].money_earned_if_answered.as_str()
+    );
 }
 
 /// An answer clicked just before How to Play keeps its verdict: the
@@ -618,8 +966,9 @@ fn continuing_after_how_to_play_keeps_the_current_question(app: &adw::Applicatio
 fn a_verdict_pending_during_how_to_play_resolves_after_continue(app: &adw::Application) {
     let window = started_game(app);
     let widgets = window.widgets();
+    let gq = window.state().borrow().game_questions().to_vec();
 
-    let correct = embedded_questions()[0].correct_index();
+    let correct = gq[0].correct_index();
     widgets.answer_buttons[correct].emit_clicked();
     assert!(window.state().borrow().is_locked());
 
@@ -631,10 +980,13 @@ fn a_verdict_pending_during_how_to_play_resolves_after_continue(app: &adw::Appli
         wait_until(Instant::now() + Duration::from_secs(6), advanced),
         "the verdict did not resolve after Continue"
     );
-    assert_eq!(widgets.lbl_money.text().as_str(), "£100");
+    assert_eq!(
+        widgets.lbl_money.text().as_str(),
+        gq[0].money_earned_if_answered.as_str()
+    );
     assert_eq!(
         widgets.lbl_question.text().as_str(),
-        embedded_questions()[1].question
+        gq[1].question.as_str()
     );
 }
 
@@ -665,9 +1017,11 @@ fn how_to_play_after_the_game_ends_starts_a_new_game(app: &adw::Application) {
     assert_eq!(window.state().borrow().phase(), Phase::Playing);
     assert_eq!(window.state().borrow().current_question(), 0);
     assert_eq!(widgets.lbl_money.text().as_str(), "£0");
-    assert_eq!(
-        widgets.lbl_question.text().as_str(),
-        embedded_questions()[0].question
+    assert!(
+        embedded_questions()
+            .iter()
+            .any(|question| question.question == widgets.lbl_question.text().as_str()),
+        "the fresh game does not show a question from the bank"
     );
     for button in &widgets.answer_buttons {
         assert!(button.get_visible(), "a fresh game must show all answers");
@@ -762,6 +1116,8 @@ fn question_timer_follows_the_uk_clock_format(app: &adw::Application) {
 /// Running out of time is a wrong answer: the prize is the highest
 /// cleared safe haven, and the message says the clock ran out.
 fn running_out_of_time_pays_the_cleared_haven(app: &adw::Application) {
+    // The havens are the ladder's fixed positions: £1,000 (question 5)
+    // and £32,000 (question 10).
     let cases = [
         (0, "£0"),       // timed out on question 1: no haven cleared
         (5, "£1,000"),   // cleared the £1,000 haven
@@ -832,7 +1188,8 @@ fn answering_and_walking_away_stop_the_clock(app: &adw::Application) {
     let window = started_game(app);
     let timer = &window.widgets().timer;
 
-    window.on_answer(embedded_questions()[0].correct_index());
+    let correct = window.state().borrow().game_questions()[0].correct_index();
+    window.on_answer(correct);
     assert!(!timer.running(), "clock kept running after an answer");
     assert!(
         !timer.widget().get_visible(),
@@ -1043,7 +1400,7 @@ fn effects_toggle_mutes_only_the_effects(app: &adw::Application) {
 
     // An answer clicked while muted stays silent (its stream is
     // never started), and a restart keeps the mute.
-    let correct = embedded_questions()[0].correct_index();
+    let correct = window.state().borrow().game_questions()[0].correct_index();
     widgets.answer_buttons[correct].emit_clicked();
     assert!(
         !widgets.answer_sound().is_playing(),
@@ -1077,8 +1434,9 @@ fn effects_toggle_mutes_only_the_effects(app: &adw::Application) {
 fn fifty_fifty_hides_exactly_two_wrong_answers(app: &adw::Application) {
     let window = started_game(app);
     let widgets = window.widgets();
+    let gq = window.state().borrow().game_questions().to_vec();
 
-    for (question_index, question) in embedded_questions().iter().enumerate() {
+    for (question_index, question) in gq.iter().enumerate() {
         // Reset the UI to a fresh state for this question.
         for button in &widgets.answer_buttons {
             button.set_visible(true);
@@ -1132,6 +1490,7 @@ fn fifty_fifty_hides_exactly_two_wrong_answers(app: &adw::Application) {
 fn correct_answer_advances_to_next_question(app: &adw::Application) {
     let window = started_game(app);
     let widgets = window.widgets();
+    let gq = window.state().borrow().game_questions().to_vec();
 
     window.on_correct_answer();
 
@@ -1143,15 +1502,15 @@ fn correct_answer_advances_to_next_question(app: &adw::Application) {
     );
     drop(state);
 
-    assert_eq!(widgets.lbl_money.text().as_str(), "£100");
+    assert_eq!(
+        widgets.lbl_money.text().as_str(),
+        gq[0].money_earned_if_answered.as_str()
+    );
     assert_eq!(
         widgets.lbl_question.text().as_str(),
-        embedded_questions()[1].question
+        gq[1].question.as_str()
     );
-    assert_eq!(
-        widgets.answer_labels[2].text().as_str(),
-        embedded_questions()[1].answers[2]
-    );
+    assert_eq!(widgets.answer_labels[2].text().as_str(), gq[1].answers[2]);
 
     for (index, button) in widgets.answer_buttons.iter().enumerate() {
         assert!(
@@ -1195,9 +1554,11 @@ fn play_again_restores_the_board(app: &adw::Application) {
     drop(state);
 
     assert_eq!(widgets.lbl_money.text().as_str(), "£0");
-    assert_eq!(
-        widgets.lbl_question.text().as_str(),
-        embedded_questions()[0].question
+    assert!(
+        embedded_questions()
+            .iter()
+            .any(|question| question.question == widgets.lbl_question.text().as_str()),
+        "the fresh game does not show a question from the bank"
     );
 
     for (index, button) in widgets.answer_buttons.iter().enumerate() {
@@ -1228,7 +1589,8 @@ fn play_again_restores_the_board(app: &adw::Application) {
 
 /// A wrong answer pays the highest cleared safe haven: £0 before
 /// question 5 (the £1,000 haven), £1,000 up to question 10, £32,000
-/// after (the £32,000 haven).
+/// after (the £32,000 haven). The havens are the ladder's fixed
+/// positions.
 fn wrong_answer_pays_the_highest_cleared_haven(app: &adw::Application) {
     let cases = [
         (0, "£0"),       // lost question 1: no haven cleared
@@ -1260,13 +1622,15 @@ fn last_correct_answer_wins(app: &adw::Application) {
     assert!(widgets.lbl_lifeline_answer.get_visible());
 
     let mut state = window.state().borrow_mut();
-    state.set_current_question(embedded_questions().len() - 1);
+    state.set_current_question(GAME_QUESTION_COUNT - 1);
     // In the real flow the answer click has already locked the game.
     state.lock();
     drop(state);
 
     window.on_correct_answer();
 
+    // The win pays the ladder's top rung, whichever question the
+    // shuffle put there.
     assert_eq!(widgets.lbl_money.text().as_str(), "£1,000,000");
     assert_eq!(window.state().borrow().phase(), Phase::Won);
     assert!(
@@ -1306,13 +1670,17 @@ fn last_correct_answer_wins(app: &adw::Application) {
         !window.has_css_class("bg-sparks"),
         "sparkles stayed after the restart"
     );
-    assert_eq!(
-        widgets.lbl_question.text().as_str(),
-        embedded_questions()[0].question
+    assert!(
+        embedded_questions()
+            .iter()
+            .any(|question| question.question == widgets.lbl_question.text().as_str()),
+        "the fresh game does not show a question from the bank"
     );
 }
 
-/// The game plays the full 15-rung show ladder, milestones included.
+/// The game plays the full 15-rung show ladder, milestones included:
+/// the ladder is the game's constant, so it reads the show's prizes
+/// top to bottom whatever order the questions play in.
 fn ladder_lists_the_fifteen_rungs_with_the_show_prizes(app: &adw::Application) {
     let window = started_game(app);
     let state = window.state().borrow();
@@ -1348,6 +1716,55 @@ fn ladder_lists_the_fifteen_rungs_with_the_show_prizes(app: &adw::Application) {
     for (index, (label, prize)) in ladder.iter().zip(expected).enumerate() {
         assert_eq!(label.text().as_str(), prize, "wrong prize on rung {index}");
     }
+}
+
+/// The question names of an order, sorted: the order-agnostic
+/// fingerprint used by the reshuffle assertions.
+fn sorted_names(order: &[Question]) -> Vec<&str> {
+    let mut names: Vec<&str> = order
+        .iter()
+        .map(|question| question.question.as_str())
+        .collect();
+    names.sort_unstable();
+    names
+}
+
+/// Every game draws its own order from the bank: consecutive games
+/// (Play Again) are permutations of the same fifteen questions, and
+/// they do not all come out in the same order.
+fn each_game_draws_a_fresh_question_order(app: &adw::Application) {
+    let window = started_game(app);
+    let mut orders = vec![window.state().borrow().game_questions().to_vec()];
+    for _ in 0..4 {
+        window.on_wrong_answer();
+        window.widgets().lost.play_again.emit_clicked();
+        orders.push(window.state().borrow().game_questions().to_vec());
+    }
+
+    let mut expected: Vec<&str> = embedded_questions()
+        .iter()
+        .map(|question| question.question.as_str())
+        .collect();
+    expected.sort_unstable();
+    for order in &orders {
+        assert_eq!(
+            sorted_names(order),
+            expected,
+            "a game does not play the full bank"
+        );
+    }
+
+    // Five consecutive games in the same order would beat a 1/15!
+    // draw every single time.
+    assert!(
+        orders.windows(2).any(|pair| {
+            pair[0]
+                .iter()
+                .map(|question| question.question.as_str())
+                .ne(pair[1].iter().map(|question| question.question.as_str()))
+        }),
+        "five consecutive games played in the same order"
+    );
 }
 
 /// Walking away keeps the prize of the last correct answer, not the
@@ -1393,9 +1810,11 @@ fn walking_away_keeps_the_last_correct_prize(app: &adw::Application) {
     assert!(!state.is_locked());
     drop(state);
     assert_eq!(widgets.lbl_money.text().as_str(), "£0");
-    assert_eq!(
-        widgets.lbl_question.text().as_str(),
-        embedded_questions()[0].question
+    assert!(
+        embedded_questions()
+            .iter()
+            .any(|question| question.question == widgets.lbl_question.text().as_str()),
+        "the fresh game does not show a question from the bank"
     );
     for button in &widgets.answer_buttons {
         assert!(button.get_visible(), "answer button hidden after restart");
@@ -1440,7 +1859,9 @@ fn walking_away_is_ignored_while_the_game_is_locked(app: &adw::Application) {
     window.state().borrow_mut().unlock();
 }
 
-/// Walking away from the final question keeps the previous prize.
+/// Walking away from the final question keeps the previous prize:
+/// the ladder's second-to-top rung, whichever question the shuffle
+/// put there.
 fn walking_away_before_the_final_question_keeps_500_000(app: &adw::Application) {
     let window = started_game(app);
     window.state().borrow_mut().set_current_question(14);
@@ -1463,7 +1884,7 @@ fn walking_away_after_an_answered_question_is_safe(app: &adw::Application) {
 
     // Play a full verdict chain on the real timers, so its sources
     // fire and destroy themselves.
-    let correct = embedded_questions()[0].correct_index();
+    let correct = window.state().borrow().game_questions()[0].correct_index();
     widgets.answer_buttons[correct].emit_clicked();
     let advanced = || window.state().borrow().current_question() == 1;
     assert!(
@@ -1484,7 +1905,7 @@ fn game_is_locked_until_verdict_is_revealed(app: &adw::Application) {
     let window = started_game(app);
     let widgets = window.widgets();
 
-    let correct = embedded_questions()[0].correct_index();
+    let correct = window.state().borrow().game_questions()[0].correct_index();
     window.on_answer(correct);
     assert!(window.state().borrow().is_locked());
     assert!(widgets.answer_buttons[correct].has_css_class("btn-answer-pulse"));
@@ -1525,6 +1946,7 @@ fn game_is_locked_until_verdict_is_revealed(app: &adw::Application) {
 fn call_and_audience_lifelines_show_their_text(app: &adw::Application) {
     let window = started_game(app);
     let widgets = window.widgets();
+    let gq = window.state().borrow().game_questions().to_vec();
 
     // Click the real buttons, so the click wiring is exercised too.
     widgets.btn_call.emit_clicked();
@@ -1535,7 +1957,7 @@ fn call_and_audience_lifelines_show_their_text(app: &adw::Application) {
     );
     assert_eq!(
         widgets.lbl_lifeline_answer.text().as_str(),
-        embedded_questions()[0].lifeline_call_answer
+        gq[0].lifeline_call_answer
     );
 
     widgets.btn_audience.emit_clicked();
@@ -1545,7 +1967,7 @@ fn call_and_audience_lifelines_show_their_text(app: &adw::Application) {
     );
     assert_eq!(
         widgets.lbl_lifeline_answer.text().as_str(),
-        embedded_questions()[0].lifeline_audience_answer
+        gq[0].lifeline_audience_answer
     );
 }
 
@@ -1567,7 +1989,8 @@ fn each_play_builds_a_fresh_media_stream(app: &adw::Application) {
     );
 
     let first_answer = widgets.answer_sound();
-    window.on_answer(embedded_questions()[0].correct_index());
+    let correct = window.state().borrow().game_questions()[0].correct_index();
+    window.on_answer(correct);
     assert_ne!(
         first_answer,
         widgets.answer_sound(),
@@ -1738,7 +2161,7 @@ fn resizing_rescales_the_board_without_resizing_the_window(app: &adw::Applicatio
     // Answering a question changes the labels; the window size must
     // not follow them (the feedback loop that made the window zoom).
     let (width, height) = (window.width(), window.height());
-    let correct = embedded_questions()[0].correct_index();
+    let correct = window.state().borrow().game_questions()[0].correct_index();
     widgets.answer_buttons[correct].emit_clicked();
     assert!(
         wait_until(Instant::now() + Duration::from_secs(6), || window

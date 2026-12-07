@@ -10,9 +10,12 @@ use adw::subclass::prelude::*;
 use gtk::glib;
 use std::cell::{Cell, RefCell};
 
+use crate::REPOSITORY_URL;
+
 pub use crate::board_layout::BoardLayout;
 pub use crate::game::{time_limit, GameState, Phase, CORRECT_CLASSES, INCORRECT_CLASSES};
 pub use crate::questions::answer_letter;
+pub use crate::settings::{Currency, Settings};
 pub use crate::widgets::Widgets;
 
 mod imp {
@@ -22,6 +25,10 @@ mod imp {
     pub struct MillionaireQuizWindow {
         pub widgets: std::cell::OnceCell<Widgets>,
         pub state: RefCell<GameState>,
+        /// The currency prizes are displayed in: loaded from the
+        /// settings file when the window is built and changed by the
+        /// welcome screen's selector.
+        pub currency: Cell<Currency>,
         /// The window size the last font update was scheduled for.
         last_size: Cell<(i32, i32)>,
         /// The pending verdict timer (see `game.rs::after`), canceled
@@ -44,6 +51,9 @@ mod imp {
         fn constructed(&self) {
             self.parent_constructed();
             let obj = self.obj();
+            // The welcome screen shows the saved currency from the
+            // moment it is built.
+            self.currency.set(Settings::load().currency);
             let widgets = Widgets::build(&obj);
             // The window opens on the welcome screen; the Start button
             // begins the game. The music starts right away.
@@ -102,7 +112,7 @@ mod imp {
 glib::wrapper! {
     pub struct MillionaireQuizWindow(ObjectSubclass<imp::MillionaireQuizWindow>)
         @extends adw::ApplicationWindow, gtk::ApplicationWindow, gtk::Window, gtk::Widget,
-        @implements gtk::gio::ActionGroup, gtk::gio::ActionMap,
+        @implements gtk::Accessible, gtk::gio::ActionGroup, gtk::gio::ActionMap,
                     gtk::Buildable, gtk::ConstraintTarget,
                     gtk::Native, gtk::Root, gtk::ShortcutManager;
 }
@@ -122,6 +132,20 @@ impl MillionaireQuizWindow {
             }
         });
         window.add_action(&how_to_play);
+
+        // The burger menu's "Project repository" entry opens the
+        // repository in the default browser. Under Flatpak the URI
+        // launch goes through the OpenURI portal, so it works
+        // sandboxed.
+        let repository = gtk::gio::SimpleAction::new("project-repository", None);
+        let repository_weak = window.downgrade();
+        repository.connect_activate(move |_, _| {
+            if let Some(window) = repository_weak.upgrade() {
+                let launcher = gtk::UriLauncher::new(REPOSITORY_URL);
+                launcher.launch(Some(&window), gtk::gio::Cancellable::NONE, |_| {});
+            }
+        });
+        window.add_action(&repository);
 
         // The burger menu's Music and Effects toggles: separate, so
         // the background track and the click/tap sounds mute
@@ -177,6 +201,103 @@ impl MillionaireQuizWindow {
             .widgets
             .get()
             .expect("widgets are built in constructed()")
+    }
+
+    /// The currency prizes are displayed in.
+    pub(crate) fn currency(&self) -> Currency {
+        self.imp().currency.get()
+    }
+
+    /// Change the display currency, refresh the visible texts and
+    /// persist the choice. A failed save only warns: the choice still
+    /// applies for this run.
+    pub(crate) fn select_currency(&self, currency: Currency) {
+        if self.currency() == currency {
+            return;
+        }
+        self.imp().currency.set(currency);
+        self.widgets().set_currency(currency);
+        if let Err(error) = (Settings { currency }).save() {
+            eprintln!("Could not save the currency preference: {error}");
+        }
+    }
+
+    /// The start screen's "Questions file…" button: open a GTK file
+    /// dialog and import the picked TOML. Cancelling does nothing.
+    /// Under Flatpak the dialog goes through the XDG document portal,
+    /// so the pick works without any filesystem permissions.
+    pub(crate) fn select_questions_file(&self) {
+        let dialog = Self::questions_file_dialog();
+        let window = self.downgrade();
+        // Keep the dialog alive until the asynchronous pick finishes.
+        let dialog_ref = dialog.clone();
+        dialog.open(
+            Some(self),
+            gtk::gio::Cancellable::NONE,
+            move |result: Result<gtk::gio::File, glib::Error>| {
+                let _keep_alive = &dialog_ref;
+                let Ok(file) = result else { return };
+                if let Some(window) = window.upgrade() {
+                    // The outcome is shown in the feedback label.
+                    let _ = window.import_questions_file(&file);
+                }
+            },
+        );
+    }
+
+    /// The file dialog for a custom questions file: `*.toml` only.
+    fn questions_file_dialog() -> gtk::FileDialog {
+        let dialog = gtk::FileDialog::new();
+        dialog.set_title("Questions file");
+        dialog.set_accept_label(Some("Import"));
+        let filter = gtk::FileFilter::new();
+        filter.set_name(Some("TOML questions files"));
+        filter.add_pattern("*.toml");
+        let filters = gtk::gio::ListStore::new::<gtk::FileFilter>();
+        filters.append(&filter);
+        dialog.set_filters(Some(&filters));
+        dialog.set_default_filter(Some(&filter));
+        dialog
+    }
+
+    /// Read, validate, install and report the picked file. Returns the
+    /// imported count or the errors; the feedback label shows the
+    /// outcome either way. Public (doc-hidden) for the tests: the
+    /// dialog itself cannot be driven headlessly.
+    #[doc(hidden)]
+    pub fn import_questions_file(&self, file: &gtk::gio::File) -> Result<usize, Vec<String>> {
+        let outcome = Self::read_questions_file(file)
+            .and_then(|text| crate::questions::install_user_questions(&text));
+        match &outcome {
+            Ok(count) => self.widgets().show_feedback(
+                &format!("Custom questions loaded: {count} questions."),
+                true,
+            ),
+            Err(errors) => {
+                let mut text = errors
+                    .iter()
+                    .take(2)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                if errors.len() > 2 {
+                    text.push_str(&format!("\nand {} more", errors.len() - 2));
+                }
+                self.widgets().show_feedback(&text, false);
+            }
+        }
+        outcome
+    }
+
+    /// The picked file's contents: read through gio (not a path), so
+    /// Flatpak's document-portal files work.
+    fn read_questions_file(file: &gtk::gio::File) -> Result<String, Vec<String>> {
+        let (contents, _etag) = file
+            .load_contents(gtk::gio::Cancellable::NONE)
+            .map_err(|error| vec![format!("could not read the questions file: {error}")])?;
+        std::str::from_utf8(&contents)
+            .map(str::to_owned)
+            .map_err(|_| vec!["the questions file is not valid UTF-8".to_owned()])
     }
 
     /// The mutable game state (number of the current question, lock

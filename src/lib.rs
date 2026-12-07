@@ -6,6 +6,7 @@
 mod board_layout;
 mod game;
 pub mod questions;
+mod settings;
 mod sound;
 pub mod timer;
 mod widgets;
@@ -17,6 +18,13 @@ use gtk::glib;
 use window::MillionaireQuizWindow;
 
 pub(crate) const APPLICATION_ID: &str = "io.github.angeloorru.millionaire-quiz";
+
+/// The project's repository, linked from the burger menu and the
+/// About dialog.
+pub(crate) const REPOSITORY_URL: &str = "https://github.com/angeloorru/millionaire-quiz";
+
+/// The contact address shown in the About dialog.
+pub(crate) const CONTACT_EMAIL: &str = "angelo.orru@ao-squared.co.uk";
 
 /// The GResource path prefix of the assets compiled in by `build.rs`;
 /// must match `data/resources.gresource.xml`.
@@ -66,6 +74,8 @@ pub fn build_app_with_id(application_id: &str) -> adw::Application {
                 .application_icon("millionaire-quiz")
                 .version(env!("CARGO_PKG_VERSION"))
                 .license_type(gtk::License::Gpl20)
+                .website(REPOSITORY_URL)
+                .copyright(format!("© 2026 Angelo Orru · {CONTACT_EMAIL}"))
                 .developers(vec!["Angelo Orru"])
                 .build();
             about.present(app.active_window().as_ref());
