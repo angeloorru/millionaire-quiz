@@ -1,15 +1,15 @@
 # A valid test file for the UI rendering: long texts within the rules.
-# Import it with the "Import questions" button and play — watch how
+# Import it with the "Import questions" button and play - watch how
 # the question box grows, how the answer buttons show long answers,
 # and how the lifeline boxes break the text.
 #
-#   question 1 — modern style: long question, answers at the 38-character
+#   question 1 - modern style: long question, answers at the 38-character
 #                cap, long call answer written as a plain string (no \n
 #                anywhere), audience answer on one line (split
 #                automatically)
-#   question 2 — legacy style: the same lifeline texts written with
+#   question 2 - legacy style: the same lifeline texts written with
 #                literal \n, which still renders as line breaks
-#   question 3 — a question with \n inside the question text
+#   question 3 - a question with \n inside the question text
 #
 # No prize fields anywhere: the game assigns the show's ladder.
 

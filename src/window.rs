@@ -69,7 +69,7 @@ mod imp {
         /// The window's natural size is the design size, so it opens
         /// unscaled. The children scale with the allocation, so their
         /// natural sizes (which grow with the scaled fonts) must not
-        /// feed back into the window's size negotiation — that would
+        /// feed back into the window's size negotiation - that would
         /// make the window resize itself whenever the fonts are
         /// rescaled or the question changes, zooming forever.
         ///
@@ -77,7 +77,7 @@ mod imp {
         /// window manager clamps a side snap to the minimum, and a
         /// minimum at the design width makes a right snap keep the
         /// design width while anchoring the window's left edge at the
-        /// half-monitor mark — pushing the window's right edge (and
+        /// half-monitor mark - pushing the window's right edge (and
         /// the header bar's menu button) off the monitor. A smaller
         /// minimum lets the snap resize the window, and the board
         /// letterboxes the content.
@@ -174,7 +174,7 @@ impl MillionaireQuizWindow {
 
     /// A stateful toggle action for the burger menu's sound entries:
     /// `apply` receives the window and the requested state. Disabled
-    /// until the game starts — `set_phase` enables the entries during
+    /// until the game starts - `set_phase` enables the entries during
     /// play.
     fn add_sound_toggle(
         window: &Self,

@@ -1,9 +1,12 @@
 //! The questions and the bank that provides them: the user's file in
 //! the data directory, or the packaged TOML resource compiled into
-//! the binary — whichever is the first that parses.
+//! the binary - whichever is the first that parses. Games draw through
+//! a no-repeat cycle (see `draw_game_questions`) whose history is
+//! saved next to the questions file.
 
 use gtk::glib;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::io::Write;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
@@ -53,7 +56,7 @@ pub const GAME_QUESTION_COUNT: usize = 15;
 
 /// The show's prize ladder, easiest first. The game owns the ladder:
 /// questions drawn for a game are stamped with these prizes by
-/// position, so the ladder is always this one — the file's own prize
+/// position, so the ladder is always this one - the file's own prize
 /// values are never used.
 pub const LADDER_PRIZES: [&str; GAME_QUESTION_COUNT] = [
     "£100",
@@ -82,8 +85,8 @@ pub const MILESTONE_POSITIONS: [usize; 3] = [4, 9, 14];
 const MAX_QUESTION_CHARS: usize = 406;
 
 /// The longest answer: the answer buttons do not wrap, so longer texts
-/// would clip. 38 characters — the length of "Answer one is
-/// deliberately long so you" — is the longest that sits comfortably.
+/// would clip. 38 characters - the length of "Answer one is
+/// deliberately long so you" - is the longest that sits comfortably.
 const MAX_ANSWER_CHARS: usize = 38;
 
 /// The longest lifeline text: the lifeline box is compact (a couple
@@ -159,7 +162,7 @@ impl Question {
             return Err("the money has no number right after the currency symbol".to_owned());
         }
         // And it stays a number: digits, thousands separators and
-        // spaces only — `£100A` or `£100 (shared)` are not prizes.
+        // spaces only - `£100A` or `£100 (shared)` are not prizes.
         if !self
             .money_earned_if_answered
             .chars()
@@ -199,7 +202,7 @@ impl Question {
             ));
         }
         // The audience answer follows the show's format: a header and
-        // four A-D entries with numbers, written on one line — the game
+        // four A-D entries with numbers, written on one line - the game
         // breaks them into lines itself, so the file never needs `\n`.
         let seen = audience_entry_letters(&self.lifeline_audience_answer);
         if let Some(letter) = ['A', 'B', 'C', 'D']
@@ -295,13 +298,92 @@ pub(crate) fn questions() -> Vec<Question> {
     bank().get_or_insert_with(load_bank).clone()
 }
 
+/// The persisted no-repeat history: the question texts played so far
+/// in the current cycle. Stored as TOML next to the questions file, so
+/// the no-repeat guarantee survives restarts.
+#[derive(Default, Deserialize, Serialize)]
+struct PlayHistory {
+    #[serde(default)]
+    played: Vec<String>,
+}
+
+/// The questions played in the current cycle, loaded lazily from the
+/// play-history file and written back after each game. Like the bank,
+/// the GTK thread is the only user, so a plain mutex is enough.
+static PLAYED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+
+fn played() -> MutexGuard<'static, Option<HashSet<String>>> {
+    PLAYED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// The play history file: `~/.local/share/<application id>/play-history.toml`,
+/// next to the user's questions file.
+fn play_history_path() -> PathBuf {
+    glib::user_data_dir()
+        .join(APPLICATION_ID)
+        .join("play-history.toml")
+}
+
+/// Read the play history from `path`; a missing file and an invalid
+/// one are both errors - the caller decides the fallback. Public
+/// (doc-hidden) for the tests.
+#[doc(hidden)]
+pub fn load_play_history_from(path: &Path) -> Result<HashSet<String>, String> {
+    let contents = std::fs::read_to_string(path)
+        .map_err(|error| format!("could not read {}: {error}", path.display()))?;
+    let history: PlayHistory = toml::from_str(&contents)
+        .map_err(|error| format!("could not parse {}: {error}", path.display()))?;
+    Ok(history.played.into_iter().collect())
+}
+
+/// Write `played` to `path` atomically (temp file + rename), sorted so
+/// the file is stable and readable. Public (doc-hidden) for the tests.
+#[doc(hidden)]
+pub fn save_play_history_to(path: &Path, played: &HashSet<String>) -> Result<(), String> {
+    let mut played: Vec<String> = played.iter().cloned().collect();
+    played.sort_unstable();
+    let contents = toml::to_string(&PlayHistory { played })
+        .map_err(|error| format!("could not serialise the play history: {error}"))?;
+    write_text_file(path, &contents)
+}
+
+/// The saved play history: an empty set on first run and when the file
+/// is missing or invalid (a warning is printed in the latter case).
+fn load_play_history() -> HashSet<String> {
+    let path = play_history_path();
+    if !path.exists() {
+        return HashSet::new();
+    }
+    match load_play_history_from(&path) {
+        Ok(played) => played,
+        Err(error) => {
+            eprintln!("Ignoring the play history {}: {error}", path.display());
+            HashSet::new()
+        }
+    }
+}
+
+/// Save the play history; a failure is printed and does not stop the
+/// game - the guarantee then only covers the current session.
+fn save_play_history(played: &HashSet<String>) {
+    if let Err(error) = save_play_history_to(&play_history_path(), played) {
+        eprintln!("Could not save the play history: {error}");
+    }
+}
+
 /// Re-read the user file and replace the cached bank; returns the new
-/// count. Public (doc-hidden) for the tests.
+/// count. The play history is cleared too: a new bank starts a new
+/// cycle, and the old history names questions that may no longer
+/// exist. Public (doc-hidden) for the tests.
 #[doc(hidden)]
 pub fn reload_questions() -> usize {
     let questions = load_bank();
     let count = questions.len();
     *bank() = Some(questions);
+    *played() = Some(HashSet::new());
+    let _ = std::fs::remove_file(play_history_path());
     count
 }
 
@@ -315,7 +397,7 @@ pub fn user_questions_path() -> PathBuf {
 }
 
 /// The questions in the user's file, or `None` when it is missing or
-/// invalid — a warning is printed in the latter case.
+/// invalid - a warning is printed in the latter case.
 fn user_file_questions() -> Option<Vec<Question>> {
     let path = user_questions_path();
     match load_questions_from_path(&path) {
@@ -341,9 +423,18 @@ pub fn load_questions_from_path(path: &Path) -> Result<Vec<Question>, String> {
 }
 
 /// The questions for one game, drawn from the loaded bank and stamped
-/// with the standard ladder.
+/// with the standard ladder. The draw honours the no-repeat cycle (see
+/// `draw_game_questions`): a question plays again only after most of
+/// the bank has been seen, and the cycle is saved so the guarantee
+/// survives restarts.
 pub(crate) fn game_questions() -> Vec<Question> {
-    assign_ladder(pick_questions(&questions(), GAME_QUESTION_COUNT))
+    let pool = questions();
+    let mut guard = played();
+    let seen = guard.get_or_insert_with(load_play_history);
+    let (picked, history) = draw_game_questions(&pool, GAME_QUESTION_COUNT, seen);
+    *seen = history;
+    save_play_history(seen);
+    assign_ladder(picked)
 }
 
 /// Stamp the ladder onto the picked questions by position: question 1
@@ -360,10 +451,10 @@ pub fn assign_ladder(mut picked: Vec<Question>) -> Vec<Question> {
 }
 
 /// Pick `count` questions from `pool` for one game and shuffle them:
-/// every game — including Play Again — draws a fresh random selection
-/// in a fresh random order, so no two games play alike. Pools of
-/// `count` or fewer play in full, shuffled. Public (doc-hidden) for
-/// the tests.
+/// a fresh random selection in a fresh random order. Pools of `count`
+/// or fewer play in full, shuffled. The no-repeat cycle (see
+/// `draw_game_questions`) wraps this sampling. Public (doc-hidden)
+/// for the tests.
 #[doc(hidden)]
 pub fn pick_questions(pool: &[Question], count: usize) -> Vec<Question> {
     let mut picked = if pool.len() <= count {
@@ -381,13 +472,73 @@ pub fn pick_questions(pool: &[Question], count: usize) -> Vec<Question> {
             .map(|&index| pool[index].clone())
             .collect()
     };
-    // A full Fisher-Yates shuffle of the picked set: the game order is
-    // as random as the selection.
-    for i in (1..picked.len()).rev() {
-        let j = glib::random_int_range(0, (i + 1) as i32) as usize;
-        picked.swap(i, j);
-    }
+    shuffle(&mut picked);
     picked
+}
+
+/// A full Fisher-Yates shuffle of `questions` in place: the game order
+/// is as random as the selection.
+fn shuffle(questions: &mut [Question]) {
+    for i in (1..questions.len()).rev() {
+        let j = glib::random_int_range(0, (i + 1) as i32) as usize;
+        questions.swap(i, j);
+    }
+}
+
+/// Draw `count` questions for one game, honouring the no-repeat cycle:
+/// questions played earlier in the cycle (the `played` set) are left
+/// out until fewer than `count` unseen questions remain. Then the
+/// unseen ones all play, the rest of the game tops up from the whole
+/// bank, and the cycle restarts with this game's questions - so a
+/// question can only play again after most of the bank has been seen.
+/// A bank of `count` or fewer plays in full every game. Returns the
+/// picked questions (unstamped) and the updated cycle history. Public
+/// (doc-hidden) for the tests.
+#[doc(hidden)]
+pub fn draw_game_questions(
+    pool: &[Question],
+    count: usize,
+    played: &HashSet<String>,
+) -> (Vec<Question>, HashSet<String>) {
+    let mut history = played.clone();
+    // A replaced bank can invalidate the history: forget the questions
+    // an import removed, so they never leak back into the saved file.
+    history.retain(|text| pool.iter().any(|question| &question.question == text));
+
+    let unseen: Vec<Question> = pool
+        .iter()
+        .filter(|question| !history.contains(&question.question))
+        .cloned()
+        .collect();
+
+    let mut new_cycle = false;
+    let picked = if unseen.len() >= count {
+        pick_questions(&unseen, count)
+    } else if pool.len() <= count {
+        // A bank that small plays in full every game: there is no
+        // wider selection to cycle through.
+        pick_questions(pool, count)
+    } else {
+        // The bank is running out of unseen questions: play them all
+        // and top the game up from the rest of the bank. Repeats can
+        // begin again from here - this game starts a new cycle.
+        new_cycle = true;
+        let mut picked = unseen;
+        let rest: Vec<Question> = pool
+            .iter()
+            .filter(|question| !picked.iter().any(|kept| kept.question == question.question))
+            .cloned()
+            .collect();
+        picked.extend(pick_questions(&rest, count - picked.len()));
+        shuffle(&mut picked);
+        picked
+    };
+
+    if new_cycle {
+        history.clear();
+    }
+    history.extend(picked.iter().map(|question| question.question.clone()));
+    (picked, history)
 }
 
 /// Parse the TOML question set and check every question, collecting
@@ -447,9 +598,9 @@ pub fn collect_questions_errors(text: &str) -> Vec<String> {
 }
 
 /// Write `text` to `path` atomically (temp file + rename), creating
-/// the parent directory. The questions file is data, not a secret, so
-/// the mode is 0644.
-fn write_questions_file(path: &Path, text: &str) -> Result<(), String> {
+/// the parent directory. The file is data, not a secret, so the mode
+/// is 0644.
+fn write_text_file(path: &Path, text: &str) -> Result<(), String> {
     let parent = path.parent().unwrap_or(Path::new("."));
     std::fs::create_dir_all(parent)
         .map_err(|error| format!("could not create {}: {error}", parent.display()))?;
@@ -481,7 +632,7 @@ fn write_questions_file(path: &Path, text: &str) -> Result<(), String> {
 #[doc(hidden)]
 pub fn install_user_questions_at(text: &str, path: &Path) -> Result<usize, Vec<String>> {
     let questions = parse_questions(text)?;
-    write_questions_file(path, text).map_err(|error| vec![error])?;
+    write_text_file(path, text).map_err(|error| vec![error])?;
     Ok(questions.len())
 }
 
@@ -499,7 +650,7 @@ pub fn install_user_questions(text: &str) -> Result<usize, Vec<String>> {
 /// The questions compiled into the binary: the packaged `questions.toml`
 /// resource. Public (doc-hidden) for the tests; the game plays these
 /// when no valid user file exists. A missing or invalid packaged file
-/// is a build defect — the tests load it, so it cannot ship broken.
+/// is a build defect - the tests load it, so it cannot ship broken.
 pub fn embedded_questions() -> &'static [Question] {
     static PACKAGED: LazyLock<Vec<Question>> = LazyLock::new(|| {
         crate::register_resources();

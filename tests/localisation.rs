@@ -4,7 +4,7 @@
 //!
 //! This lives in its own file so it runs in its own process: the
 //! question bank is loaded lazily on the first game start (an import
-//! can reload it — these tests do not), so the questions and the
+//! can reload it - these tests do not), so the questions and the
 //! settings must be in place before the first game starts.
 
 use gtk::prelude::*;
@@ -63,7 +63,7 @@ fn settings_path(root: &Path) -> PathBuf {
 }
 
 /// Two questions written with a mix of currency symbols in their
-/// texts (the file has no prize fields at all — the game assigns the
+/// texts (the file has no prize fields at all - the game assigns the
 /// ladder). One answer carries an unsupported symbol. Whatever the
 /// selected currency, every supported symbol must follow it and the
 /// ¥ must stay as written.
@@ -85,7 +85,7 @@ lifeline_call_answer = \"Go with €2,000.\"
 lifeline_audience_answer = \"The audience votes for $2,000: A: 0% B: 100% C: 0% D: 0%\"
 ";
 
-/// The whole question data — question, answers, lifelines and prizes —
+/// The whole question data: question, answers, lifelines and prizes,
 /// is shown in the selected currency, whichever of the supported
 /// symbols the file uses, and the user's file is never rewritten.
 #[test]

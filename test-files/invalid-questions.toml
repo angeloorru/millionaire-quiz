@@ -3,26 +3,26 @@
 # with the "Import questions" button and the start screen lists the
 # first two problems plus how many more there are.
 #
-#   question 0  — the question text is empty
-#   question 1  — the question text is longer than 406 characters
-#   question 2  — an answer is empty
-#   question 3  — answer C is longer than 80 characters
-#   question 4  — the correct answer E is not A-D
-#   question 5  — the money does not start with a supported symbol
-#   question 6  — the money does not start with a supported symbol (¥)
-#   question 7  — the money has no number right after the symbol (£)
-#   question 8  — the money is not a number (£100A)
-#   question 9  — the 50/50 lifeline hides the same answer twice
-#   question 10 — the 50/50 lifeline hides invalid answer E
-#   question 11 — the 50/50 lifeline hides the correct answer
-#   question 12 — a lifeline answer is empty (call)
-#   question 13 — a lifeline answer is empty (audience)
-#   question 14 — the call lifeline text is longer than 120 characters
-#   question 15 — the audience lifeline text is longer than 120 characters
-#   question 16 — the audience answer has no A entry (plain sentence)
-#   question 17 — the audience answer has no A entry (percent junk)
-#   question 18 — the audience answer has no A entry (entry without a number)
-#   question 19 — the audience answer has no D entry (three entries only)
+#   question 0  - the question text is empty
+#   question 1  - the question text is longer than 406 characters
+#   question 2  - an answer is empty
+#   question 3  - answer C is longer than 80 characters
+#   question 4  - the correct answer E is not A-D
+#   question 5  - the money does not start with a supported symbol
+#   question 6  - the money does not start with a supported symbol (¥)
+#   question 7  - the money has no number right after the symbol (£)
+#   question 8  - the money is not a number (£100A)
+#   question 9  - the 50/50 lifeline hides the same answer twice
+#   question 10 - the 50/50 lifeline hides invalid answer E
+#   question 11 - the 50/50 lifeline hides the correct answer
+#   question 12 - a lifeline answer is empty (call)
+#   question 13 - a lifeline answer is empty (audience)
+#   question 14 - the call lifeline text is longer than 120 characters
+#   question 15 - the audience lifeline text is longer than 120 characters
+#   question 16 - the audience answer has no A entry (plain sentence)
+#   question 17 - the audience answer has no A entry (percent junk)
+#   question 18 - the audience answer has no A entry (entry without a number)
+#   question 19 - the audience answer has no D entry (three entries only)
 
 [[questions]]
 question = ""

@@ -1,4 +1,4 @@
-//! Millionaire Quiz — a quiz game for GTK.
+//! Millionaire Quiz - a quiz game for GTK.
 //!
 //! This crate is the game library, used by the `millionaire-quiz` binary and
 //! by the integration tests in `tests/`.
@@ -137,7 +137,7 @@ pub(crate) fn ensure_resources_registered() {
 /// scaled styles refresh when the window size changes, but the widget
 /// size caches can lag one frame behind a resize (notably when
 /// unmaximizing), so GTK warns about a measurement it redoes correctly
-/// right after. The warning is benign — drop only it and let any other
+/// right after. The warning is benign - drop only it and let any other
 /// warning through.
 ///
 /// Both the app and the tests build windows, so both go through

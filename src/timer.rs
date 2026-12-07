@@ -217,8 +217,8 @@ impl Timer {
     }
 
     /// Restart the running countdown at its full length: using a
-    /// lifeline resets the clock. A no-op when no countdown runs —
-    /// the untimed final five.
+    /// lifeline resets the clock. A no-op when no countdown runs.
+    /// The untimed final five.
     pub(crate) fn restart(&self) {
         let seconds = {
             let state = self.state.borrow();

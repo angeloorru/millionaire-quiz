@@ -87,7 +87,7 @@ pub struct Settings {
 impl Settings {
     /// The settings file: `$XDG_CONFIG_HOME/<application id>/settings.toml`.
     /// Under Flatpak XDG_CONFIG_HOME already ends in the application
-    /// id, so the id appears twice in the sandbox path — expected.
+    /// id, so the id appears twice in the sandbox path - expected.
     pub fn path() -> PathBuf {
         glib::user_config_dir()
             .join(APPLICATION_ID)

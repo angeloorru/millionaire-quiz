@@ -1,5 +1,5 @@
 //! Integration tests for the gameplay, driving the game through its
-//! public API only — the way an external user of the library would.
+//! public API only - the way an external user of the library would.
 
 use gtk::prelude::*;
 use millionaire_quiz::questions::{
@@ -332,7 +332,7 @@ fn run_scenario(app: &adw::Application, name: &str, scenario: impl FnOnce(&adw::
 
 /// Whether the test run is silent (`MILLIONAIRE_QUIZ_SILENT`, set in
 /// `init`). In a silent run `Sound::play` never builds a GStreamer
-/// pipeline, so playback state cannot be observed — the mute flags
+/// pipeline, so playback state cannot be observed - the mute flags
 /// are the observable state there.
 fn silent_run() -> bool {
     std::env::var_os("MILLIONAIRE_QUIZ_SILENT").is_some()
@@ -1303,8 +1303,8 @@ fn a_suspended_game_freezes_the_clock(app: &adw::Application) {
     window.close();
 }
 
-/// The burger menu's Music toggle mutes the background music — and
-/// only the music — while the game runs. Before the game starts and
+/// The burger menu's Music toggle mutes the background music - and
+/// only the music - while the game runs. Before the game starts and
 /// after it ends the entry is insensitive, and a restart keeps the
 /// mute until it is turned back on.
 fn music_toggle_mutes_the_music_only_during_the_game(app: &adw::Application) {
@@ -1367,7 +1367,7 @@ fn music_toggle_mutes_the_music_only_during_the_game(app: &adw::Application) {
 }
 
 /// The burger menu's Effects toggle mutes the answer click and the
-/// lifeline tap — and only them: the music keeps playing. Like the
+/// lifeline tap - and only them: the music keeps playing. Like the
 /// Music toggle it is insensitive outside the game, and unmuting
 /// must not replay a click that was swallowed while muted.
 fn effects_toggle_mutes_only_the_effects(app: &adw::Application) {
@@ -1731,13 +1731,16 @@ fn ladder_lists_the_fifteen_rungs_with_the_show_prizes(app: &adw::Application) {
     }
 }
 
-/// Every game draws its own order from the bank: consecutive games
-/// (Play Again) are fresh samples of fifteen questions from the full
-/// bank, and they do not all come out in the same order.
+/// Consecutive games (Play Again) never repeat a question: the game
+/// plays the no-repeat cycle, so six consecutive games play the whole
+/// 90-question bank, none repeated. The deck is reset first - the
+/// tests share one process, so earlier games have already been drawn.
 fn each_game_draws_a_fresh_question_order(app: &adw::Application) {
+    millionaire_quiz::questions::reload_questions();
+
     let window = started_game(app);
     let mut orders = vec![window.state().borrow().game_questions().to_vec()];
-    for _ in 0..4 {
+    for _ in 0..5 {
         window.on_wrong_answer();
         window.widgets().lost.play_again.emit_clicked();
         orders.push(window.state().borrow().game_questions().to_vec());
@@ -1761,17 +1764,21 @@ fn each_game_draws_a_fresh_question_order(app: &adw::Application) {
         }
     }
 
-    // Five consecutive games in the same order would be a vanishingly
-    // unlikely draw from a bank this size.
-    assert!(
-        orders.windows(2).any(|pair| {
-            pair[0]
+    // Six consecutive games from the fresh bank are pairwise
+    // disjoint: the cycle guarantees no question plays twice before
+    // the bank runs out.
+    for pair in orders.windows(2) {
+        let earlier: std::collections::HashSet<&str> = pair[0]
+            .iter()
+            .map(|question| question.question.as_str())
+            .collect();
+        assert!(
+            pair[1]
                 .iter()
-                .map(|question| question.question.as_str())
-                .ne(pair[1].iter().map(|question| question.question.as_str()))
-        }),
-        "five consecutive games played in the same order"
-    );
+                .all(|question| !earlier.contains(question.question.as_str())),
+            "a Play Again game repeated a question"
+        );
+    }
 }
 
 /// Walking away keeps the prize of the last correct answer, not the
@@ -2017,7 +2024,7 @@ fn each_play_builds_a_fresh_media_stream(app: &adw::Application) {
     // The music plays from the window opening and restarts with every
     // new game, looping quietly under the click sounds. `init()` mutes
     // the test run, so the volume is whatever `Sound` configured. In a
-    // silent run the stream carries no pipeline or properties — the
+    // silent run the stream carries no pipeline or properties - the
     // configuration is the observable state there (see `Sound::play`).
     let music_before = widgets.music();
     let expected_music_volume = if silent_run() { 0.0 } else { 0.5 };
@@ -2124,7 +2131,7 @@ fn long_questions_grow_their_box(app: &adw::Application) {
 
 /// The game must be responsive: the scaled styles follow the board at
 /// any window size (including maximized), and the rescaled text must
-/// not change the window's size — that feedback loop made the window
+/// not change the window's size - that feedback loop made the window
 /// keep zooming.
 fn resizing_rescales_the_board_without_resizing_the_window(app: &adw::Application) {
     let window = started_game(app);
@@ -2204,8 +2211,8 @@ fn resizing_rescales_the_board_without_resizing_the_window(app: &adw::Applicatio
     window.close();
 }
 
-/// A tall window — the shape a window manager snap to half a monitor
-/// leaves behind — switches the board to the portrait design:
+/// A tall window - the shape a window manager snap to half a monitor
+/// leaves behind - switches the board to the portrait design:
 /// lifelines at the top, the question above the answer section at the
 /// bottom and the money ladder down the right side. The scale follows
 /// the portrait design's height. A window manager may clamp the height
@@ -2486,7 +2493,7 @@ fn a_tall_window_anchors_the_board_to_the_top(app: &adw::Application) {
 /// left edge at the half-monitor mark and pushing the header bar's
 /// menu button off the monitor. The natural size must stay the design
 /// size, so the window still opens unscaled. The board's minimum is
-/// zero for the same reason — a snapped window is smaller than the
+/// zero for the same reason - a snapped window is smaller than the
 /// design board, and a positive minimum would overflow it and clip
 /// the header bar's right edge.
 fn window_measures_below_the_design_size_for_snapped_windows(app: &adw::Application) {
@@ -2496,7 +2503,7 @@ fn window_measures_below_the_design_size_for_snapped_windows(app: &adw::Applicat
     let (minimum, natural, ..) = window.measure(gtk::Orientation::Horizontal, -1);
     // The window's measurements include the titlebar and the window
     // decorations, whose sizes GTK derives from the platform's theme,
-    // fonts and windowing system — they vary across machines (CI adds
+    // fonts and windowing system - they vary across machines (CI adds
     // 10px to the natural width here). The guarantee that matters is
     // the one the measure override exists for: a snapped window can
     // shrink far below the design width instead of anchoring its left
@@ -2514,7 +2521,7 @@ fn window_measures_below_the_design_size_for_snapped_windows(app: &adw::Applicat
 
     // Same for the height: the header bar (47px at design scale)
     // stacks on the content's 320px minimum, so the window minimum is
-    // roughly 367 and the natural roughly 767 — but the header bar's
+    // roughly 367 and the natural roughly 767 - but the header bar's
     // exact size varies with the platform's theme, so pin the
     // properties, not the numbers.
     let (minimum, natural, ..) = window.measure(gtk::Orientation::Vertical, -1);

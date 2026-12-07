@@ -37,8 +37,9 @@ multiple-choice questions, with three lifelines to fall back on and
 the option to walk away with your winnings at any time. Written in
 **Rust** with **gtk-rs** and **libadwaita**.
 
-The game ships with 80 questions, and every game draws a fresh 15 in
-a fresh random order. Three lifelines: 50/50, phone a friend and ask
+The game ships with 90 questions, drawn through a no-repeat cycle:
+fifteen per game, and no question plays again until the whole bank has
+been seen. Six full games before any repeat. Three lifelines: 50/50, phone a friend and ask
 the audience. Questions are timed: 15 seconds each for the first five,
 30 for the next five, and the final five are untimed.
 Using a lifeline restarts the clock, and running out of time counts as
@@ -106,7 +107,7 @@ game plays it; an invalid file never touches your existing one and the
 game lists what is wrong (two errors at a time, plus how many more).
 The button is disabled while a game runs.
 
-The bundled 80-question bank is also attached to every GitHub release
+The bundled 90-question bank is also attached to every GitHub release
 as `questions.toml`, for those who want the file to edit or reuse.
 
 You can also place the file directly, which is what the button does
@@ -164,9 +165,13 @@ Add one `[[questions]]` block per question, like above. The rules:
   line. The game shows one entry per line; `\n` still renders as a
   line break if you prefer to write it that way
 
-A game plays up to 15 questions, and every game, including Play
-Again, draws a fresh random pick in a fresh random order. The money
-ladder is the game's constant: question 1 is worth £100, question 15
+A game plays up to 15 questions, drawn through a no-repeat cycle: a
+question plays again only after most of the bank has been seen, so
+with the full bank six consecutive games. Play Again included, the questions stay
+entirely unique. The cycle is saved to `play-history.toml` in the
+data directory, so it also survives quitting and restarting the game;
+importing a new file starts a fresh cycle. The money ladder is the
+game's constant: question 1 is worth £100, question 15
 £1,000,000, with safe havens at questions 5 and 10. Files with fewer
 questions play in full, worth the
 ladder's bottom rungs (a two-question file plays for £100 then £200,
@@ -255,7 +260,7 @@ every push and pull request. See `.github/workflows/ci.yml`.
 - `src/board_layout.rs`: the custom layout manager that scales the board with the window
 - `src/timer.rs`: the answer clock: a draining gold ring with the seconds left, frozen while the game is suspended
 - `src/sound.rs`: the game sounds: one-shot answer and lifeline effects, the looping music, and the menu mutes
-- `src/questions.rs`: the questions: loaded from the user's data directory or the bundled TOML file compiled into the binary; validates every rule, collects all errors, and installs imported files atomically
+- `src/questions.rs`: the questions: loaded from the user's data directory or the bundled TOML file compiled into the binary; validates every rule, collects all errors, installs imported files atomically, and draws games through the persisted no-repeat cycle
 - `src/settings.rs`: the persisted user settings: the display currency, in the XDG config directory with atomic private writes
 - `build.rs`: compiles `data/resources.gresource.xml` into the GResource bundle embedded in the binary
 - `tests/`: integration tests that drive the game through its public API (`cargo test`)
