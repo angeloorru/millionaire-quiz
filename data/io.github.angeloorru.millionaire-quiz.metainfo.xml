@@ -79,6 +79,11 @@
   <url type="bugtracker">https://github.com/angeloorru/millionaire-quiz/issues</url>
   <url type="vcs-browser">https://github.com/angeloorru/millionaire-quiz/</url>
   <releases>
+    <release version="1.0.1" date="2026-12-07">
+      <description>
+        <p>Switch the theme music to Ogg Vorbis, fixing a crash on launch in the Flatpak sandbox.</p>
+      </description>
+    </release>
     <release version="1.0.0" date="2026-12-05">
       <description>
         <p>The first release of Millionaire Quiz.</p>

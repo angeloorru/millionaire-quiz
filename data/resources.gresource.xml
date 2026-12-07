@@ -17,6 +17,6 @@
     <file>questions.toml</file>
     <file>sounds/click-a.ogg</file>
     <file>sounds/tap-b.ogg</file>
-    <file>sounds/millionaireQuiz.mp3</file>
+    <file>sounds/millionaireQuiz.ogg</file>
   </gresource>
 </gresources>
