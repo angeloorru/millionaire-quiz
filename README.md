@@ -5,6 +5,13 @@
 
 # Millionaire Quiz
 
+<div align="center">
+    <a href="https://flathub.org/apps/io.github.angeloorru.millionaire-quiz">
+        <img src="https://dl.flathub.org/assets/badges/flathub-badge-en.svg"
+             width="240px" alt="Download on Flathub" />
+    </a>
+</div>
+
 A simple version of the popular quiz game, written in **Rust** with
 **gtk-rs** and **libadwaita**.
 
