@@ -109,6 +109,11 @@
   <url type="contribute">https://github.com/angeloorru/millionaire-quiz/</url>
   <url type="vcs-browser">https://github.com/angeloorru/millionaire-quiz/</url>
   <releases>
+    <release version="1.0.4" date="2026-12-07">
+      <description>
+        <p>Add full set of questions and publish file as part of the release.</p>
+      </description>
+    </release>
     <release version="1.0.3" date="2026-12-07">
       <description>
         <p>Updated the app description and store listing, and moved to Rust edition 2024.</p>
