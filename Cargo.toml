@@ -1,7 +1,7 @@
 [package]
 name = "millionaire-quiz"
-version = "1.0.2"
-edition = "2021"
+version = "1.0.3"
+edition = "2024"
 description = "Millionaire Quiz, a quiz game for GTK"
 license = "GPL-2.0-or-later"
 

@@ -2,12 +2,22 @@
 //! public API only — the way an external user of the library would.
 
 use gtk::prelude::*;
-use millionaire_quiz::questions::{embedded_questions, Question, GAME_QUESTION_COUNT};
+use millionaire_quiz::questions::{GAME_QUESTION_COUNT, Question, embedded_questions};
 use millionaire_quiz::window::{
-    answer_letter, time_limit, BoardLayout, MillionaireQuizWindow, Phase, Widgets, CORRECT_CLASSES,
-    INCORRECT_CLASSES,
+    BoardLayout, CORRECT_CLASSES, INCORRECT_CLASSES, MillionaireQuizWindow, Phase, Widgets,
+    answer_letter, time_limit,
 };
 use std::time::{Duration, Instant};
+
+/// Set an environment variable for the whole test run. Edition 2024
+/// marks `std::env::set_var` unsafe (it is not thread-safe), but the
+/// tests only call this from the `Once` in `init`, before GTK or any
+/// other thread starts.
+fn set_test_env<K: AsRef<std::ffi::OsStr>, V: AsRef<std::ffi::OsStr>>(name: K, value: V) {
+    // SAFETY: only called from `INIT.call_once` (see `init`), so no
+    // other thread has been created yet.
+    unsafe { std::env::set_var(name, value) }
+}
 
 /// The settings file the game reads: `$XDG_CONFIG_HOME/<application id>/settings.toml`.
 fn settings_path() -> std::path::PathBuf {
@@ -40,19 +50,19 @@ fn init() {
     INIT.call_once(|| {
         // Point the user data dir at a scratch dir so the tests never
         // pick up a real user's questions file.
-        std::env::set_var(
+        set_test_env(
             "XDG_DATA_HOME",
             std::env::temp_dir().join("millionaire-quiz-test-data"),
         );
         // Same for the config dir: the tests read and write the
         // currency settings, and GTK reads its own settings.ini there.
-        std::env::set_var(
+        set_test_env(
             "XDG_CONFIG_HOME",
             std::env::temp_dir().join("millionaire-quiz-test-config"),
         );
         // The tests play the game's sounds; mute them so a test run is
         // silent. The streams still play, only at zero volume.
-        std::env::set_var("MILLIONAIRE_QUIZ_SILENT", "1");
+        set_test_env("MILLIONAIRE_QUIZ_SILENT", "1");
         gtk::init().expect("failed to initialize GTK");
         adw::init().expect("failed to initialize Adwaita");
         // The transient "Trying to measure" warnings are filtered by the
@@ -752,9 +762,10 @@ fn wrong_answer_flow_runs_with_real_timers(app: &adw::Application) {
         wait_until(Instant::now() + Duration::from_secs(6), lost),
         "game did not reach the lost screen within the timer delays"
     );
+    let message = widgets.lost.message.text();
     assert!(
-        widgets.lost.message.text().as_str().contains("£0"),
-        "a question-1 loss should pay £0"
+        message.as_str().contains("£0"),
+        "a question-1 loss should pay £0: {message}"
     );
 
     widgets.lost.play_again.emit_clicked();

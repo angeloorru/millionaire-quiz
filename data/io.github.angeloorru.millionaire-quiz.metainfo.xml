@@ -2,7 +2,7 @@
 <component type="desktop">
   <id>io.github.angeloorru.millionaire-quiz</id>
   <name>Millionaire Quiz</name>
-  <summary>Answer 15 questions to win the top prize</summary>
+  <summary>Climb the prize ladder: 15 questions, three lifelines, one top prize</summary>
   <developer id="io.github.angeloorru">
     <name>Angelo Orru</name>
   </developer>
@@ -10,9 +10,37 @@
   <update_contact>angelo.orru@ao-squared.co.uk</update_contact>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-2.0-or-later</project_license>
+  <branding>
+    <color type="primary" scheme_preference="light">#e8c34a</color>
+    <color type="primary" scheme_preference="dark">#0b1330</color>
+  </branding>
   <description>
-    <p>Test your knowledge across 15 questions to see if you can win the top prize, shown in the currency of your choice. Walk away at any time to keep the prize of your last correct answer. Have fun!</p>
+    <p>
+      Millionaire Quiz is a quiz game in the classic TV game show style:
+      answer fifteen questions to climb the prize ladder from £100 to
+      £1,000,000, shown in the currency of your choice.
+    </p>
+    <p>
+      Three lifelines — 50:50, phone a friend and ask the audience — help
+      you along the way. The first five questions give you 15 seconds
+      each, the next five 30 seconds, and the final five are untimed.
+      £1,000 and £32,000 are safe havens: a wrong answer after clearing
+      one still pays that prize. You can also walk away at any time and
+      keep the prize of your last correct answer.
+    </p>
+    <p>
+      Swap in your own questions, and play in a dark navy studio look
+      drawn natively with GTK 4 and libadwaita. Have fun!
+    </p>
   </description>
+  <keywords>
+    <keyword>quiz</keyword>
+    <keyword>trivia</keyword>
+    <keyword>game show</keyword>
+    <keyword>lifeline</keyword>
+    <keyword>questions</keyword>
+    <keyword>knowledge</keyword>
+  </keywords>
   <recommends>
     <display_length compare="ge">1298</display_length>
   </recommends>
@@ -48,27 +76,27 @@
   <screenshots>
     <screenshot type="default">
       <caption>Screenshot of the game</caption>
-      <image type="source">https://raw.githubusercontent.com/angeloorru/millionaire-quiz/v1.0.0/data/resources/screenshots/screenshot2.png</image>
+      <image type="source">https://raw.githubusercontent.com/angeloorru/millionaire-quiz/main/data/resources/screenshots/screenshot2.png</image>
     </screenshot>
     <screenshot type="default">
       <caption>Screenshot of the start screen</caption>
-      <image type="source">https://raw.githubusercontent.com/angeloorru/millionaire-quiz/v1.0.0/data/resources/screenshots/screenshot5.png</image>
+      <image type="source">https://raw.githubusercontent.com/angeloorru/millionaire-quiz/main/data/resources/screenshots/screenshot5.png</image>
     </screenshot>
     <screenshot>
       <caption>50:50 help</caption>
-      <image type="source">https://raw.githubusercontent.com/angeloorru/millionaire-quiz/v1.0.0/data/resources/screenshots/screenshot1.png</image>
+      <image type="source">https://raw.githubusercontent.com/angeloorru/millionaire-quiz/main/data/resources/screenshots/screenshot1.png</image>
     </screenshot>
     <screenshot>
       <caption>Winning the game</caption>
-      <image type="source">https://raw.githubusercontent.com/angeloorru/millionaire-quiz/v1.0.0/data/resources/screenshots/screenshot.png</image>
+      <image type="source">https://raw.githubusercontent.com/angeloorru/millionaire-quiz/main/data/resources/screenshots/screenshot.png</image>
     </screenshot>
     <screenshot>
       <caption>Phone help</caption>
-      <image type="source">https://raw.githubusercontent.com/angeloorru/millionaire-quiz/v1.0.0/data/resources/screenshots/screenshot3.png</image>
+      <image type="source">https://raw.githubusercontent.com/angeloorru/millionaire-quiz/main/data/resources/screenshots/screenshot3.png</image>
     </screenshot>
     <screenshot>
       <caption>Audience help</caption>
-      <image type="source">https://raw.githubusercontent.com/angeloorru/millionaire-quiz/v1.0.0/data/resources/screenshots/screenshot4.png</image>
+      <image type="source">https://raw.githubusercontent.com/angeloorru/millionaire-quiz/main/data/resources/screenshots/screenshot4.png</image>
     </screenshot>
   </screenshots>
   <categories>
@@ -77,14 +105,21 @@
   </categories>
   <url type="homepage">https://github.com/angeloorru/millionaire-quiz/</url>
   <url type="bugtracker">https://github.com/angeloorru/millionaire-quiz/issues</url>
+  <url type="help">https://github.com/angeloorru/millionaire-quiz#readme</url>
+  <url type="contribute">https://github.com/angeloorru/millionaire-quiz/</url>
   <url type="vcs-browser">https://github.com/angeloorru/millionaire-quiz/</url>
   <releases>
-    <release version="1.0.1" date="2026-12-07">
+    <release version="1.0.3" date="2026-12-07">
+      <description>
+        <p>Updated the app description and store listing, and moved to Rust edition 2024.</p>
+      </description>
+    </release>
+    <release version="1.0.2" date="2026-12-07">
       <description>
         <p>Switch the theme music to Ogg Vorbis, fixing a crash on launch in the Flatpak sandbox.</p>
       </description>
     </release>
-    <release version="1.0.0" date="2026-12-05">
+    <release version="1.0.0" date="2026-12-07">
       <description>
         <p>The first release of Millionaire Quiz.</p>
       </description>

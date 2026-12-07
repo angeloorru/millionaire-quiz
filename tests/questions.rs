@@ -1,9 +1,9 @@
 //! Integration tests for the question data and the TOML loader.
 
 use millionaire_quiz::questions::{
-    assign_ladder, collect_questions_errors, embedded_questions, format_audience_answer,
-    install_user_questions_at, load_questions_from_path, pick_questions, Question,
-    GAME_QUESTION_COUNT, LADDER_PRIZES, MILESTONE_POSITIONS,
+    GAME_QUESTION_COUNT, LADDER_PRIZES, MILESTONE_POSITIONS, Question, assign_ladder,
+    collect_questions_errors, embedded_questions, format_audience_answer,
+    install_user_questions_at, load_questions_from_path, pick_questions,
 };
 use std::path::{Path, PathBuf};
 
@@ -336,35 +336,33 @@ fn assign_ladder_stamps_the_show_prizes() {
     }
 }
 
-/// The game order is shuffled: with a seeded generator, two
-/// consecutive picks of the same pool come out as different
-/// permutations of the full pool.
+/// The game order is shuffled: a series of seeded picks of the same
+/// pool comes out in different permutations of the full pool. A single
+/// pair of picks could legitimately coincide — a random shuffle may
+/// repeat — and the tests share the process-wide GLib RNG, so other
+/// tests' draws can shift the picks; a series makes a false failure
+/// astronomically unlikely instead.
 #[test]
 fn a_picked_game_is_shuffled() {
     gtk::glib::random_set_seed(42);
     let pool = &embedded_questions()[..4];
 
-    let first = pick_questions(pool, GAME_QUESTION_COUNT);
-    let second = pick_questions(pool, GAME_QUESTION_COUNT);
-
     let mut expected: Vec<&str> = pool.iter().map(|q| q.question.as_str()).collect();
     expected.sort_unstable();
-    assert_eq!(
-        sorted_names(&first),
-        expected,
-        "the first pick must be the full pool"
-    );
-    assert_eq!(
-        sorted_names(&second),
-        expected,
-        "the second pick must be the full pool"
-    );
+
+    let mut orders = std::collections::HashSet::new();
+    for _ in 0..20 {
+        let pick = pick_questions(pool, GAME_QUESTION_COUNT);
+        assert_eq!(
+            sorted_names(&pick),
+            expected,
+            "every pick must be the full pool"
+        );
+        orders.insert(pick.iter().map(|q| q.question.clone()).collect::<Vec<_>>());
+    }
     assert!(
-        first
-            .iter()
-            .map(|q| q.question.as_str())
-            .ne(second.iter().map(|q| q.question.as_str())),
-        "two seeded games came out in the same order"
+        orders.len() > 1,
+        "twenty seeded games all came out in the same order"
     );
 }
 

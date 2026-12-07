@@ -6,27 +6,48 @@
 # Millionaire Quiz
 
 <div align="center">
+    <!-- The Flathub badge once the app is published there:
     <a href="https://flathub.org/apps/io.github.angeloorru.millionaire-quiz">
         <img src="https://dl.flathub.org/assets/badges/flathub-badge-en.svg"
              width="240px" alt="Download on Flathub" />
     </a>
+    -->
+    <a href="https://github.com/angeloorru/millionaire-quiz/releases/latest">
+        <img src="https://img.shields.io/badge/Download-Flatpak-4a90d9?style=for-the-badge&logo=flatpak&logoColor=white"
+             alt="Download the Flatpak bundle" />
+    </a>
 </div>
 
-A simple version of the popular quiz game, written in **Rust** with
-**gtk-rs** and **libadwaita**.
+Each GitHub release carries a ready-to-install Flatpak bundle. Download
+the `.flatpak` file and install it with:
 
-The game ships with 15 questions played in a fixed order, and three
-lifelines: 50/50, phone a friend and ask the audience. The UK clock
-format times the questions: 15 seconds for the first five, 30 for the
-next five, and the final five are untimed. Using a lifeline restarts the
-clock, and running out of time counts as a wrong answer. The prize
-ladder follows the show, from £100 to £1,000,000, with safe havens at
-£1,000 and £32,000: a wrong answer ends the game and pays the highest
-haven you cleared (£0 before the first one). You can also walk away
-before answering and keep the prize of your last correct answer. The
-prizes are shown in the currency picked on the welcome screen (£, € or
-$; `$` until you pick one). See [Currency](#currency). The questions
-can be replaced with your own. See
+```sh
+flatpak install --user millionaire-quiz-vX.Y.Z.flatpak
+```
+
+Remove it again with:
+
+```sh
+flatpak uninstall --user io.github.angeloorru.millionaire-quiz
+```
+
+Millionaire Quiz is a quiz game in the classic TV game show style:
+climb the prize ladder from £100 to £1,000,000 by answering fifteen
+multiple-choice questions, with three lifelines to fall back on and
+the option to walk away with your winnings at any time. Written in
+**Rust** with **gtk-rs** and **libadwaita**.
+
+The game ships with 15 questions and three lifelines: 50/50, phone a
+friend and ask the audience. Questions are timed: 15 seconds each for
+the first five, 30 for the next five, and the final five are untimed.
+Using a lifeline restarts the clock, and running out of time counts as
+a wrong answer. The prize ladder runs from £100 to £1,000,000, with
+safe havens at £1,000 and £32,000: a wrong answer ends the game and
+pays the highest haven you cleared (£0 before the first one). You can
+also walk away before answering and keep the prize of your last
+correct answer. Prizes are shown in the currency picked on the welcome
+screen (£, € or $; `$` until you pick one). See [Currency](#currency).
+The questions can be replaced with your own. See
 [Custom questions](#custom-questions).
 
 The game sports a dark navy "game show" look drawn entirely in GTK CSS:
@@ -41,9 +62,9 @@ Continue returns to it exactly where it was left. The Music and Effects
 entries mute the background track and the click/lifeline sounds
 independently; both apply only while a game runs.
 
-GTK 4 is the latest GTK stable version. It renders natively through the
-Wayland backend when running in a Wayland session, and X11 is deprecated
-since GTK 4.18; so this project is Wayland-first by default.
+The game renders natively through GTK 4's Wayland backend in a Wayland
+session; X11 is deprecated since GTK 4.18, so this project is
+Wayland-first by default.
 
 ## Dependencies
 
@@ -124,23 +145,23 @@ Add one `[[questions]]` block per question, like above. The rules:
 - `correct_answer` must be one of `A`–`D`
 - `lifeline_fifty_fifty_hide` must hold two distinct letters, neither of
   them the correct answer
-- there is no prize to write: the game assigns the show's prize
-  ladder itself. Question 1 is always worth £100, question 15
+- there is no prize to write: the game assigns the prize ladder
+  itself. Question 1 is always worth £100, question 15
   £1,000,000, with safe havens at questions 5 and 10
 - `milestone = true` is ignored: the havens are the ladder's fixed
   positions (questions 5 and 10 of a full game)
 - the lifeline texts are at most 120 characters; they are plain
   strings. The game wraps them itself, so no line breaks are needed
-- `lifeline_audience_answer` keeps the show's format: a header plus
-  four numbered entries, e.g. `A: 96% B: 1% C: 1% D: 2%`, all on one
+- `lifeline_audience_answer` writes a header plus four numbered
+  entries, e.g. `A: 96% B: 1% C: 1% D: 2%`, all on one
   line. The game shows one entry per line; `\n` still renders as a
   line break if you prefer to write it that way
 
 A game plays up to 15 questions, and every game, including Play
 Again, draws a fresh random pick in a fresh random order. The money
-ladder is the game's constant, so it always reads like the show:
-question 1 is worth £100, question 15 £1,000,000, with safe havens at
-questions 5 and 10. Files with fewer questions play in full, worth the
+ladder is the game's constant: question 1 is worth £100, question 15
+£1,000,000, with safe havens at questions 5 and 10. Files with fewer
+questions play in full, worth the
 ladder's bottom rungs (a two-question file plays for £100 then £200,
 for example). A file that is missing or invalid is ignored with a
 warning, and the game falls back to the built-in questions. The game
@@ -232,7 +253,7 @@ every push and pull request. See `.github/workflows/ci.yml`.
 - `build.rs`: compiles `data/resources.gresource.xml` into the GResource bundle embedded in the binary
 - `tests/`: integration tests that drive the game through its public API (`cargo test`)
 - `data/resources/`: source assets compiled into the binary: the stylesheet, the generated studio background, the letter badges, the app logo (`img/logo.svg`), the lifeline icons (Kenney CC0: see `img/KENNEY-CREDITS.txt`), the sounds and the packaged `questions.toml`
-- `data/`: desktop file, appdata and gschema for packaging; install `data/resources/img/logo.svg` as the `io.github.angeloorru.millionaire-quiz` hicolor icon
+- `data/`: desktop file, metainfo and gschema for packaging; install `data/resources/img/logo.svg` as the `io.github.angeloorru.millionaire-quiz` hicolor icon
 - `translations/`: gettext scaffolding (currently empty)
 
 ## Screenshot

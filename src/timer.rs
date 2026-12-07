@@ -244,10 +244,10 @@ impl Timer {
     /// A no-op when the clock was not paused.
     pub(crate) fn resume(&self) {
         let mut state = self.state.borrow_mut();
-        if state.running {
-            if let Some(remaining) = state.paused_remaining.take() {
-                state.deadline = Some(Instant::now() + remaining);
-            }
+        if state.running
+            && let Some(remaining) = state.paused_remaining.take()
+        {
+            state.deadline = Some(Instant::now() + remaining);
         }
     }
 

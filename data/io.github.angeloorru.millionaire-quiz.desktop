@@ -1,5 +1,6 @@
 [Desktop Entry]
 Name=Millionaire Quiz
+Comment=Climb the prize ladder: 15 questions, three lifelines, one top prize
 Exec=millionaire-quiz
 Icon=io.github.angeloorru.millionaire-quiz
 Terminal=false
