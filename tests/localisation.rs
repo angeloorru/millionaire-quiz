@@ -85,7 +85,7 @@ lifeline_call_answer = \"Go with €2,000.\"
 lifeline_audience_answer = \"The audience votes for $2,000: A: 0% B: 100% C: 0% D: 0%\"
 ";
 
-/// The whole question data - question, answers, lifelines and prizes —
+/// The whole question data: question, answers, lifelines and prizes,
 /// is shown in the selected currency, whichever of the supported
 /// symbols the file uses, and the user's file is never rewritten.
 #[test]

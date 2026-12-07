@@ -477,7 +477,7 @@ impl MillionaireQuizWindow {
         // The win message overlaps the lifeline answer area, so any
         // lingering phone/audience text must go.
         widgets.lbl_lifeline_answer.set_visible(false);
-        // The prize is whatever the last question in the set pays out —
+        // The prize is whatever the last question in the set pays out
         // custom question files may not end at £1 million.
         let state = self.state().borrow();
         let prize = &state
