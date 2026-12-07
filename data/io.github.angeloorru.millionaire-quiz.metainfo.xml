@@ -109,6 +109,11 @@
   <url type="contribute">https://github.com/angeloorru/millionaire-quiz/</url>
   <url type="vcs-browser">https://github.com/angeloorru/millionaire-quiz/</url>
   <releases>
+    <release version="1.0.5" date="2026-12-07">
+      <description>
+        <p>Added deck persistence to prevent same questions to reappear in the next game. Improved questions' quality.</p>
+      </description>
+    </release>
     <release version="1.0.4" date="2026-12-07">
       <description>
         <p>Add full set of questions and publish file as part of the release.</p>
