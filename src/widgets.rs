@@ -890,7 +890,7 @@ impl Widgets {
             walked_away,
             answer_sound: Sound::new("sounds/click-a.ogg"),
             lifeline_sound: Sound::new("sounds/tap-b.ogg"),
-            music: Sound::music("sounds/millionaireQuiz.mp3"),
+            music: Sound::music("sounds/millionaireQuiz.ogg"),
         };
 
         // The saved currency fills every currency-dependent text (the
