@@ -100,10 +100,15 @@ jobs:
             --install-deps-from=flathub --repo=repo builddir \
             build-aux/io.github.angeloorru.millionaire-quiz.yml
 
-      # The same linter Flathub runs on submissions.
+      # The same linter Flathub runs on submissions. The two screenshot
+      # errors in build-aux/flathub-lint-exceptions.json only make sense
+      # inside Flathub's own pipeline, which mirrors screenshots to
+      # dl.flathub.org/media after acceptance; its test builds skip the
+      # check, and so do we.
       - name: Lint manifest and repo
         run: |
           flatpak install --user -y --noninteractive flathub org.flatpak.Builder
           flatpak run --command=flatpak-builder-lint org.flatpak.Builder \
             manifest build-aux/io.github.angeloorru.millionaire-quiz.yml
-          flatpak run --command=flatpak-builder-lint org.flatpak.Builder repo repo
+          flatpak run --command=flatpak-builder-lint org.flatpak.Builder \
+            repo --exceptions --user-exceptions build-aux/flathub-lint-exceptions.json repo
