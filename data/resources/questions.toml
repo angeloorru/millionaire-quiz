@@ -263,7 +263,7 @@ lifeline_call_answer = "I know Everest is the highest."
 lifeline_audience_answer = "The audience has voted: A: 3% B: 89% C: 6% D: 2%"
 
 [[questions]]
-question = "Which of these is a fruit?"
+question = "Which of these is a tropical fruit?"
 answers = ["Mango", "Potato", "Turnip", "Beet"]
 correct_answer = "A"
 lifeline_fifty_fifty_hide = ["B", "C"]
@@ -391,7 +391,7 @@ lifeline_call_answer = "I've seen eagle on coins."
 lifeline_audience_answer = "The audience has voted: A: 90% B: 6% C: 3% D: 1%"
 
 [[questions]]
-question = "Which of these is a type of cheese?"
+question = "Which of these is a solid food made from milk?"
 answers = ["Cheddar", "Milk", "Water", "Oil"]
 correct_answer = "A"
 lifeline_fifty_fifty_hide = ["B", "C"]
@@ -423,7 +423,7 @@ lifeline_call_answer = "I've heard Madrid."
 lifeline_audience_answer = "The audience has voted: A: 87% B: 9% C: 3% D: 1%"
 
 [[questions]]
-question = "Which of these is a type of fruit?"
+question = "Which of these is long, yellow and sweet?"
 answers = ["Banana", "Carrot", "Potato", "Onion"]
 correct_answer = "A"
 lifeline_fifty_fifty_hide = ["B", "C"]
@@ -439,7 +439,7 @@ lifeline_call_answer = "I know Vatican is tiny."
 lifeline_audience_answer = "The audience has voted: A: 89% B: 7% C: 3% D: 1%"
 
 [[questions]]
-question = "Which of these is a type of bird?"
+question = "Which of these can fly?"
 answers = ["Eagle", "Dog", "Cat", "Fish"]
 correct_answer = "A"
 lifeline_fifty_fifty_hide = ["B", "C"]
@@ -455,7 +455,7 @@ lifeline_call_answer = "I've seen Ag on jewelry."
 lifeline_audience_answer = "The audience has voted: A: 93% B: 4% C: 2% D: 1%"
 
 [[questions]]
-question = "Which of these is a type of vegetable?"
+question = "Which of these vegetables is orange and crunchy?"
 answers = ["Broccoli", "Carrot", "Tomato", "Potato"]
 correct_answer = "B"
 lifeline_fifty_fifty_hide = ["A", "C"]
@@ -471,7 +471,7 @@ lifeline_call_answer = "I know Sahara is huge."
 lifeline_audience_answer = "The audience has voted: A: 90% B: 6% C: 3% D: 1%"
 
 [[questions]]
-question = "Which of these is a type of fruit?"
+question = "Which of these is known as the king of fruits?"
 answers = ["Mango", "Potato", "Turnip", "Beet"]
 correct_answer = "A"
 lifeline_fifty_fifty_hide = ["B", "C"]
@@ -487,7 +487,7 @@ lifeline_call_answer = "I've always known Berlin."
 lifeline_audience_answer = "The audience has voted: A: 94% B: 3% C: 2% D: 1%"
 
 [[questions]]
-question = "Which of these is a type of metal?"
+question = "Which of these conducts electricity well?"
 answers = ["Copper", "Wood", "Plastic", "Glass"]
 correct_answer = "A"
 lifeline_fifty_fifty_hide = ["B", "C"]
@@ -503,7 +503,7 @@ lifeline_call_answer = "I've heard Tanganyika is deep."
 lifeline_audience_answer = "The audience has voted: A: 5% B: 82% C: 10% D: 3%"
 
 [[questions]]
-question = "Which of these is a type of fruit?"
+question = "Which of these grows on a vine in clusters?"
 answers = ["Grape", "Carrot", "Potato", "Onion"]
 correct_answer = "A"
 lifeline_fifty_fifty_hide = ["B", "C"]

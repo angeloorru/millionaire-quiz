@@ -397,7 +397,7 @@ fn parse_questions(text: &str) -> Result<Vec<Question>, Vec<String>> {
     if file.questions.is_empty() {
         return Err(vec!["the question set is empty".to_owned()]);
     }
-    let errors: Vec<String> = file
+    let mut errors: Vec<String> = file
         .questions
         .iter()
         .enumerate()
@@ -408,6 +408,18 @@ fn parse_questions(text: &str) -> Result<Vec<Question>, Vec<String>> {
             })
         })
         .collect();
+    // Every question in a set must be distinct: a game draws a random
+    // sample of the bank, and the same text twice could make one game
+    // ask the same question twice.
+    let mut seen = std::collections::HashSet::new();
+    for (index, question) in file.questions.iter().enumerate() {
+        if !seen.insert(question.question.as_str()) {
+            errors.push(format!(
+                "question {}: the same question text appears more than once in the set",
+                index + 1
+            ));
+        }
+    }
     if errors.is_empty() {
         Ok(file.questions)
     } else {

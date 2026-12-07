@@ -66,6 +66,31 @@ fn packaged_toml_matches_the_embedded_questions() {
 }
 
 #[test]
+fn duplicate_question_texts_are_rejected() {
+    let toml = "\
+[[questions]]
+question = \"Same question?\"
+answers = [\"one\", \"two\", \"three\", \"four\"]
+correct_answer = \"A\"
+lifeline_fifty_fifty_hide = [\"B\", \"C\"]
+lifeline_call_answer = \"call a friend\"
+lifeline_audience_answer = \"A: 96% B: 1% C: 1% D: 2%\"
+
+[[questions]]
+question = \"Same question?\"
+answers = [\"five\", \"six\", \"seven\", \"eight\"]
+correct_answer = \"B\"
+lifeline_fifty_fifty_hide = [\"A\", \"C\"]
+lifeline_call_answer = \"call a friend\"
+lifeline_audience_answer = \"A: 1% B: 96% C: 1% D: 2%\"
+";
+    assert_eq!(
+        collect_questions_errors(toml),
+        ["question 2: the same question text appears more than once in the set"]
+    );
+}
+
+#[test]
 fn a_file_without_money_fields_loads() {
     let toml = "\
 [[questions]]

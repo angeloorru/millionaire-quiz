@@ -143,6 +143,9 @@ lifeline_audience_answer = "The audience has voted: A: 3% B: 94% C: 2% D: 1%"
 Add one `[[questions]]` block per question, like above. The rules:
 
 - `question` is at most 406 characters (about seven lines on the board)
+- every question must have distinct text: a game draws a random
+  sample of the set, and the same text twice could ask the same
+  question twice in one game
 - `answers` must list exactly four texts (A, B, C, D), each at most
   38 characters; the answer buttons do not wrap, and longer texts
   would not fit
