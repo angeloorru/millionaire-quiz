@@ -1,6 +1,6 @@
 # A test file for the import feedback: every question breaks exactly
 # one validation rule, in the order the game checks them. Import it
-# with the "Import questions…" button and the start screen lists the
+# with the "Import questions" button and the start screen lists the
 # first two problems plus how many more there are.
 #
 #   question 0  — the question text is empty

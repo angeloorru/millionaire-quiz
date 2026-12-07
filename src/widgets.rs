@@ -912,6 +912,7 @@ impl Widgets {
         // the music or the effects play.
         menu.append(Some("Music"), Some("win.toggle-music"));
         menu.append(Some("Effects"), Some("win.toggle-effects"));
+        menu.append(Some("Project repository"), Some("win.project-repository"));
         menu.append(Some("About Millionaire Quiz"), Some("app.about"));
         menu.append(Some("Quit"), Some("app.quit"));
         menu
@@ -1006,7 +1007,7 @@ impl Widgets {
             currency_row.append(&button);
             button
         });
-        let btn_questions_file = gtk::Button::with_label("Import questions…");
+        let btn_questions_file = gtk::Button::with_label("Import questions");
         btn_questions_file.add_css_class("currency-btn");
         btn_questions_file.add_css_class("pill");
         btn_questions_file.set_tooltip_text(Some("Import a questions file"));

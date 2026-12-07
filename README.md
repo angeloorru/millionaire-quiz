@@ -68,7 +68,7 @@ directory.
 ## Custom questions
 
 The recommended way to get your own questions into the game is the
-**Import questions…** button on the welcome screen, next to the
+**Import questions** button on the welcome screen, next to the
 currency selector: it opens a picker (through the Flatpak portal, so
 it works sandboxed), validates the chosen file and reports the result
 right on the start screen. A valid file shows a green "Custom questions

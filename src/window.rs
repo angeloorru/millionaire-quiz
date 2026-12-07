@@ -10,6 +10,8 @@ use adw::subclass::prelude::*;
 use gtk::glib;
 use std::cell::{Cell, RefCell};
 
+use crate::REPOSITORY_URL;
+
 pub use crate::board_layout::BoardLayout;
 pub use crate::game::{time_limit, GameState, Phase, CORRECT_CLASSES, INCORRECT_CLASSES};
 pub use crate::questions::answer_letter;
@@ -130,6 +132,20 @@ impl MillionaireQuizWindow {
             }
         });
         window.add_action(&how_to_play);
+
+        // The burger menu's "Project repository" entry opens the
+        // repository in the default browser. Under Flatpak the URI
+        // launch goes through the OpenURI portal, so it works
+        // sandboxed.
+        let repository = gtk::gio::SimpleAction::new("project-repository", None);
+        let repository_weak = window.downgrade();
+        repository.connect_activate(move |_, _| {
+            if let Some(window) = repository_weak.upgrade() {
+                let launcher = gtk::UriLauncher::new(REPOSITORY_URL);
+                launcher.launch(Some(&window), gtk::gio::Cancellable::NONE, |_| {});
+            }
+        });
+        window.add_action(&repository);
 
         // The burger menu's Music and Effects toggles: separate, so
         // the background track and the click/tap sounds mute
