@@ -61,7 +61,7 @@ pub struct GameState {
 }
 
 /// The answer clock for the question at `index` in a game of
-/// `question_count` questions, in seconds — the UK 2010 clock format:
+/// `question_count` questions, in seconds - the UK 2010 clock format:
 /// 15 for the first five questions, 30 until the final five, which
 /// are untimed. The tiers follow the ladder position, not the
 /// questions, so sampling or reordering the bank cannot move them.
@@ -136,7 +136,7 @@ impl GameState {
 
 impl MillionaireQuizWindow {
     /// The Help menu's "How to Play" entry: show the rules page.
-    /// Mid-game the running game is suspended, not abandoned — the
+    /// Mid-game the running game is suspended, not abandoned - the
     /// phase stays `Playing`, the board keeps its state, and the
     /// welcome button reads Continue, returning to the board on
     /// click. From the welcome screen or a finished game the button

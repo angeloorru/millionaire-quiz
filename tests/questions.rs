@@ -349,8 +349,8 @@ fn assign_ladder_stamps_the_show_prizes() {
 
 /// The game order is shuffled: a series of seeded picks of the same
 /// pool comes out in different permutations of the full pool. A single
-/// pair of picks could legitimately coincide — a random shuffle may
-/// repeat — and the tests share the process-wide GLib RNG, so other
+/// pair of picks could legitimately coincide - a random shuffle may
+/// repeat - and the tests share the process-wide GLib RNG, so other
 /// tests' draws can shift the picks; a series makes a false failure
 /// astronomically unlikely instead.
 #[test]
@@ -481,7 +481,7 @@ fn length_caps_reject_one_char_over() {
 }
 
 /// The audience answer follows the show's format: a header and four
-/// numbered A-D entries, written on one line or with `\n` — both work.
+/// numbered A-D entries, written on one line or with `\n` - both work.
 #[test]
 fn audience_answer_requires_four_numbered_entries() {
     let mut question = embedded_questions()[0].clone();

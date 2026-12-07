@@ -1,6 +1,6 @@
 //! The questions and the bank that provides them: the user's file in
 //! the data directory, or the packaged TOML resource compiled into
-//! the binary — whichever is the first that parses.
+//! the binary - whichever is the first that parses.
 
 use gtk::glib;
 use serde::Deserialize;
@@ -53,7 +53,7 @@ pub const GAME_QUESTION_COUNT: usize = 15;
 
 /// The show's prize ladder, easiest first. The game owns the ladder:
 /// questions drawn for a game are stamped with these prizes by
-/// position, so the ladder is always this one — the file's own prize
+/// position, so the ladder is always this one - the file's own prize
 /// values are never used.
 pub const LADDER_PRIZES: [&str; GAME_QUESTION_COUNT] = [
     "£100",
@@ -82,8 +82,8 @@ pub const MILESTONE_POSITIONS: [usize; 3] = [4, 9, 14];
 const MAX_QUESTION_CHARS: usize = 406;
 
 /// The longest answer: the answer buttons do not wrap, so longer texts
-/// would clip. 38 characters — the length of "Answer one is
-/// deliberately long so you" — is the longest that sits comfortably.
+/// would clip. 38 characters - the length of "Answer one is
+/// deliberately long so you" - is the longest that sits comfortably.
 const MAX_ANSWER_CHARS: usize = 38;
 
 /// The longest lifeline text: the lifeline box is compact (a couple
@@ -159,7 +159,7 @@ impl Question {
             return Err("the money has no number right after the currency symbol".to_owned());
         }
         // And it stays a number: digits, thousands separators and
-        // spaces only — `£100A` or `£100 (shared)` are not prizes.
+        // spaces only - `£100A` or `£100 (shared)` are not prizes.
         if !self
             .money_earned_if_answered
             .chars()
@@ -199,7 +199,7 @@ impl Question {
             ));
         }
         // The audience answer follows the show's format: a header and
-        // four A-D entries with numbers, written on one line — the game
+        // four A-D entries with numbers, written on one line - the game
         // breaks them into lines itself, so the file never needs `\n`.
         let seen = audience_entry_letters(&self.lifeline_audience_answer);
         if let Some(letter) = ['A', 'B', 'C', 'D']
@@ -315,7 +315,7 @@ pub fn user_questions_path() -> PathBuf {
 }
 
 /// The questions in the user's file, or `None` when it is missing or
-/// invalid — a warning is printed in the latter case.
+/// invalid - a warning is printed in the latter case.
 fn user_file_questions() -> Option<Vec<Question>> {
     let path = user_questions_path();
     match load_questions_from_path(&path) {
@@ -360,7 +360,7 @@ pub fn assign_ladder(mut picked: Vec<Question>) -> Vec<Question> {
 }
 
 /// Pick `count` questions from `pool` for one game and shuffle them:
-/// every game — including Play Again — draws a fresh random selection
+/// every game - including Play Again - draws a fresh random selection
 /// in a fresh random order, so no two games play alike. Pools of
 /// `count` or fewer play in full, shuffled. Public (doc-hidden) for
 /// the tests.
@@ -499,7 +499,7 @@ pub fn install_user_questions(text: &str) -> Result<usize, Vec<String>> {
 /// The questions compiled into the binary: the packaged `questions.toml`
 /// resource. Public (doc-hidden) for the tests; the game plays these
 /// when no valid user file exists. A missing or invalid packaged file
-/// is a build defect — the tests load it, so it cannot ship broken.
+/// is a build defect - the tests load it, so it cannot ship broken.
 pub fn embedded_questions() -> &'static [Question] {
     static PACKAGED: LazyLock<Vec<Question>> = LazyLock::new(|| {
         crate::register_resources();

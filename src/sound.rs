@@ -31,7 +31,7 @@ pub(crate) struct Sound {
     /// Whether the run is silent (`MILLIONAIRE_QUIZ_SILENT`, set by
     /// the tests). A silent run never builds a GStreamer pipeline:
     /// building one under CI's Xvfb (no audio device, software GL)
-    /// can deadlock, and the tests never need playback — only the
+    /// can deadlock, and the tests never need playback - only the
     /// stream identity, the stored volume/loop properties and the
     /// mute flags.
     silent: bool,
@@ -74,7 +74,7 @@ impl Sound {
             // and even setting volume or loop on an empty stream hits
             // the unprepared player (the media backend warns). The
             // tests only need the fresh stream identity and the
-            // configured volume/loop — exposed through `Widgets`, not
+            // configured volume/loop - exposed through `Widgets`, not
             // through the stream.
             *stream = gtk::MediaFile::new();
             return;
@@ -87,7 +87,7 @@ impl Sound {
         }
     }
 
-    /// Mute or unmute. Muting stops the stream entirely — the track
+    /// Mute or unmute. Muting stops the stream entirely - the track
     /// is not decoded at zero volume, and the audio device is left to
     /// the other sounds. Unmuting resumes only the looping background
     /// track; a one-shot sound stays silent until its next play (a

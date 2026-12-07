@@ -8,7 +8,7 @@
 //!
 //! The file dialog itself cannot be driven headlessly, so the tests
 //! call `MillionaireQuizWindow::import_questions_file` directly with a
-//! `gio::File` — the exact code the dialog callback runs.
+//! `gio::File` - the exact code the dialog callback runs.
 
 use gtk::prelude::*;
 use millionaire_quiz::window::MillionaireQuizWindow;

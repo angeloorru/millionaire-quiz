@@ -3,7 +3,7 @@
 //!
 //! This lives in its own file so it runs in its own process: the
 //! question bank is loaded lazily on the first game start (an import
-//! can reload it — these tests do not), so the user file must be in
+//! can reload it - these tests do not), so the user file must be in
 //! place before the first game starts.
 
 use gtk::prelude::*;
@@ -74,7 +74,7 @@ lifeline_audience_answer = \"The audience has voted: A: 96% B: 1% C: 1% D: 2%\"
 /// A custom questions file in the user data dir is what the game
 /// plays: the bank loads it before the packaged set, and the ladder
 /// is the show's, shortened to the set. The file carries no prize
-/// fields at all — the game assigns the ladder.
+/// fields at all - the game assigns the ladder.
 #[test]
 fn a_user_questions_file_overrides_the_packaged_set() {
     let data_dir = init();

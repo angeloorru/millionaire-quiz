@@ -86,7 +86,7 @@ pub struct Widgets {
     /// and the questions file fall back. Hidden on the start page.
     pub welcome_details: gtk::Label,
     /// The import result shown on the start screen: a success line or
-    /// the first validation errors. Shares the notes' slot — only one
+    /// the first validation errors. Shares the notes' slot - only one
     /// of the two shows at a time.
     pub welcome_feedback: gtk::Label,
     /// The start screen's "Questions file…" button, next to the
@@ -252,7 +252,7 @@ impl Widgets {
     /// The welcome screen's controls (the currency selector and the
     /// questions-file import) are insensitive while a game runs,
     /// including the suspended How to Play view, so the board cannot
-    /// be left in a different currency — or question set — from the
+    /// be left in a different currency - or question set - from the
     /// selector.
     pub(crate) fn set_welcome_sensitive(&self, sensitive: bool) {
         for button in &self.currency_buttons {
@@ -397,7 +397,7 @@ impl Widgets {
 
     /// Reload the scaled styles for the given window size. The scale
     /// is uniform over both axes (see `uniform_scale`), so fonts,
-    /// badges and shapes keep their proportions — and it switches to
+    /// badges and shapes keep their proportions - and it switches to
     /// the portrait design when the board is taller than wide.
     pub(crate) fn update_font_scale(&self, window_width: i32, window_height: i32) {
         let board_w = window_width as f64;
@@ -439,7 +439,7 @@ impl Widgets {
 
     /// The answer letter badges for the active layout. Landscape shows
     /// the bare letter with the label stretched like before. Portrait
-    /// uses an explicitly square badge — the size request pins the
+    /// uses an explicitly square badge - the size request pins the
     /// letter box to 44x44 design pixels, so the hexagon cannot
     /// stretch whatever the button height.
     fn apply_letter_style(&self, portrait: bool) {
@@ -620,8 +620,8 @@ impl Widgets {
         // side, so it stays visible in a tall window, balanced
         // between the window edge and the answer buttons (ending in
         // line with the portrait answers at 1360). The landscape
-        // ladder hugs its rungs — 15 labels with a little breathing
-        // room — while its bottom stays inline with the answer
+        // ladder hugs its rungs - 15 labels with a little breathing
+        // room - while its bottom stays inline with the answer
         // section: y 152 + 500 = 652. Both designs keep the walk-away
         // icon's 15 design px margin off the window's right edge.
         // When the board is taller than the design, the ladder
@@ -895,7 +895,7 @@ impl Widgets {
 
         // The saved currency fills every currency-dependent text (the
         // welcome rules, the initial counter, the walked-away message)
-        // and highlights the selector — one path for build time and
+        // and highlights the selector - one path for build time and
         // for later changes.
         widgets.set_currency(window.currency());
         widgets.connect_signals(window);

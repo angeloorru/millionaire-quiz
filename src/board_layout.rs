@@ -102,7 +102,7 @@ mod imp {
             let content_h = (Widgets::design_height(portrait) * scale).round() as i32;
             // The vertical letterbox, when the board is taller than
             // the content: the extra space is distributed instead of
-            // left as a band — top children anchor to the design top,
+            // left as a band - top children anchor to the design top,
             // bottom children keep the design bottom, and stretch
             // children (the ladder) grow over it, so the sections
             // keep the show's arrangement at any height. The
@@ -178,7 +178,7 @@ mod imp {
         /// opens unscaled. Its children are placed by fractions and
         /// scale with the allocation, so their natural sizes (which
         /// grow with the scaled fonts) must not feed back into the
-        /// window's size negotiation — that would make the window
+        /// window's size negotiation - that would make the window
         /// resize itself whenever the fonts are rescaled or the
         /// question changes, zooming forever.
         ///
@@ -230,8 +230,8 @@ impl BoardLayout {
 
     /// The layout for a board of `width` x `height`: the portrait
     /// design when the board is clearly taller than wide. The decision
-    /// is sticky around the square boundary — the previous layout
-    /// sticks until the board is clearly the other shape — so dragging
+    /// is sticky around the square boundary - the previous layout
+    /// sticks until the board is clearly the other shape - so dragging
     /// the window across the boundary does not flip the design back
     /// and forth frame by frame. Public (doc-hidden) for the tests.
     #[doc(hidden)]

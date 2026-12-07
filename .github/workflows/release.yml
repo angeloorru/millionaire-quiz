@@ -2,7 +2,7 @@ name: Release
 
 # Pushing a v* tag creates the GitHub release (if missing) and attaches
 # a ready-to-install flatpak bundle. The manifest's git source must be
-# pointed at this tag first — bump `tag:` and `commit:` in
+# pointed at this tag first - bump `tag:` and `commit:` in
 # build-aux/io.github.angeloorru.millionaire-quiz.yml in a commit on
 # main, wait for the flatpak CI to pass, then push the tag.
 on:
@@ -29,7 +29,7 @@ jobs:
       - name: Check manifest points at this tag
         run: |
           grep -qE "tag: ${GITHUB_REF_NAME}$" build-aux/io.github.angeloorru.millionaire-quiz.yml || {
-            echo "Manifest must pin tag ${GITHUB_REF_NAME} — bump build-aux/io.github.angeloorru.millionaire-quiz.yml on main first"
+            echo "Manifest must pin tag ${GITHUB_REF_NAME} - bump build-aux/io.github.angeloorru.millionaire-quiz.yml on main first"
             exit 1
           }
 

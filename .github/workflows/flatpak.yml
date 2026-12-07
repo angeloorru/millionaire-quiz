@@ -72,7 +72,7 @@ jobs:
             repo --exceptions --user-exceptions build-aux/flathub-lint-exceptions.json repo
 
       # A single-file bundle anyone can install with
-      # `flatpak install millionaire-quiz.flatpak` — no store needed.
+      # `flatpak install millionaire-quiz.flatpak` - no store needed.
       # The release workflow publishes its own bundle; this artifact is
       # for testing builds from branches and pull requests.
       - name: Create flatpak bundle
