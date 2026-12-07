@@ -5,6 +5,13 @@
 
 # Millionaire Quiz
 
+<div align="center">
+    <a href="https://flathub.org/apps/io.github.angeloorru.millionaire-quiz">
+        <img src="https://dl.flathub.org/assets/badges/flathub-badge-en.svg"
+             width="240px" alt="Download on Flathub" />
+    </a>
+</div>
+
 A simple version of the popular quiz game, written in **Rust** with
 **gtk-rs** and **libadwaita**.
 
@@ -225,7 +232,7 @@ every push and pull request. See `.github/workflows/ci.yml`.
 - `build.rs`: compiles `data/resources.gresource.xml` into the GResource bundle embedded in the binary
 - `tests/`: integration tests that drive the game through its public API (`cargo test`)
 - `data/resources/`: source assets compiled into the binary: the stylesheet, the generated studio background, the letter badges, the app logo (`img/logo.svg`), the lifeline icons (Kenney CC0: see `img/KENNEY-CREDITS.txt`), the sounds and the packaged `questions.toml`
-- `data/`: desktop file, appdata and gschema for packaging; install `data/resources/img/logo.svg` as the `millionaire-quiz` hicolor icon
+- `data/`: desktop file, appdata and gschema for packaging; install `data/resources/img/logo.svg` as the `io.github.angeloorru.millionaire-quiz` hicolor icon
 - `translations/`: gettext scaffolding (currently empty)
 
 ## Screenshot

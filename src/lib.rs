@@ -71,7 +71,7 @@ pub fn build_app_with_id(application_id: &str) -> adw::Application {
         move |_, _| {
             let about = adw::AboutDialog::builder()
                 .application_name("Millionaire Quiz")
-                .application_icon("millionaire-quiz")
+                .application_icon(APPLICATION_ID)
                 .version(env!("CARGO_PKG_VERSION"))
                 .license_type(gtk::License::Gpl20)
                 .website(REPOSITORY_URL)
@@ -114,7 +114,7 @@ pub(crate) fn ensure_resources_registered() {
         gio::resources_register_include!("resources.gresource")
             .expect("could not register the embedded resources");
 
-        // Resolve the "millionaire-quiz" icon name (window icon, About
+        // Resolve the application id as an icon name (window icon, About
         // dialog) to the bundled logo: look unthemed icons up in the
         // bundle's img/ directory.
         gtk::IconTheme::for_display(

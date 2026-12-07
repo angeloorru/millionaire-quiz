@@ -560,7 +560,7 @@ impl Widgets {
 
         window.set_title(Some("Millionaire Quiz"));
         window.set_default_size(1298, 720);
-        window.set_icon_name(Some("millionaire-quiz"));
+        window.set_icon_name(Some(crate::APPLICATION_ID));
 
         // AdwApplicationWindow does not support GtkWindow titlebars, so the
         // header bar is a plain child of a vertical box that holds the game

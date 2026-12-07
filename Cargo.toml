@@ -1,9 +1,9 @@
 [package]
 name = "millionaire-quiz"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2021"
 description = "Millionaire Quiz, a quiz game for GTK"
-license = "GPL-2.0-only"
+license = "GPL-2.0-or-later"
 
 [dependencies]
 gtk = { package = "gtk4", version = "0.11", features = ["v4_10"] }

@@ -69,3 +69,46 @@ jobs:
 
       - name: Measure coverage (minimum 90% of lines)
         run: xvfb-run -a dbus-run-session -- cargo llvm-cov --fail-under-lines 90
+
+  flatpak:
+    name: Flatpak build and lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install flatpak and flatpak-builder
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+
+      # The Flathub build is offline: cargo-sources.json must list every
+      # crate in Cargo.lock with its checksum. Regenerate it and fail if
+      # the committed copy is stale.
+      - name: Check cargo-sources.json is up to date
+        run: |
+          pip install --user --break-system-packages aiohttp pyyaml tomlkit
+          python3 build-aux/flatpak-cargo-generator.py Cargo.lock -o /tmp/cargo-sources.json
+          diff -u build-aux/cargo-sources.json /tmp/cargo-sources.json
+
+      # Builds the manifest pinned in build-aux/ (the git source needs
+      # the tag it pins to be pushed). --repo runs the export stage, so
+      # desktop file and metainfo problems fail here, not on Flathub.
+      - name: Build the flatpak
+        run: |
+          flatpak remote-add --if-not-exists --user flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak-builder --user --force-clean --disable-rofiles-fuse \
+            --install-deps-from=flathub --repo=repo builddir \
+            build-aux/io.github.angeloorru.millionaire-quiz.yml
+
+      # The same linter Flathub runs on submissions. The two screenshot
+      # errors in build-aux/flathub-lint-exceptions.json only make sense
+      # inside Flathub's own pipeline, which mirrors screenshots to
+      # dl.flathub.org/media after acceptance; its test builds skip the
+      # check, and so do we.
+      - name: Lint manifest and repo
+        run: |
+          flatpak install --user -y --noninteractive flathub org.flatpak.Builder
+          flatpak run --command=flatpak-builder-lint org.flatpak.Builder \
+            manifest build-aux/io.github.angeloorru.millionaire-quiz.yml
+          flatpak run --command=flatpak-builder-lint org.flatpak.Builder \
+            repo --exceptions --user-exceptions build-aux/flathub-lint-exceptions.json repo
