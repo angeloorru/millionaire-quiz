@@ -4,13 +4,13 @@
 use adw::prelude::*;
 use std::cell::{Cell, RefCell};
 
+use crate::RESOURCE_BASE;
 use crate::board_layout::{BoardLayout, DesignRects, Rect};
-use crate::questions::{answer_letter, Question};
+use crate::questions::{Question, answer_letter};
 use crate::settings::Currency;
 use crate::sound::Sound;
 use crate::timer::Timer;
 use crate::window::{MillionaireQuizWindow, Phase};
-use crate::RESOURCE_BASE;
 
 /// An end screen: the message label over a Play Again / Quit row, on
 /// a navy panel over a dimmed backdrop. The won, lost and walked-away

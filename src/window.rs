@@ -13,7 +13,7 @@ use std::cell::{Cell, RefCell};
 use crate::REPOSITORY_URL;
 
 pub use crate::board_layout::BoardLayout;
-pub use crate::game::{time_limit, GameState, Phase, CORRECT_CLASSES, INCORRECT_CLASSES};
+pub use crate::game::{CORRECT_CLASSES, GameState, INCORRECT_CLASSES, Phase, time_limit};
 pub use crate::questions::answer_letter;
 pub use crate::settings::{Currency, Settings};
 pub use crate::widgets::Widgets;
@@ -96,10 +96,10 @@ mod imp {
             // with stale styles (which produced transient warnings and
             // clipping). Internal relayouts keep the window size and
             // must not trigger a new update.
-            if self.last_size.replace((width, height)) != (width, height) {
-                if let Some(widgets) = self.widgets.get() {
-                    widgets.update_font_scale(width, height);
-                }
+            if self.last_size.replace((width, height)) != (width, height)
+                && let Some(widgets) = self.widgets.get()
+            {
+                widgets.update_font_scale(width, height);
             }
             self.parent_size_allocate(width, height, baseline);
         }

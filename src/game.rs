@@ -5,7 +5,7 @@ use adw::prelude::*;
 use gtk::glib;
 use std::time::Duration;
 
-use crate::questions::{answer_index, format_audience_answer, game_questions, Question};
+use crate::questions::{Question, answer_index, format_audience_answer, game_questions};
 use crate::window::MillionaireQuizWindow;
 
 pub const CORRECT_CLASSES: [&str; 4] = [

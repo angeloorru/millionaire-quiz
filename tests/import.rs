@@ -14,14 +14,24 @@ use gtk::prelude::*;
 use millionaire_quiz::window::MillionaireQuizWindow;
 use std::path::{Path, PathBuf};
 
+/// Set an environment variable for the whole test run. Edition 2024
+/// marks `std::env::set_var` unsafe (it is not thread-safe), but the
+/// tests only call this from the `Once` in `init`, before GTK or any
+/// other thread starts.
+fn set_test_env<K: AsRef<std::ffi::OsStr>, V: AsRef<std::ffi::OsStr>>(name: K, value: V) {
+    // SAFETY: only called from `INIT.call_once` (see `init`), so no
+    // other thread has been created yet.
+    unsafe { std::env::set_var(name, value) }
+}
+
 /// Point the data and config dirs at scratch dirs, then initialize
 /// GTK. Returns the scratch root so the test can clean it up.
 fn init() -> PathBuf {
     static INIT: std::sync::Once = std::sync::Once::new();
     let root = std::env::temp_dir().join(format!("millionaire-quiz-import-{}", std::process::id()));
     INIT.call_once(|| {
-        std::env::set_var("XDG_DATA_HOME", root.join("data"));
-        std::env::set_var("XDG_CONFIG_HOME", root.join("config"));
+        set_test_env("XDG_DATA_HOME", root.join("data"));
+        set_test_env("XDG_CONFIG_HOME", root.join("config"));
         let config_dir = root
             .join("config")
             .join("io.github.angeloorru.millionaire-quiz");
@@ -29,7 +39,7 @@ fn init() -> PathBuf {
         std::fs::write(config_dir.join("settings.toml"), "currency = \"GBP\"\n")
             .expect("could not write the settings file");
         // Mute the sounds like the other test binaries.
-        std::env::set_var("MILLIONAIRE_QUIZ_SILENT", "1");
+        set_test_env("MILLIONAIRE_QUIZ_SILENT", "1");
         gtk::init().expect("failed to initialize GTK");
         adw::init().expect("failed to initialize Adwaita");
     });

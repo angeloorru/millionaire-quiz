@@ -10,6 +10,16 @@ use gtk::prelude::*;
 use millionaire_quiz::window::{MillionaireQuizWindow, Phase};
 use std::path::PathBuf;
 
+/// Set an environment variable for the whole test run. Edition 2024
+/// marks `std::env::set_var` unsafe (it is not thread-safe), but the
+/// tests only call this from the `Once` in `init`, before GTK or any
+/// other thread starts.
+fn set_test_env<K: AsRef<std::ffi::OsStr>, V: AsRef<std::ffi::OsStr>>(name: K, value: V) {
+    // SAFETY: only called from `INIT.call_once` (see `init`), so no
+    // other thread has been created yet.
+    unsafe { std::env::set_var(name, value) }
+}
+
 /// Point the user data dir at a scratch dir holding a custom
 /// `questions.toml`, then initialize GTK. Returns the scratch dir so
 /// the test can clean it up.
@@ -20,13 +30,13 @@ fn init() -> PathBuf {
         std::process::id()
     ));
     INIT.call_once(|| {
-        std::env::set_var("XDG_DATA_HOME", &data_dir);
+        set_test_env("XDG_DATA_HOME", &data_dir);
         // Same for the config dir: the tests read the currency
         // settings, and GTK reads its own settings.ini there. The
         // assertions pin the canonical £ texts, so the settings file
         // selects GBP.
         let config_dir = data_dir.join("config");
-        std::env::set_var("XDG_CONFIG_HOME", &config_dir);
+        set_test_env("XDG_CONFIG_HOME", &config_dir);
         let questions_dir = data_dir.join("io.github.angeloorru.millionaire-quiz");
         std::fs::create_dir_all(&questions_dir).expect("could not create the scratch data dir");
         std::fs::write(questions_dir.join("questions.toml"), CUSTOM_TOML)
@@ -36,7 +46,7 @@ fn init() -> PathBuf {
         std::fs::write(settings_dir.join("settings.toml"), "currency = \"GBP\"\n")
             .expect("could not write the settings file");
         // Mute the sounds like the other test binaries.
-        std::env::set_var("MILLIONAIRE_QUIZ_SILENT", "1");
+        set_test_env("MILLIONAIRE_QUIZ_SILENT", "1");
         gtk::init().expect("failed to initialize GTK");
         adw::init().expect("failed to initialize Adwaita");
     });
