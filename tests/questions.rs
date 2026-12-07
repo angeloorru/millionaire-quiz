@@ -44,7 +44,7 @@ milestone = true
 #[test]
 fn embedded_questions_are_consistent() {
     let questions = embedded_questions();
-    assert_eq!(questions.len(), 80);
+    assert_eq!(questions.len(), 90);
 
     for (index, question) in questions.iter().enumerate() {
         if let Err(error) = question.validate() {
@@ -437,16 +437,15 @@ fn a_large_pool_is_sampled_down_to_the_game_size() {
 }
 
 /// The no-repeat cycle: consecutive games play disjoint question sets
-/// until the bank runs low, and every question plays before any
-/// repeats. With 80 questions and 15 per game, the first five games
-/// are pairwise disjoint; the sixth plays the five unseen questions
-/// and starts a new cycle.
+/// until the bank runs out. With 90 questions and 15 per game, six
+/// games cover the whole bank; the seventh starts a new cycle with a
+/// fresh draw from everything.
 #[test]
 fn the_cycle_plays_the_bank_before_repeating() {
     let bank = embedded_questions();
     let mut history = std::collections::HashSet::new();
     let mut games: Vec<Vec<String>> = Vec::new();
-    for _ in 0..5 {
+    for _ in 0..6 {
         let (picked, next) = draw_game_questions(bank, GAME_QUESTION_COUNT, &history);
         let names: Vec<String> = picked
             .iter()
@@ -462,31 +461,25 @@ fn the_cycle_plays_the_bank_before_repeating() {
         games.push(names);
     }
 
-    // Five games play 75 of the 80 questions, none twice.
+    // Six games play the whole 90-question bank, none twice.
     let seen: std::collections::HashSet<&str> =
         games.iter().flatten().map(String::as_str).collect();
-    assert_eq!(seen.len(), 75, "the first five games repeat a question");
+    assert_eq!(seen.len(), 90, "the first six games repeat a question");
 
-    // The sixth game must play the five unseen questions, then start a
-    // new cycle: the game after it repeats none of its questions.
-    let unseen: Vec<&str> = bank
-        .iter()
-        .map(|question| question.question.as_str())
-        .filter(|name| !seen.contains(name))
-        .collect();
-    assert_eq!(unseen.len(), 5);
+    // The seventh game finds nothing unseen and starts a new cycle
+    // with a fresh draw from the whole bank; the game after it
+    // repeats none of its questions.
     let (picked, next) = draw_game_questions(bank, GAME_QUESTION_COUNT, &history);
     let names: std::collections::HashSet<&str> = picked
         .iter()
         .map(|question| question.question.as_str())
         .collect();
     assert_eq!(names.len(), GAME_QUESTION_COUNT);
-    for name in &unseen {
-        assert!(
-            names.contains(name),
-            "the sixth game skips an unseen question"
-        );
-    }
+    assert_eq!(
+        next.len(),
+        GAME_QUESTION_COUNT,
+        "the new cycle starts from this game"
+    );
     let (after, _) = draw_game_questions(bank, GAME_QUESTION_COUNT, &next);
     assert!(
         after

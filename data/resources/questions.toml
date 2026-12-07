@@ -152,7 +152,7 @@ lifeline_audience_answer = "The audience has voted: A: 89% B: 6% C: 4% D: 1%"
 
 [[questions]]
 question = "Which of these is a fruit?"
-answers = ["Carrot", "Tomato", "Potato", "Cucumber"]
+answers = ["Carrot", "Tomato", "Potato", "Lettuce"]
 correct_answer = "B"
 lifeline_fifty_fifty_hide = ["A", "C"]
 lifeline_call_answer = "I know tomato is botanically a fruit."
@@ -376,9 +376,9 @@ lifeline_audience_answer = "The audience has voted: A: 2% B: 3% C: 91% D: 4%"
 
 [[questions]]
 question = "Which of these is a type of vegetable?"
-answers = ["Broccoli", "Carrot", "Tomato", "Potato"]
+answers = ["Apple", "Carrot", "Cheese", "Bread"]
 correct_answer = "B"
-lifeline_fifty_fifty_hide = ["A", "C"]
+lifeline_fifty_fifty_hide = ["A", "D"]
 lifeline_call_answer = "I know carrot is orange."
 lifeline_audience_answer = "The audience has voted: A: 4% B: 85% C: 9% D: 2%"
 
@@ -497,10 +497,10 @@ lifeline_audience_answer = "The audience has voted: A: 92% B: 4% C: 3% D: 1%"
 [[questions]]
 question = "What is the largest lake in Africa?"
 answers = ["Victoria", "Tanganyika", "Malawi", "Chad"]
-correct_answer = "B"
-lifeline_fifty_fifty_hide = ["A", "C"]
-lifeline_call_answer = "I've heard Tanganyika is deep."
-lifeline_audience_answer = "The audience has voted: A: 5% B: 82% C: 10% D: 3%"
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "Lake Victoria is the biggest by area - I've seen it on maps."
+lifeline_audience_answer = "The audience has voted: A: 78% B: 12% C: 7% D: 3%"
 
 [[questions]]
 question = "Which of these grows on a vine in clusters?"
@@ -571,7 +571,7 @@ correct_answer = "D"
 money_earned_if_answered = "£16,000"
 lifeline_fifty_fifty_hide = ["C", "A"]
 lifeline_call_answer = "It's definitely a heart murmur. Just kidding, I think derma means skin."
-lifeline_audience_answer = "The audience has voted: A: 19% B: 28% C: 14% D: 58%"
+lifeline_audience_answer = "The audience has voted: A: 12% B: 20% C: 10% D: 58%"
 
 [[questions]]
 question = "The ancient Incan ruins of Machu Picchu are in which country?"
@@ -581,7 +581,7 @@ money_earned_if_answered = "£32,000"
 milestone = true
 lifeline_fifty_fifty_hide = ["C", "D"]
 lifeline_call_answer = "I saw this on Discovery channel - It's in Peru."
-lifeline_audience_answer = "The audience has voted: A: 51% B: 30% C: 13% D: 21%"
+lifeline_audience_answer = "The audience has voted: A: 51% B: 26% C: 12% D: 11%"
 
 [[questions]]
 question = "What is the Celsius equivalent of 77 degrees Fahrenheit?"
@@ -589,7 +589,7 @@ answers = ["15", "20", "25", "30"]
 correct_answer = "C"
 money_earned_if_answered = "£64,000"
 lifeline_fifty_fifty_hide = ["D", "B"]
-lifeline_call_answer = "I think that 100 F is about 30 in celsius. So I will say 15."
+lifeline_call_answer = "77 Fahrenheit is 25 Celsius - I'd say 25."
 lifeline_audience_answer = "The audience has voted: A: 11% B: 21% C: 59% D: 9%"
 
 [[questions]]
@@ -613,11 +613,11 @@ lifeline_audience_answer = "The audience has voted: A: 3% B: 87% C: 4% D: 6%"
 [[questions]]
 question = "The word \"aristocracy\" literally means power in the hands of whom?"
 answers = ["The few", "The best", "The barons", "The rich"]
-correct_answer = "A"
+correct_answer = "B"
 money_earned_if_answered = "£500,000"
-lifeline_fifty_fifty_hide = ["B", "C"]
-lifeline_call_answer = "I know it's not the best. I think it's the few or the rich."
-lifeline_audience_answer = "The audience has voted: A: 85% B: 3% C: 27% D: 16%"
+lifeline_fifty_fifty_hide = ["A", "C"]
+lifeline_call_answer = "'Aristos' means 'best' in Greek, so the best - I'm fairly sure."
+lifeline_audience_answer = "The audience has voted: A: 12% B: 78% C: 6% D: 4%"
 
 [[questions]]
 question = "Construction of which of these famous landmarks was completed first?"
@@ -626,8 +626,8 @@ correct_answer = "D"
 money_earned_if_answered = "£1,000,000"
 milestone = true
 lifeline_fifty_fifty_hide = ["A", "B"]
-lifeline_call_answer = "To be honest, I really don't know. My wild guess is the Eiffel Tower."
-lifeline_audience_answer = "The audience has voted: A: 9% B: 7% C: 24% D: 62%"
+lifeline_call_answer = "Big Ben's tower was finished in 1859, before the others - I'd say Big Ben."
+lifeline_audience_answer = "The audience has voted: A: 9% B: 7% C: 22% D: 62%"
 
 [[questions]]
 question = "What was the nickname of Napoleon Bonaparte?"
@@ -640,10 +640,10 @@ lifeline_audience_answer = "The audience has voted: A: 85% B: 8% C: 4% D: 3%"
 [[questions]]
 question = "Which country won the FIFA World Cup in 2018?"
 answers = ["Germany", "France", "Spain", "Croatia"]
-correct_answer = "D"
-lifeline_fifty_fifty_hide = ["A", "B"]
-lifeline_call_answer = "I remember watching Croatia win the final, it was an exciting match!"
-lifeline_audience_answer = "The audience has voted: A: 15% B: 25% C: 30% D: 30%"
+correct_answer = "B"
+lifeline_fifty_fifty_hide = ["A", "D"]
+lifeline_call_answer = "I remember France beat Croatia in the 2018 final."
+lifeline_audience_answer = "The audience has voted: A: 10% B: 62% C: 13% D: 15%"
 
 [[questions]]
 question = "What is the capital city of South Africa?"
@@ -652,3 +652,83 @@ correct_answer = "D"
 lifeline_fifty_fifty_hide = ["A", "B"]
 lifeline_call_answer = "I'm pretty sure that Pretoria is the capital, I've seen it on a map."
 lifeline_audience_answer = "The audience has voted: A: 20% B: 25% C: 10% D: 45%"
+
+[[questions]]
+question = "How many colours are there in a rainbow?"
+answers = ["Five", "Seven", "Nine", "Twelve"]
+correct_answer = "B"
+lifeline_fifty_fifty_hide = ["A", "C"]
+lifeline_call_answer = "I remember ROYGBIV... red, orange, yellow, green, blue, indigo, violet - that's seven."
+lifeline_audience_answer = "The audience has voted: A: 8% B: 88% C: 3% D: 1%"
+
+[[questions]]
+question = "Which musical instrument has 88 keys?"
+answers = ["Violin", "Piano", "Trumpet", "Drums"]
+correct_answer = "B"
+lifeline_fifty_fifty_hide = ["A", "C"]
+lifeline_call_answer = "I've played a piano, and I remember counting 88 keys."
+lifeline_audience_answer = "The audience has voted: A: 2% B: 90% C: 6% D: 2%"
+
+[[questions]]
+question = "How many sides does a hexagon have?"
+answers = ["Four", "Five", "Six", "Eight"]
+correct_answer = "C"
+lifeline_fifty_fifty_hide = ["B", "D"]
+lifeline_call_answer = "Hex means six, so a hexagon has six sides."
+lifeline_audience_answer = "The audience has voted: A: 3% B: 6% C: 88% D: 3%"
+
+[[questions]]
+question = "Which animal is the fastest land animal?"
+answers = ["Lion", "Horse", "Cheetah", "Greyhound"]
+correct_answer = "C"
+lifeline_fifty_fifty_hide = ["A", "B"]
+lifeline_call_answer = "I've seen documentaries about cheetahs reaching incredible speeds."
+lifeline_audience_answer = "The audience has voted: A: 2% B: 5% C: 89% D: 4%"
+
+[[questions]]
+question = "What is the largest organ in the human body?"
+answers = ["Brain", "Liver", "Heart", "Skin"]
+correct_answer = "D"
+lifeline_fifty_fifty_hide = ["A", "C"]
+lifeline_call_answer = "I've heard that the skin is actually the largest organ."
+lifeline_audience_answer = "The audience has voted: A: 8% B: 12% C: 5% D: 75%"
+
+[[questions]]
+question = "How many players are on a football team on the pitch?"
+answers = ["Nine", "Eleven", "Thirteen", "Fifteen"]
+correct_answer = "B"
+lifeline_fifty_fifty_hide = ["C", "D"]
+lifeline_call_answer = "I know it's eleven on each side, so twenty-two players in total."
+lifeline_audience_answer = "The audience has voted: A: 4% B: 92% C: 3% D: 1%"
+
+[[questions]]
+question = "Which language has the most native speakers in the world?"
+answers = ["English", "Hindi", "Mandarin Chinese", "Spanish"]
+correct_answer = "C"
+lifeline_fifty_fifty_hide = ["A", "D"]
+lifeline_call_answer = "I think Mandarin Chinese is spoken by over a billion people."
+lifeline_audience_answer = "The audience has voted: A: 12% B: 8% C: 76% D: 4%"
+
+[[questions]]
+question = "What is the smallest prime number?"
+answers = ["Zero", "One", "Two", "Three"]
+correct_answer = "C"
+lifeline_fifty_fifty_hide = ["A", "B"]
+lifeline_call_answer = "One isn't prime, so the smallest prime must be two."
+lifeline_audience_answer = "The audience has voted: A: 2% B: 9% C: 84% D: 5%"
+
+[[questions]]
+question = "How many bones are there in the adult human body?"
+answers = ["106", "206", "306", "406"]
+correct_answer = "B"
+lifeline_fifty_fifty_hide = ["C", "D"]
+lifeline_call_answer = "I remember learning it's 206 in school."
+lifeline_audience_answer = "The audience has voted: A: 6% B: 87% C: 5% D: 2%"
+
+[[questions]]
+question = "Which planet is the furthest from the Sun?"
+answers = ["Neptune", "Uranus", "Saturn", "Pluto"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["C", "D"]
+lifeline_call_answer = "Since Pluto was reclassified, I believe Neptune is the furthest."
+lifeline_audience_answer = "The audience has voted: A: 82% B: 9% C: 6% D: 3%"
