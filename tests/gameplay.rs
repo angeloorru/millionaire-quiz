@@ -1731,10 +1731,13 @@ fn ladder_lists_the_fifteen_rungs_with_the_show_prizes(app: &adw::Application) {
     }
 }
 
-/// Every game draws its own order from the bank: consecutive games
-/// (Play Again) are fresh samples of fifteen questions from the full
-/// bank, and they do not all come out in the same order.
+/// Consecutive games (Play Again) never repeat a question: the game
+/// plays the no-repeat cycle, so each game draws fifteen questions
+/// none of the previous games played. The deck is reset first - the
+/// tests share one process, so earlier games have already been drawn.
 fn each_game_draws_a_fresh_question_order(app: &adw::Application) {
+    millionaire_quiz::questions::reload_questions();
+
     let window = started_game(app);
     let mut orders = vec![window.state().borrow().game_questions().to_vec()];
     for _ in 0..4 {
@@ -1761,17 +1764,21 @@ fn each_game_draws_a_fresh_question_order(app: &adw::Application) {
         }
     }
 
-    // Five consecutive games in the same order would be a vanishingly
-    // unlikely draw from a bank this size.
-    assert!(
-        orders.windows(2).any(|pair| {
-            pair[0]
+    // Five consecutive games from the fresh bank are pairwise
+    // disjoint: the cycle guarantees no question plays twice before
+    // the bank runs out.
+    for pair in orders.windows(2) {
+        let earlier: std::collections::HashSet<&str> = pair[0]
+            .iter()
+            .map(|question| question.question.as_str())
+            .collect();
+        assert!(
+            pair[1]
                 .iter()
-                .map(|question| question.question.as_str())
-                .ne(pair[1].iter().map(|question| question.question.as_str()))
-        }),
-        "five consecutive games played in the same order"
-    );
+                .all(|question| !earlier.contains(question.question.as_str())),
+            "a Play Again game repeated a question"
+        );
+    }
 }
 
 /// Walking away keeps the prize of the last correct answer, not the

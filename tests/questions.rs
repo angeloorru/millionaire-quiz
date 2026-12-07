@@ -2,8 +2,9 @@
 
 use millionaire_quiz::questions::{
     GAME_QUESTION_COUNT, LADDER_PRIZES, MILESTONE_POSITIONS, Question, assign_ladder,
-    collect_questions_errors, embedded_questions, format_audience_answer,
-    install_user_questions_at, load_questions_from_path, pick_questions,
+    collect_questions_errors, draw_game_questions, embedded_questions, format_audience_answer,
+    install_user_questions_at, load_play_history_from, load_questions_from_path, pick_questions,
+    save_play_history_to,
 };
 use std::path::{Path, PathBuf};
 
@@ -433,6 +434,174 @@ fn a_large_pool_is_sampled_down_to_the_game_size() {
     }
     // The game order is a shuffle: nothing about file order is
     // guaranteed.
+}
+
+/// The no-repeat cycle: consecutive games play disjoint question sets
+/// until the bank runs low, and every question plays before any
+/// repeats. With 80 questions and 15 per game, the first five games
+/// are pairwise disjoint; the sixth plays the five unseen questions
+/// and starts a new cycle.
+#[test]
+fn the_cycle_plays_the_bank_before_repeating() {
+    let bank = embedded_questions();
+    let mut history = std::collections::HashSet::new();
+    let mut games: Vec<Vec<String>> = Vec::new();
+    for _ in 0..5 {
+        let (picked, next) = draw_game_questions(bank, GAME_QUESTION_COUNT, &history);
+        let names: Vec<String> = picked
+            .iter()
+            .map(|question| question.question.clone())
+            .collect();
+        for earlier in &games {
+            assert!(
+                earlier.iter().all(|name| !names.contains(name)),
+                "a question repeated before the bank ran out"
+            );
+        }
+        history = next;
+        games.push(names);
+    }
+
+    // Five games play 75 of the 80 questions, none twice.
+    let seen: std::collections::HashSet<&str> =
+        games.iter().flatten().map(String::as_str).collect();
+    assert_eq!(seen.len(), 75, "the first five games repeat a question");
+
+    // The sixth game must play the five unseen questions, then start a
+    // new cycle: the game after it repeats none of its questions.
+    let unseen: Vec<&str> = bank
+        .iter()
+        .map(|question| question.question.as_str())
+        .filter(|name| !seen.contains(name))
+        .collect();
+    assert_eq!(unseen.len(), 5);
+    let (picked, next) = draw_game_questions(bank, GAME_QUESTION_COUNT, &history);
+    let names: std::collections::HashSet<&str> = picked
+        .iter()
+        .map(|question| question.question.as_str())
+        .collect();
+    assert_eq!(names.len(), GAME_QUESTION_COUNT);
+    for name in &unseen {
+        assert!(
+            names.contains(name),
+            "the sixth game skips an unseen question"
+        );
+    }
+    let (after, _) = draw_game_questions(bank, GAME_QUESTION_COUNT, &next);
+    assert!(
+        after
+            .iter()
+            .all(|question| !names.contains(question.question.as_str())),
+        "the new cycle repeated a question from the game that started it"
+    );
+}
+
+/// When fewer than a game's worth of unseen questions remain, they
+/// all play and the rest of the game tops up from the whole bank:
+/// that game starts the new cycle.
+#[test]
+fn the_top_up_plays_every_unseen_question() {
+    let bank = &embedded_questions()[..20];
+
+    let (first, history) =
+        draw_game_questions(bank, GAME_QUESTION_COUNT, &std::collections::HashSet::new());
+    let first_names: std::collections::HashSet<&str> = first
+        .iter()
+        .map(|question| question.question.as_str())
+        .collect();
+    assert_eq!(first_names.len(), GAME_QUESTION_COUNT);
+
+    // Five of the twenty remain unseen; the next game must play them
+    // all and top the remaining ten up from the played fifteen.
+    let (second, next) = draw_game_questions(bank, GAME_QUESTION_COUNT, &history);
+    let unseen: std::collections::HashSet<&str> = bank
+        .iter()
+        .map(|question| question.question.as_str())
+        .filter(|name| !first_names.contains(name))
+        .collect();
+    assert_eq!(unseen.len(), 5);
+    let second_names: std::collections::HashSet<&str> = second
+        .iter()
+        .map(|question| question.question.as_str())
+        .collect();
+    assert_eq!(second.len(), GAME_QUESTION_COUNT);
+    for name in &unseen {
+        assert!(
+            second_names.contains(name),
+            "the top-up game skips an unseen question"
+        );
+    }
+
+    // The new cycle starts from the top-up game's questions.
+    assert_eq!(next.len(), GAME_QUESTION_COUNT);
+    assert_eq!(
+        next,
+        second_names
+            .iter()
+            .map(|name| name.to_string())
+            .collect::<std::collections::HashSet<String>>()
+    );
+}
+
+/// A bank of 15 or fewer plays in full every game, whatever the
+/// history says: there is no wider selection to cycle through.
+#[test]
+fn a_small_bank_plays_in_full_every_game() {
+    let bank = &embedded_questions()[..4];
+
+    let (first, history) =
+        draw_game_questions(bank, GAME_QUESTION_COUNT, &std::collections::HashSet::new());
+    assert_eq!(first.len(), 4);
+    assert_eq!(history.len(), 4, "the small bank's history is the bank");
+
+    let (second, _) = draw_game_questions(bank, GAME_QUESTION_COUNT, &history);
+    assert_eq!(
+        sorted_names(&second),
+        sorted_names(&first),
+        "the small bank must play in full"
+    );
+}
+
+/// History entries naming questions an import removed are forgotten:
+/// they cannot block anything, and they do not leak back into the
+/// saved history.
+#[test]
+fn history_entries_for_removed_questions_are_forgotten() {
+    let bank = embedded_questions();
+    let mut history: std::collections::HashSet<String> = bank[..14]
+        .iter()
+        .map(|question| question.question.clone())
+        .collect();
+    history.insert("a question the old bank had".to_owned());
+
+    let (_, next) = draw_game_questions(bank, GAME_QUESTION_COUNT, &history);
+
+    assert!(
+        !next.contains("a question the old bank had"),
+        "the stale history entry survived"
+    );
+    assert_eq!(
+        next.len(),
+        GAME_QUESTION_COUNT + 14,
+        "the played questions stayed in the history"
+    );
+}
+
+/// The history file round-trips: what is saved is what loads, and a
+/// malformed file is an error the game can fall back from.
+#[test]
+fn play_history_round_trips_through_toml() {
+    let path = temp_file("play-history.toml");
+    let history: std::collections::HashSet<String> = ["First question?", "Second question?"]
+        .map(str::to_owned)
+        .into();
+
+    save_play_history_to(&path, &history).expect("saving the history failed");
+    assert_eq!(load_play_history_from(&path), Ok(history));
+
+    std::fs::write(&path, "not toml at all").expect("writing the scratch file failed");
+    assert!(load_play_history_from(&path).is_err());
+    let _ = std::fs::remove_file(&path);
 }
 
 /// Every text field has a length cap: exactly at the limit everything
