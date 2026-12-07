@@ -101,22 +101,31 @@ pub fn activate(app: &adw::Application) -> MillionaireQuizWindow {
     MillionaireQuizWindow::new(app)
 }
 
-/// Register the stylesheet and images compiled into the binary by
-/// `build.rs`.
-///
-/// The tests build windows directly instead of going through
-/// `activate`, so both entry points call this. `Once` registers the
-/// bundle at most once per process.
-pub(crate) fn ensure_resources_registered() {
+/// Register the GResource bundle compiled in by `build.rs`. Needs no
+/// display, so both the app and the headless questions tests can call
+/// it. `Once` registers the bundle at most once per process.
+pub(crate) fn register_resources() {
     static REGISTERED: std::sync::Once = std::sync::Once::new();
 
     REGISTERED.call_once(|| {
         gio::resources_register_include!("resources.gresource")
             .expect("could not register the embedded resources");
+    });
+}
 
-        // Resolve the application id as an icon name (window icon, About
-        // dialog) to the bundled logo: look unthemed icons up in the
-        // bundle's img/ directory.
+/// Register the stylesheet and images compiled into the binary by
+/// `build.rs`, and resolve the application id to the bundled logo.
+///
+/// The tests build windows directly instead of going through
+/// `activate`, so both entry points call this.
+pub(crate) fn ensure_resources_registered() {
+    register_resources();
+
+    // Resolve the application id as an icon name (window icon, About
+    // dialog) to the bundled logo: look unthemed icons up in the
+    // bundle's img/ directory.
+    static ICON_PATH_REGISTERED: std::sync::Once = std::sync::Once::new();
+    ICON_PATH_REGISTERED.call_once(|| {
         gtk::IconTheme::for_display(
             &gtk::gdk::Display::default().expect("could not connect to a display"),
         )

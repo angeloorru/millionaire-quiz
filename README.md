@@ -37,9 +37,10 @@ multiple-choice questions, with three lifelines to fall back on and
 the option to walk away with your winnings at any time. Written in
 **Rust** with **gtk-rs** and **libadwaita**.
 
-The game ships with 15 questions and three lifelines: 50/50, phone a
-friend and ask the audience. Questions are timed: 15 seconds each for
-the first five, 30 for the next five, and the final five are untimed.
+The game ships with 80 questions, and every game draws a fresh 15 in
+a fresh random order. Three lifelines: 50/50, phone a friend and ask
+the audience. Questions are timed: 15 seconds each for the first five,
+30 for the next five, and the final five are untimed.
 Using a lifeline restarts the clock, and running out of time counts as
 a wrong answer. The prize ladder runs from £100 to £1,000,000, with
 safe havens at £1,000 and £32,000: a wrong answer ends the game and
@@ -105,6 +106,9 @@ game plays it; an invalid file never touches your existing one and the
 game lists what is wrong (two errors at a time, plus how many more).
 The button is disabled while a game runs.
 
+The bundled 80-question bank is also attached to every GitHub release
+as `questions.toml`, for those who want the file to edit or reuse.
+
 You can also place the file directly, which is what the button does
 for you. The game reads `questions.toml` from its data directory:
 
@@ -139,6 +143,9 @@ lifeline_audience_answer = "The audience has voted: A: 3% B: 94% C: 2% D: 1%"
 Add one `[[questions]]` block per question, like above. The rules:
 
 - `question` is at most 406 characters (about seven lines on the board)
+- every question must have distinct text: a game draws a random
+  sample of the set, and the same text twice could ask the same
+  question twice in one game
 - `answers` must list exactly four texts (A, B, C, D), each at most
   38 characters; the answer buttons do not wrap, and longer texts
   would not fit
@@ -248,7 +255,7 @@ every push and pull request. See `.github/workflows/ci.yml`.
 - `src/board_layout.rs`: the custom layout manager that scales the board with the window
 - `src/timer.rs`: the answer clock: a draining gold ring with the seconds left, frozen while the game is suspended
 - `src/sound.rs`: the game sounds: one-shot answer and lifeline effects, the looping music, and the menu mutes
-- `src/questions.rs`: the questions: loaded from the user's data directory or the bundled TOML file, with the embedded set as fallback; validates every rule, collects all errors, and installs imported files atomically
+- `src/questions.rs`: the questions: loaded from the user's data directory or the bundled TOML file compiled into the binary; validates every rule, collects all errors, and installs imported files atomically
 - `src/settings.rs`: the persisted user settings: the display currency, in the XDG config directory with atomic private writes
 - `build.rs`: compiles `data/resources.gresource.xml` into the GResource bundle embedded in the binary
 - `tests/`: integration tests that drive the game through its public API (`cargo test`)

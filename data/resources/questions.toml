@@ -1,35 +1,522 @@
-# The game's questions. The game plays the first set that parses:
-#   1. ~/.local/share/io.github.angeloorru.millionaire-quiz/questions.toml
-#   2. this file, compiled into the binary
-#   3. the questions embedded in the Rust code
-#
-# `answers` must hold exactly four texts (A, B, C, D), `correct_answer`
-# one of A-D, and `lifeline_fifty_fifty_hide` two distinct wrong letters.
-# `lifeline_audience_answer` may be written on one line
-# (A: n% B: n% C: n% D: n%, split into one entry per line automatically);
-# `\n` in the lifeline texts still renders as a line break.
-#
-# The file order does not matter: every game shuffles its questions,
-# and the game owns the prize ladder. The `money_earned_if_answered`
-# and `milestone` values below mirror that ladder (see the README).
-
 [[questions]]
 question = "Which of these colours is a ripe banana most likely to be?"
 answers = ["Yellow", "Blue", "Purple", "Orange"]
 correct_answer = "A"
-money_earned_if_answered = "£100"
 lifeline_fifty_fifty_hide = ["B", "C"]
-lifeline_call_answer = "I've never seen a blue or purple\n banana, so I'd say yellow."
-lifeline_audience_answer = "The audience has voted:\nA: 96%\nB: 1%\nC: 1%\nD: 2%"
+lifeline_call_answer = "I've never seen a blue or purple banana, so I'd say yellow."
+lifeline_audience_answer = "The audience has voted: A: 96% B: 1% C: 1% D: 2%"
 
 [[questions]]
 question = "How many legs does a spider have?"
 answers = ["Six", "Eight", "Ten", "Twelve"]
 correct_answer = "B"
-money_earned_if_answered = "£200"
 lifeline_fifty_fifty_hide = ["A", "C"]
-lifeline_call_answer = "I've never counted them myself,\n but eight sounds about right."
-lifeline_audience_answer = "The audience has voted:\nA: 3%\nB: 94%\nC: 2%\nD: 1%"
+lifeline_call_answer = "I've never counted them myself, but eight sounds about right."
+lifeline_audience_answer = "The audience has voted: A: 3% B: 94% C: 2% D: 1%"
+
+[[questions]]
+question = "In which year did the Titanic sink?"
+answers = ["1905", "1912", "1920", "1898"]
+correct_answer = "B"
+lifeline_fifty_fifty_hide = ["A", "C"]
+lifeline_call_answer = "I remember it was early 1900s, so 1912 feels right."
+lifeline_audience_answer = "The audience has voted: A: 5% B: 87% C: 6% D: 2%"
+
+[[questions]]
+question = "Which planet is known as the Red Planet?"
+answers = ["Venus", "Mars", "Jupiter", "Saturn"]
+correct_answer = "B"
+lifeline_fifty_fifty_hide = ["A", "C"]
+lifeline_call_answer = "I've always heard it's Mars because of its rusty color."
+lifeline_audience_answer = "The audience has voted: A: 2% B: 93% C: 4% D: 1%"
+
+[[questions]]
+question = "What is the capital city of Australia?"
+answers = ["Sydney", "Melbourne", "Canberra", "Brisbane"]
+correct_answer = "C"
+lifeline_fifty_fifty_hide = ["A", "D"]
+lifeline_call_answer = "I know it's not Sydney, so Canberra must be the answer."
+lifeline_audience_answer = "The audience has voted: A: 10% B: 8% C: 75% D: 7%"
+
+[[questions]]
+question = "Which element has the chemical symbol 'O'?"
+answers = ["Gold", "Oxygen", "Silver", "Iron"]
+correct_answer = "B"
+lifeline_fifty_fifty_hide = ["A", "C"]
+lifeline_call_answer = "I've seen O for oxygen in water, so that's it."
+lifeline_audience_answer = "The audience has voted: A: 1% B: 92% C: 6% D: 1%"
+
+[[questions]]
+question = "Who painted the Mona Lisa?"
+answers = ["Van Gogh", "Picasso", "Da Vinci", "Michelangelo"]
+correct_answer = "C"
+lifeline_fifty_fifty_hide = ["A", "D"]
+lifeline_call_answer = "I've heard it's Leonardo da Vinci, so C is correct."
+lifeline_audience_answer = "The audience has voted: A: 2% B: 3% C: 90% D: 5%"
+
+[[questions]]
+question = "Which sport uses a shuttlecock?"
+answers = ["Tennis", "Badminton", "Squash", "Volleyball"]
+correct_answer = "B"
+lifeline_fifty_fifty_hide = ["A", "C"]
+lifeline_call_answer = "I've seen badminton with that feathered ball."
+lifeline_audience_answer = "The audience has voted: A: 4% B: 85% C: 9% D: 2%"
+
+[[questions]]
+question = "What is the largest ocean on Earth?"
+answers = ["Atlantic", "Indian", "Pacific", "Arctic"]
+correct_answer = "C"
+lifeline_fifty_fifty_hide = ["A", "B"]
+lifeline_call_answer = "I know Pacific is huge, so that's likely it."
+lifeline_audience_answer = "The audience has voted: A: 12% B: 8% C: 74% D: 6%"
+
+[[questions]]
+question = "Which country won the first FIFA World Cup?"
+answers = ["Brazil", "Italy", "Uruguay", "Germany"]
+correct_answer = "C"
+lifeline_fifty_fifty_hide = ["A", "B"]
+lifeline_call_answer = "I think it was Uruguay in 1930, so C."
+lifeline_audience_answer = "The audience has voted: A: 5% B: 7% C: 82% D: 6%"
+
+[[questions]]
+question = "What is the main ingredient in guacamole?"
+answers = ["Tomato", "Avocado", "Onion", "Lime"]
+correct_answer = "B"
+lifeline_fifty_fifty_hide = ["A", "C"]
+lifeline_call_answer = "I've made it before, avocado is key."
+lifeline_audience_answer = "The audience has voted: A: 3% B: 89% C: 6% D: 2%"
+
+[[questions]]
+question = "Which of these is a noble gas?"
+answers = ["Helium", "Carbon", "Nitrogen", "Oxygen"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I know helium is inert, so it's a noble gas."
+lifeline_audience_answer = "The audience has voted: A: 91% B: 4% C: 3% D: 2%"
+
+[[questions]]
+question = "What is the hardest natural substance?"
+answers = ["Diamond", "Gold", "Iron", "Platinum"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I've heard diamond is the hardest."
+lifeline_audience_answer = "The audience has voted: A: 94% B: 3% C: 2% D: 1%"
+
+[[questions]]
+question = "Which river is the longest in South America?"
+answers = ["Amazon", "Nile", "Mississippi", "Yangtze"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I know Amazon is huge, so it's likely."
+lifeline_audience_answer = "The audience has voted: A: 88% B: 7% C: 3% D: 2%"
+
+[[questions]]
+question = "What does 'www' stand for?"
+answers = ["World Wide Web", "Web World Wide", "Wide World Web", "None of these"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I've seen it as World Wide Web."
+lifeline_audience_answer = "The audience has voted: A: 95% B: 2% C: 2% D: 1%"
+
+[[questions]]
+question = "Which animal is known as the 'King of the Jungle'?"
+answers = ["Lion", "Tiger", "Elephant", "Gorilla"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I've always heard lion is king."
+lifeline_audience_answer = "The audience has voted: A: 92% B: 5% C: 2% D: 1%"
+
+[[questions]]
+question = "What is the chemical formula for water?"
+answers = ["H2O", "CO2", "NaCl", "CH4"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I know it's H2O."
+lifeline_audience_answer = "The audience has voted: A: 97% B: 1% C: 1% D: 1%"
+
+[[questions]]
+question = "Which country is home to the kangaroo?"
+answers = ["Australia", "New Zealand", "South Africa", "Brazil"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I've seen kangaroos in Australia."
+lifeline_audience_answer = "The audience has voted: A: 93% B: 4% C: 2% D: 1%"
+
+[[questions]]
+question = "What is the smallest country in the world?"
+answers = ["Vatican City", "Monaco", "San Marino", "Liechtenstein"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I know Vatican is tiny."
+lifeline_audience_answer = "The audience has voted: A: 89% B: 6% C: 4% D: 1%"
+
+[[questions]]
+question = "Which of these is a fruit?"
+answers = ["Carrot", "Tomato", "Potato", "Cucumber"]
+correct_answer = "B"
+lifeline_fifty_fifty_hide = ["A", "C"]
+lifeline_call_answer = "I know tomato is botanically a fruit."
+lifeline_audience_answer = "The audience has voted: A: 2% B: 86% C: 9% D: 3%"
+
+[[questions]]
+question = "What is the capital of France?"
+answers = ["London", "Berlin", "Paris", "Madrid"]
+correct_answer = "C"
+lifeline_fifty_fifty_hide = ["A", "B"]
+lifeline_call_answer = "I've always known Paris."
+lifeline_audience_answer = "The audience has voted: A: 1% B: 2% C: 94% D: 3%"
+
+[[questions]]
+question = "Which planet is closest to the Sun?"
+answers = ["Mercury", "Venus", "Earth", "Mars"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I know Mercury orbits very close."
+lifeline_audience_answer = "The audience has voted: A: 91% B: 6% C: 2% D: 1%"
+
+[[questions]]
+question = "What is the largest mammal?"
+answers = ["Elephant", "Blue Whale", "Giraffe", "Hippo"]
+correct_answer = "B"
+lifeline_fifty_fifty_hide = ["A", "C"]
+lifeline_call_answer = "I've heard blue whale is biggest."
+lifeline_audience_answer = "The audience has voted: A: 3% B: 87% C: 8% D: 2%"
+
+[[questions]]
+question = "Which of these is a primary color?"
+answers = ["Green", "Blue", "Orange", "Purple"]
+correct_answer = "B"
+lifeline_fifty_fifty_hide = ["A", "C"]
+lifeline_call_answer = "I know blue is one of the three primaries."
+lifeline_audience_answer = "The audience has voted: A: 4% B: 85% C: 9% D: 2%"
+
+[[questions]]
+question = "What is the boiling point of water at sea level?"
+answers = ["100°C", "90°C", "110°C", "80°C"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I've learned it's 100 degrees Celsius."
+lifeline_audience_answer = "The audience has voted: A: 93% B: 4% C: 2% D: 1%"
+
+[[questions]]
+question = "Which of these is a type of cheese?"
+answers = ["Milk", "Cheddar", "Water", "Oil"]
+correct_answer = "B"
+lifeline_fifty_fifty_hide = ["A", "C"]
+lifeline_call_answer = "I know cheddar is a famous cheese."
+lifeline_audience_answer = "The audience has voted: A: 1% B: 92% C: 5% D: 2%"
+
+[[questions]]
+question = "What is the national animal of China?"
+answers = ["Panda", "Tiger", "Dragon", "Phoenix"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I've seen pandas are iconic."
+lifeline_audience_answer = "The audience has voted: A: 89% B: 7% C: 3% D: 1%"
+
+[[questions]]
+question = "Which of these is a vegetable?"
+answers = ["Apple", "Carrot", "Banana", "Grape"]
+correct_answer = "B"
+lifeline_fifty_fifty_hide = ["A", "C"]
+lifeline_call_answer = "I know carrot is a root vegetable."
+lifeline_audience_answer = "The audience has voted: A: 2% B: 86% C: 9% D: 3%"
+
+[[questions]]
+question = "What is the largest desert in the world?"
+answers = ["Sahara", "Antarctic", "Arabian", "Gobi"]
+correct_answer = "B"
+lifeline_fifty_fifty_hide = ["A", "C"]
+lifeline_call_answer = "I know Antarctic is huge and cold."
+lifeline_audience_answer = "The audience has voted: A: 10% B: 78% C: 9% D: 3%"
+
+[[questions]]
+question = "Which of these is a metal?"
+answers = ["Wood", "Iron", "Plastic", "Glass"]
+correct_answer = "B"
+lifeline_fifty_fifty_hide = ["A", "C"]
+lifeline_call_answer = "I know iron is a metal."
+lifeline_audience_answer = "The audience has voted: A: 1% B: 94% C: 3% D: 2%"
+
+[[questions]]
+question = "What is the currency of Japan?"
+answers = ["Dollar", "Euro", "Yen", "Pound"]
+correct_answer = "C"
+lifeline_fifty_fifty_hide = ["A", "B"]
+lifeline_call_answer = "I've seen yen in Japanese stores."
+lifeline_audience_answer = "The audience has voted: A: 2% B: 3% C: 91% D: 4%"
+
+[[questions]]
+question = "Which of these is a gas?"
+answers = ["Oxygen", "Water", "Gold", "Silver"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I know oxygen is a gas."
+lifeline_audience_answer = "The audience has voted: A: 92% B: 5% C: 2% D: 1%"
+
+[[questions]]
+question = "What is the tallest mountain in the world?"
+answers = ["K2", "Everest", "Fuji", "Denali"]
+correct_answer = "B"
+lifeline_fifty_fifty_hide = ["A", "C"]
+lifeline_call_answer = "I know Everest is the highest."
+lifeline_audience_answer = "The audience has voted: A: 3% B: 89% C: 6% D: 2%"
+
+[[questions]]
+question = "Which of these is a tropical fruit?"
+answers = ["Mango", "Potato", "Turnip", "Beet"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I know mango is sweet."
+lifeline_audience_answer = "The audience has voted: A: 87% B: 9% C: 3% D: 1%"
+
+[[questions]]
+question = "What is the capital of Canada?"
+answers = ["Toronto", "Vancouver", "Ottawa", "Montreal"]
+correct_answer = "C"
+lifeline_fifty_fifty_hide = ["A", "B"]
+lifeline_call_answer = "I've heard Ottawa is the capital."
+lifeline_audience_answer = "The audience has voted: A: 4% B: 5% C: 86% D: 5%"
+
+[[questions]]
+question = "Which of these is a type of bird?"
+answers = ["Dog", "Eagle", "Cat", "Fish"]
+correct_answer = "B"
+lifeline_fifty_fifty_hide = ["A", "C"]
+lifeline_call_answer = "I know eagle flies."
+lifeline_audience_answer = "The audience has voted: A: 1% B: 93% C: 5% D: 1%"
+
+[[questions]]
+question = "What is the chemical symbol for gold?"
+answers = ["Au", "Ag", "Fe", "Cu"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I've seen Au on jewelry."
+lifeline_audience_answer = "The audience has voted: A: 94% B: 3% C: 2% D: 1%"
+
+[[questions]]
+question = "Which of these is a liquid?"
+answers = ["Ice", "Steam", "Water", "Air"]
+correct_answer = "C"
+lifeline_fifty_fifty_hide = ["A", "B"]
+lifeline_call_answer = "I know water is liquid."
+lifeline_audience_answer = "The audience has voted: A: 2% B: 3% C: 91% D: 4%"
+
+[[questions]]
+question = "What is the largest continent?"
+answers = ["Africa", "Asia", "Europe", "North America"]
+correct_answer = "B"
+lifeline_fifty_fifty_hide = ["A", "C"]
+lifeline_call_answer = "I know Asia is huge."
+lifeline_audience_answer = "The audience has voted: A: 8% B: 79% C: 10% D: 3%"
+
+[[questions]]
+question = "Which of these is a type of tree?"
+answers = ["Oak", "Rock", "Sand", "Mud"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I know oak is a big tree."
+lifeline_audience_answer = "The audience has voted: A: 92% B: 4% C: 3% D: 1%"
+
+[[questions]]
+question = "What is the smallest bone in the human body?"
+answers = ["Femur", "Stapes", "Tibia", "Humerus"]
+correct_answer = "B"
+lifeline_fifty_fifty_hide = ["A", "C"]
+lifeline_call_answer = "I've heard stapes is tiny."
+lifeline_audience_answer = "The audience has voted: A: 3% B: 86% C: 9% D: 2%"
+
+[[questions]]
+question = "Which of these is a type of flower?"
+answers = ["Rose", "Stone", "Wood", "Metal"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I know rose is beautiful."
+lifeline_audience_answer = "The audience has voted: A: 91% B: 5% C: 3% D: 1%"
+
+[[questions]]
+question = "What is the freezing point of water?"
+answers = ["0°C", "-10°C", "100°C", "50°C"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I know it's 0 degrees Celsius."
+lifeline_audience_answer = "The audience has voted: A: 93% B: 4% C: 2% D: 1%"
+
+[[questions]]
+question = "Which of these is a type of fish?"
+answers = ["Shark", "Lion", "Tiger", "Bear"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I know shark swims."
+lifeline_audience_answer = "The audience has voted: A: 89% B: 7% C: 3% D: 1%"
+
+[[questions]]
+question = "What is the capital of Italy?"
+answers = ["Rome", "Milan", "Naples", "Florence"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I've always known Rome."
+lifeline_audience_answer = "The audience has voted: A: 94% B: 3% C: 2% D: 1%"
+
+[[questions]]
+question = "Which of these is a type of fruit?"
+answers = ["Apple", "Carrot", "Potato", "Onion"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I know apple is sweet."
+lifeline_audience_answer = "The audience has voted: A: 92% B: 5% C: 3% D: 0%"
+
+[[questions]]
+question = "What is the largest planet in our solar system?"
+answers = ["Earth", "Mars", "Jupiter", "Venus"]
+correct_answer = "C"
+lifeline_fifty_fifty_hide = ["A", "B"]
+lifeline_call_answer = "I know Jupiter is huge."
+lifeline_audience_answer = "The audience has voted: A: 2% B: 3% C: 91% D: 4%"
+
+[[questions]]
+question = "Which of these is a type of vegetable?"
+answers = ["Broccoli", "Carrot", "Tomato", "Potato"]
+correct_answer = "B"
+lifeline_fifty_fifty_hide = ["A", "C"]
+lifeline_call_answer = "I know carrot is orange."
+lifeline_audience_answer = "The audience has voted: A: 4% B: 85% C: 9% D: 2%"
+
+[[questions]]
+question = "What is the national bird of the USA?"
+answers = ["Eagle", "Owl", "Hawk", "Parrot"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I've seen eagle on coins."
+lifeline_audience_answer = "The audience has voted: A: 90% B: 6% C: 3% D: 1%"
+
+[[questions]]
+question = "Which of these is a solid food made from milk?"
+answers = ["Cheddar", "Milk", "Water", "Oil"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I know cheddar is popular."
+lifeline_audience_answer = "The audience has voted: A: 89% B: 7% C: 3% D: 1%"
+
+[[questions]]
+question = "What is the largest ocean?"
+answers = ["Pacific", "Atlantic", "Indian", "Arctic"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I know Pacific covers most."
+lifeline_audience_answer = "The audience has voted: A: 93% B: 5% C: 1% D: 1%"
+
+[[questions]]
+question = "Which of these is a type of metal?"
+answers = ["Iron", "Wood", "Plastic", "Glass"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I know iron is strong."
+lifeline_audience_answer = "The audience has voted: A: 91% B: 4% C: 3% D: 2%"
+
+[[questions]]
+question = "What is the capital of Spain?"
+answers = ["Madrid", "Barcelona", "Seville", "Valencia"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I've heard Madrid."
+lifeline_audience_answer = "The audience has voted: A: 87% B: 9% C: 3% D: 1%"
+
+[[questions]]
+question = "Which of these is long, yellow and sweet?"
+answers = ["Banana", "Carrot", "Potato", "Onion"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I know banana is yellow."
+lifeline_audience_answer = "The audience has voted: A: 92% B: 5% C: 3% D: 0%"
+
+[[questions]]
+question = "What is the smallest country in Europe?"
+answers = ["Vatican", "Monaco", "San Marino", "Liechtenstein"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I know Vatican is tiny."
+lifeline_audience_answer = "The audience has voted: A: 89% B: 7% C: 3% D: 1%"
+
+[[questions]]
+question = "Which of these can fly?"
+answers = ["Eagle", "Dog", "Cat", "Fish"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I know eagle flies."
+lifeline_audience_answer = "The audience has voted: A: 91% B: 4% C: 3% D: 2%"
+
+[[questions]]
+question = "What is the chemical symbol for silver?"
+answers = ["Ag", "Au", "Fe", "Cu"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I've seen Ag on jewelry."
+lifeline_audience_answer = "The audience has voted: A: 93% B: 4% C: 2% D: 1%"
+
+[[questions]]
+question = "Which of these vegetables is orange and crunchy?"
+answers = ["Broccoli", "Carrot", "Tomato", "Potato"]
+correct_answer = "B"
+lifeline_fifty_fifty_hide = ["A", "C"]
+lifeline_call_answer = "I know carrot is orange."
+lifeline_audience_answer = "The audience has voted: A: 4% B: 85% C: 9% D: 2%"
+
+[[questions]]
+question = "What is the largest desert in Africa?"
+answers = ["Sahara", "Kalahari", "Namib", "Gobi"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I know Sahara is huge."
+lifeline_audience_answer = "The audience has voted: A: 90% B: 6% C: 3% D: 1%"
+
+[[questions]]
+question = "Which of these is known as the king of fruits?"
+answers = ["Mango", "Potato", "Turnip", "Beet"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I know mango is sweet."
+lifeline_audience_answer = "The audience has voted: A: 87% B: 9% C: 3% D: 1%"
+
+[[questions]]
+question = "What is the capital of Germany?"
+answers = ["Berlin", "Munich", "Hamburg", "Frankfurt"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I've always known Berlin."
+lifeline_audience_answer = "The audience has voted: A: 94% B: 3% C: 2% D: 1%"
+
+[[questions]]
+question = "Which of these conducts electricity well?"
+answers = ["Copper", "Wood", "Plastic", "Glass"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I know copper conducts electricity."
+lifeline_audience_answer = "The audience has voted: A: 92% B: 4% C: 3% D: 1%"
+
+[[questions]]
+question = "What is the largest lake in Africa?"
+answers = ["Victoria", "Tanganyika", "Malawi", "Chad"]
+correct_answer = "B"
+lifeline_fifty_fifty_hide = ["A", "C"]
+lifeline_call_answer = "I've heard Tanganyika is deep."
+lifeline_audience_answer = "The audience has voted: A: 5% B: 82% C: 10% D: 3%"
+
+[[questions]]
+question = "Which of these grows on a vine in clusters?"
+answers = ["Grape", "Carrot", "Potato", "Onion"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I know grape is small."
+lifeline_audience_answer = "The audience has voted: A: 91% B: 5% C: 3% D: 1%"
+
+[[questions]]
+question = "What is the national animal of India?"
+answers = ["Tiger", "Elephant", "Peacock", "Lion"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I've seen tiger on coins."
+lifeline_audience_answer = "The audience has voted: A: 89% B: 7% C: 3% D: 1%"
 
 [[questions]]
 question = "What is the capital city of France?"
@@ -37,17 +524,8 @@ answers = ["Paris", "Lyon", "Marseille", "Nice"]
 correct_answer = "A"
 money_earned_if_answered = "£300"
 lifeline_fifty_fifty_hide = ["B", "C"]
-lifeline_call_answer = "That one is easy, it's Paris\n for sure."
-lifeline_audience_answer = "The audience has voted:\nA: 98%\nB: 1%\nC: 1%\nD: 0%"
-
-[[questions]]
-question = "Which planet is known as the Red Planet?"
-answers = ["Venus", "Mars", "Jupiter", "Saturn"]
-correct_answer = "B"
-money_earned_if_answered = "£500"
-lifeline_fifty_fifty_hide = ["A", "C"]
-lifeline_call_answer = "It's Mars, I'd put money on it.\n Well, if I had any."
-lifeline_audience_answer = "The audience has voted:\nA: 2%\nB: 95%\nC: 2%\nD: 1%"
+lifeline_call_answer = "That one is easy, it's Paris for sure."
+lifeline_audience_answer = "The audience has voted: A: 98% B: 1% C: 1% D: 0%"
 
 [[questions]]
 question = "What sort of animal is Walt Disney's Dumbo?"
@@ -56,8 +534,8 @@ correct_answer = "C"
 money_earned_if_answered = "£1,000"
 milestone = true
 lifeline_fifty_fifty_hide = ["A", "D"]
-lifeline_call_answer = "Dumbo was the Elephant,\n wasn't it?"
-lifeline_audience_answer = "The audience has voted:\nA: 7%\nB: 3%\nC: 80%\nD: 10%"
+lifeline_call_answer = "Dumbo was the Elephant, wasn't it?"
+lifeline_audience_answer = "The audience has voted: A: 7% B: 3% C: 80% D: 10%"
 
 [[questions]]
 question = "What do bees produce that people collect from hives?"
@@ -65,8 +543,8 @@ answers = ["Honey", "Milk", "Syrup", "Jam"]
 correct_answer = "A"
 money_earned_if_answered = "£2,000"
 lifeline_fifty_fifty_hide = ["B", "D"]
-lifeline_call_answer = "Bees make honey, everyone\n knows that."
-lifeline_audience_answer = "The audience has voted:\nA: 97%\nB: 1%\nC: 1%\nD: 1%"
+lifeline_call_answer = "Bees make honey, everyone knows that."
+lifeline_audience_answer = "The audience has voted: A: 97% B: 1% C: 1% D: 1%"
 
 [[questions]]
 question = "A sports team playing in its own arena is said to have what type of advantage?"
@@ -75,7 +553,7 @@ correct_answer = "C"
 money_earned_if_answered = "£4,000"
 lifeline_fifty_fifty_hide = ["D", "A"]
 lifeline_call_answer = "I'm pretty sure it's home court."
-lifeline_audience_answer = "The audience has voted:\nA: 1%\nB: 0%\nC: 99%\nD: 0%"
+lifeline_audience_answer = "The audience has voted: A: 1% B: 0% C: 99% D: 0%"
 
 [[questions]]
 question = "In which of these games do players use a paddle to hit the ball?"
@@ -83,8 +561,8 @@ answers = ["Ping-Pong", "Water polo", "Shuffleboard", "Football"]
 correct_answer = "A"
 money_earned_if_answered = "£8,000"
 lifeline_fifty_fifty_hide = ["B", "D"]
-lifeline_call_answer = "I don't know what Shuffleboard\n is but that would be my answer."
-lifeline_audience_answer = "The audience has voted:\nA: 90%\nB: 2%\nC: 3%\nD: 5%"
+lifeline_call_answer = "I don't know what Shuffleboard is but that would be my answer."
+lifeline_audience_answer = "The audience has voted: A: 90% B: 2% C: 3% D: 5%"
 
 [[questions]]
 question = "A dermatologist is best suited to treat which of these medical conditions?"
@@ -92,8 +570,8 @@ answers = ["Headache", "Cavity", "Heart murmur", "Skin rash"]
 correct_answer = "D"
 money_earned_if_answered = "£16,000"
 lifeline_fifty_fifty_hide = ["C", "A"]
-lifeline_call_answer = "It's definitely a heart murmur.\n Just kidding, I think derma\n means skin."
-lifeline_audience_answer = "The audience has voted:\nA: 19%\nB: 28%\nC: 14%\nD: 58%"
+lifeline_call_answer = "It's definitely a heart murmur. Just kidding, I think derma means skin."
+lifeline_audience_answer = "The audience has voted: A: 19% B: 28% C: 14% D: 58%"
 
 [[questions]]
 question = "The ancient Incan ruins of Machu Picchu are in which country?"
@@ -102,8 +580,8 @@ correct_answer = "A"
 money_earned_if_answered = "£32,000"
 milestone = true
 lifeline_fifty_fifty_hide = ["C", "D"]
-lifeline_call_answer = "I saw this on Discovery channel\n - it's in Peru."
-lifeline_audience_answer = "The audience has voted:\nA: 51%\nB: 30%\nC: 13%\nD: 21%"
+lifeline_call_answer = "I saw this on Discovery channel - It's in Peru."
+lifeline_audience_answer = "The audience has voted: A: 51% B: 30% C: 13% D: 21%"
 
 [[questions]]
 question = "What is the Celsius equivalent of 77 degrees Fahrenheit?"
@@ -111,8 +589,8 @@ answers = ["15", "20", "25", "30"]
 correct_answer = "C"
 money_earned_if_answered = "£64,000"
 lifeline_fifty_fifty_hide = ["D", "B"]
-lifeline_call_answer = "I think that 100 F is about 30 in\n celsius. So I will say 15."
-lifeline_audience_answer = "The audience has voted:\nA: 11%\nB: 21%\nC: 59%\nD: 9%"
+lifeline_call_answer = "I think that 100 F is about 30 in celsius. So I will say 15."
+lifeline_audience_answer = "The audience has voted: A: 11% B: 21% C: 59% D: 9%"
 
 [[questions]]
 question = "Which of these names is not in the title of a Shakespeare play?"
@@ -120,8 +598,8 @@ answers = ["Hamlet", "Romeo", "Macbeth", "Darren"]
 correct_answer = "D"
 money_earned_if_answered = "£125,000"
 lifeline_fifty_fifty_hide = ["A", "B"]
-lifeline_call_answer = "I know that Hamlet and Romeo\n are but Darren looks like\n it could be the one that is not."
-lifeline_audience_answer = "The audience has voted:\nA: 2%\nB: 7%\nC: 38%\nD: 53%"
+lifeline_call_answer = "I know that Hamlet and Romeo are but Darren looks like it could be the one that is not."
+lifeline_audience_answer = "The audience has voted: A: 2% B: 7% C: 38% D: 53%"
 
 [[questions]]
 question = "What does the word loquacious mean?"
@@ -129,8 +607,8 @@ answers = ["Angry", "Chatty", "Beautiful", "Shy"]
 correct_answer = "B"
 money_earned_if_answered = "£250,000"
 lifeline_fifty_fifty_hide = ["C", "D"]
-lifeline_call_answer = "Hmm, I don't know... But\n if I had to guess I would\n say chatty."
-lifeline_audience_answer = "The audience has voted:\nA: 3%\nB: 87%\nC: 4%\nD: 6%"
+lifeline_call_answer = "Hmm, I don't know... But if I had to guess I would say chatty."
+lifeline_audience_answer = "The audience has voted: A: 3% B: 87% C: 4% D: 6%"
 
 [[questions]]
 question = "The word \"aristocracy\" literally means power in the hands of whom?"
@@ -138,8 +616,8 @@ answers = ["The few", "The best", "The barons", "The rich"]
 correct_answer = "A"
 money_earned_if_answered = "£500,000"
 lifeline_fifty_fifty_hide = ["B", "C"]
-lifeline_call_answer = "I know it's not the best. I think\n it's the few or the rich."
-lifeline_audience_answer = "The audience has voted:\nA: 85%\nB: 3%\nC: 27%\nD: 16%"
+lifeline_call_answer = "I know it's not the best. I think it's the few or the rich."
+lifeline_audience_answer = "The audience has voted: A: 85% B: 3% C: 27% D: 16%"
 
 [[questions]]
 question = "Construction of which of these famous landmarks was completed first?"
@@ -148,5 +626,29 @@ correct_answer = "D"
 money_earned_if_answered = "£1,000,000"
 milestone = true
 lifeline_fifty_fifty_hide = ["A", "B"]
-lifeline_call_answer = "To be honest, I really don't know.\n My wild guess is the Eiffel Tower."
-lifeline_audience_answer = "The audience has voted:\nA: 9%\nB: 7%\nC: 24%\nD: 62%"
+lifeline_call_answer = "To be honest, I really don't know. My wild guess is the Eiffel Tower."
+lifeline_audience_answer = "The audience has voted: A: 9% B: 7% C: 24% D: 62%"
+
+[[questions]]
+question = "What was the nickname of Napoleon Bonaparte?"
+answers = ["The Little Corporal", "The Great Conqueror", "The Iron Eagle", "The Submarine"]
+correct_answer = "A"
+lifeline_fifty_fifty_hide = ["B", "C"]
+lifeline_call_answer = "I've heard he was called 'The Little Corporal' because of his short stature."
+lifeline_audience_answer = "The audience has voted: A: 85% B: 8% C: 4% D: 3%"
+
+[[questions]]
+question = "Which country won the FIFA World Cup in 2018?"
+answers = ["Germany", "France", "Spain", "Croatia"]
+correct_answer = "D"
+lifeline_fifty_fifty_hide = ["A", "B"]
+lifeline_call_answer = "I remember watching Croatia win the final, it was an exciting match!"
+lifeline_audience_answer = "The audience has voted: A: 15% B: 25% C: 30% D: 30%"
+
+[[questions]]
+question = "What is the capital city of South Africa?"
+answers = ["Cape Town", "Johannesburg", "Durban", "Pretoria"]
+correct_answer = "D"
+lifeline_fifty_fifty_hide = ["A", "B"]
+lifeline_call_answer = "I'm pretty sure that Pretoria is the capital, I've seen it on a map."
+lifeline_audience_answer = "The audience has voted: A: 20% B: 25% C: 10% D: 45%"
