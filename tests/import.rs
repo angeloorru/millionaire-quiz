@@ -189,9 +189,22 @@ fn import_scenarios() {
         2,
         "the new game does not play the imported set"
     );
+    let mut imported: Vec<String> = fresh
+        .state()
+        .borrow()
+        .game_questions()
+        .iter()
+        .map(|question| question.question.clone())
+        .collect();
+    imported.sort_unstable();
+    let mut expected = vec![
+        "Imported question one?".to_owned(),
+        "Imported question two?".to_owned(),
+    ];
+    expected.sort_unstable();
     assert_eq!(
-        fresh.state().borrow().game_questions()[0].question,
-        "Imported question one?"
+        imported, expected,
+        "the new game does not play the imported questions"
     );
     assert_eq!(
         window.state().borrow().game_questions().len(),

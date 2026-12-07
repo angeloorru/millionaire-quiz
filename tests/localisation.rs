@@ -8,7 +8,8 @@
 //! settings must be in place before the first game starts.
 
 use gtk::prelude::*;
-use millionaire_quiz::window::{MillionaireQuizWindow, Phase};
+use millionaire_quiz::questions::format_audience_answer;
+use millionaire_quiz::window::{Currency, MillionaireQuizWindow, Phase};
 use std::path::{Path, PathBuf};
 
 /// Point the data and config dirs at scratch dirs holding a custom
@@ -51,17 +52,16 @@ fn settings_path(root: &Path) -> PathBuf {
         .join("settings.toml")
 }
 
-/// Two questions written with a mix of currency symbols: the prizes
-/// use € and $ (never £), the texts sprinkle all three around, and
-/// one answer carries an unsupported symbol. Whatever the selected
-/// currency, every supported symbol must follow it and the ¥ must
-/// stay as written.
+/// Two questions written with a mix of currency symbols in their
+/// texts (the file has no prize fields at all — the game assigns the
+/// ladder). One answer carries an unsupported symbol. Whatever the
+/// selected currency, every supported symbol must follow it and the
+/// ¥ must stay as written.
 const CUSTOM_TOML: &str = "\
 [[questions]]
 question = \"Which of these costs £100?\"
 answers = [\"£100\", \"$200\", \"€300\", \"400\"]
 correct_answer = \"A\"
-money_earned_if_answered = \"€100\"
 lifeline_fifty_fifty_hide = [\"C\", \"D\"]
 lifeline_call_answer = \"I am sure it is £100.\"
 lifeline_audience_answer = \"The audience bets $100: A: 100% B: 0% C: 0% D: 0%\"
@@ -70,11 +70,9 @@ lifeline_audience_answer = \"The audience bets $100: A: 100% B: 0% C: 0% D: 0%\"
 question = \"Which prize is the biggest: €1,000 or $2,000?\"
 answers = [\"€1,000\", \"$2,000\", \"£500\", \"¥3,000\"]
 correct_answer = \"B\"
-money_earned_if_answered = \"$200\"
 lifeline_fifty_fifty_hide = [\"C\", \"D\"]
 lifeline_call_answer = \"Go with €2,000.\"
 lifeline_audience_answer = \"The audience votes for $2,000: A: 0% B: 100% C: 0% D: 0%\"
-milestone = true
 ";
 
 /// The whole question data — question, answers, lifelines and prizes —
@@ -88,7 +86,9 @@ fn question_data_is_shown_in_the_selected_currency() {
         .build();
     let _ = app.register(gtk::gio::Cancellable::NONE);
 
-    // Euros, as saved: the file's £, € and $ all become €.
+    // Euros, as saved: the file's £, € and $ all become €. The game
+    // order is a shuffle, so every expectation comes from the game's
+    // own question list.
     let window = MillionaireQuizWindow::new(&app);
     let widgets = window.widgets();
     assert!(
@@ -96,54 +96,70 @@ fn question_data_is_shown_in_the_selected_currency() {
         "the window does not open in the saved euros"
     );
     widgets.btn_start.emit_clicked();
+    let swap = |text: &str| Currency::Eur.swap(text);
+    let gq = window.state().borrow().game_questions().to_vec();
+    let current = &gq[0];
+    let second = &gq[1];
+
     assert_eq!(
         widgets.lbl_question.text().as_str(),
-        "Which of these costs €100?"
+        swap(&current.question)
     );
-    assert_eq!(widgets.answer_labels[0].text().as_str(), "€100");
-    assert_eq!(widgets.answer_labels[1].text().as_str(), "€200");
-    assert_eq!(widgets.answer_labels[2].text().as_str(), "€300");
-    assert_eq!(widgets.answer_labels[3].text().as_str(), "400");
+    for (label, answer) in widgets.answer_labels.iter().zip(&current.answers) {
+        assert_eq!(label.text().as_str(), swap(answer));
+    }
     assert_eq!(widgets.lbl_money.text().as_str(), "€0");
     let ladder = widgets.lbl_ladder.borrow();
     assert_eq!(ladder.len(), 2, "the ladder does not match the custom set");
-    assert_eq!(ladder[0].text().as_str(), "€200");
-    assert_eq!(ladder[1].text().as_str(), "€100");
+    assert_eq!(
+        ladder[0].text().as_str(),
+        swap(&second.money_earned_if_answered)
+    );
+    assert_eq!(
+        ladder[1].text().as_str(),
+        swap(&current.money_earned_if_answered)
+    );
     drop(ladder);
 
-    // The lifeline texts swap too.
+    // The lifeline texts swap too, and the one-line audience answer is
+    // split into one entry per line.
     window.use_call_lifeline();
     assert_eq!(
         widgets.lbl_lifeline_answer.text().as_str(),
-        "I am sure it is €100."
+        swap(&current.lifeline_call_answer)
     );
-    // The one-line audience answer is split into one entry per line,
-    // in the selected currency.
     window.use_audience_lifeline();
     assert_eq!(
         widgets.lbl_lifeline_answer.text().as_str(),
-        "The audience bets €100:\nA: 100%\nB: 0%\nC: 0%\nD: 0%"
+        swap(&format_audience_answer(&current.lifeline_audience_answer))
     );
 
-    // The second question: the unsupported ¥ stays as written.
+    // The second question: the unsupported ¥ stays as written,
+    // whichever of the two questions it is.
     window.on_correct_answer();
+    assert_eq!(widgets.lbl_question.text().as_str(), swap(&second.question));
     assert_eq!(
-        widgets.lbl_question.text().as_str(),
-        "Which prize is the biggest: €1,000 or €2,000?"
+        widgets.answer_labels[2].text().as_str(),
+        swap(&second.answers[2])
     );
-    assert_eq!(widgets.answer_labels[2].text().as_str(), "€500");
+    let expected_d = if second.question.contains("€1,000") {
+        "¥3,000"
+    } else {
+        "400"
+    };
     assert_eq!(
         widgets.answer_labels[3].text().as_str(),
-        "¥3,000",
+        expected_d,
         "unsupported symbols are the file author's text"
     );
 
     // Win after the last question: the win message is in euros.
     window.on_correct_answer();
     assert_eq!(window.state().borrow().phase(), Phase::Won);
-    assert!(widgets.won.message.text().contains("€200"));
-    assert!(!widgets.won.message.text().contains('£'));
-    assert!(!widgets.won.message.text().contains('$'));
+    let win = widgets.won.message.text();
+    assert!(win.contains(&swap(&second.money_earned_if_answered)));
+    assert!(!win.contains('£'));
+    assert!(!win.contains('$'));
 
     // The end messages follow the currency too.
     let window = MillionaireQuizWindow::new(&app);
@@ -181,13 +197,21 @@ fn question_data_is_shown_in_the_selected_currency() {
     let widgets = window.widgets();
     assert!(widgets.currency_buttons[2].has_css_class("current"));
     widgets.btn_start.emit_clicked();
+    let swap_usd = |text: &str| Currency::Usd.swap(text);
+    let gq = window.state().borrow().game_questions().to_vec();
     assert_eq!(
         widgets.lbl_question.text().as_str(),
-        "Which of these costs $100?"
+        swap_usd(&gq[0].question)
     );
     let ladder = widgets.lbl_ladder.borrow();
-    assert_eq!(ladder[0].text().as_str(), "$200");
-    assert_eq!(ladder[1].text().as_str(), "$100");
+    assert_eq!(
+        ladder[0].text().as_str(),
+        swap_usd(&gq[1].money_earned_if_answered)
+    );
+    assert_eq!(
+        ladder[1].text().as_str(),
+        swap_usd(&gq[0].money_earned_if_answered)
+    );
     drop(ladder);
 
     std::fs::write(settings_path(&root), "currency = \"GBP\"\n")
@@ -196,13 +220,21 @@ fn question_data_is_shown_in_the_selected_currency() {
     let widgets = window.widgets();
     assert!(widgets.currency_buttons[0].has_css_class("current"));
     widgets.btn_start.emit_clicked();
+    let swap_gbp = |text: &str| Currency::Gbp.swap(text);
+    let gq = window.state().borrow().game_questions().to_vec();
     assert_eq!(
         widgets.lbl_question.text().as_str(),
-        "Which of these costs £100?"
+        swap_gbp(&gq[0].question)
     );
     let ladder = widgets.lbl_ladder.borrow();
-    assert_eq!(ladder[0].text().as_str(), "£200");
-    assert_eq!(ladder[1].text().as_str(), "£100");
+    assert_eq!(
+        ladder[0].text().as_str(),
+        swap_gbp(&gq[1].money_earned_if_answered)
+    );
+    assert_eq!(
+        ladder[1].text().as_str(),
+        swap_gbp(&gq[0].money_earned_if_answered)
+    );
     drop(ladder);
 
     let _ = std::fs::remove_dir_all(&root);

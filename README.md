@@ -95,7 +95,6 @@ into the binary and only used when no user file exists.
 question = "Which of these colours is a ripe banana most likely to be?"
 answers = ["Yellow", "Blue", "Purple", "Orange"]
 correct_answer = "A"
-money_earned_if_answered = "£100"
 lifeline_fifty_fifty_hide = ["B", "C"]
 lifeline_call_answer = "I've never seen a blue or purple banana, so I'd say yellow."
 lifeline_audience_answer = "The audience has voted: A: 96% B: 1% C: 1% D: 2%"
@@ -104,7 +103,6 @@ lifeline_audience_answer = "The audience has voted: A: 96% B: 1% C: 1% D: 2%"
 question = "How many legs does a spider have?"
 answers = ["Six", "Eight", "Ten", "Twelve"]
 correct_answer = "B"
-money_earned_if_answered = "£200"
 lifeline_fifty_fifty_hide = ["A", "C"]
 lifeline_call_answer = "I've never counted them myself, but eight sounds about right."
 lifeline_audience_answer = "The audience has voted: A: 3% B: 94% C: 2% D: 1%"
@@ -119,13 +117,11 @@ Add one `[[questions]]` block per question, like above. The rules:
 - `correct_answer` must be one of `A`–`D`
 - `lifeline_fifty_fifty_hide` must hold two distinct letters, neither of
   them the correct answer
-- `money_earned_if_answered` must start with one of `£`, `€` or `$`
-  followed immediately by a number (like `£100` or `€42`) and contain
-  only digits, commas, spaces and dots after it. Every currency
-  symbol in the file is shown in the selected currency, and the game
-  never rewrites your file
-- `milestone = true` (optional) marks a safe haven: a wrong answer pays
-  the highest cleared haven, £0 if none
+- there is no prize to write: the game assigns the show's prize
+  ladder itself. Question 1 is always worth £100, question 15
+  £1,000,000, with safe havens at questions 5 and 10
+- `milestone = true` is ignored: the havens are the ladder's fixed
+  positions (questions 5 and 10 of a full game)
 - the lifeline texts are at most 120 characters; they are plain
   strings. The game wraps them itself, so no line breaks are needed
 - `lifeline_audience_answer` keeps the show's format: a header plus
@@ -133,12 +129,13 @@ Add one `[[questions]]` block per question, like above. The rules:
   line. The game shows one entry per line; `\n` still renders as a
   line break if you prefer to write it that way
 
-A game plays up to 15 questions. The bundled bank has exactly 15, so
-every game plays all of them in the listed difficulty order. Files with
-more than 15 questions get a random pick of 15 on every new game (played
-in file order, so a difficulty progression survives), and files with
-fewer play in full. The money ladder, the prize and the win message
-follow the set. A file that is missing or invalid is ignored with a
+A game plays up to 15 questions, and every game, including Play
+Again, draws a fresh random pick in a fresh random order. The money
+ladder is the game's constant, so it always reads like the show:
+question 1 is worth £100, question 15 £1,000,000, with safe havens at
+questions 5 and 10. Files with fewer questions play in full, worth the
+ladder's bottom rungs (a two-question file plays for £100 then £200,
+for example). A file that is missing or invalid is ignored with a
 warning, and the game falls back to the built-in questions. The game
 always starts, it just plays the built-in set instead. The warning is
 printed to the console the game was launched from (invisible when

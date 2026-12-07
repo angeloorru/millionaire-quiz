@@ -8,16 +8,15 @@
 #                anywhere), audience answer on one line (split
 #                automatically)
 #   question 2 — legacy style: the same lifeline texts written with
-#                literal \n, which still renders as line breaks;
-#                milestone marks a safe haven
-#   question 3 — a question with \n inside the question text, and a
-#                € prize to see the currency swap follow your choice
+#                literal \n, which still renders as line breaks
+#   question 3 — a question with \n inside the question text
+#
+# No prize fields anywhere: the game assigns the show's ladder.
 
 [[questions]]
 question = "Once upon a time, in a land not so very far away, there lived a curious explorer who travelled from village to village, asking everyone the very same question, and that question was this: of all the remarkable objects a traveller might carry in their enormous well-worn backpack on the longest journey of their life, which one would this explorer never be found without, not even for a single morning?"
 answers = ["Answer one is deliberately long so you", "Answer two is deliberately long so you", "Answer three is deliberately long too", "Answer four is deliberately long too"]
 correct_answer = "A"
-money_earned_if_answered = "£100"
 lifeline_fifty_fifty_hide = ["B", "C"]
 lifeline_call_answer = "I remember this question from school, though my memory is not what it used to be, but I would say the second one."
 lifeline_audience_answer = "The audience has voted: A: 96% B: 1% C: 1% D: 2%"
@@ -26,8 +25,6 @@ lifeline_audience_answer = "The audience has voted: A: 96% B: 1% C: 1% D: 2%"
 question = "How many legs does a spider have, when you really stop and think about it carefully?"
 answers = ["Six legs, an insect count not a spider", "Eight legs, the classic spider count", "Ten legs, imaginary spiders only", "Twelve legs, no spider ever has those"]
 correct_answer = "B"
-money_earned_if_answered = "£200"
-milestone = true
 lifeline_fifty_fifty_hide = ["A", "C"]
 lifeline_call_answer = "I have never counted them myself,\n but eight sounds about right."
 lifeline_audience_answer = "The audience has voted:\nA: 3%\nB: 94%\nC: 2%\nD: 1%"
@@ -36,7 +33,6 @@ lifeline_audience_answer = "The audience has voted:\nA: 3%\nB: 94%\nC: 2%\nD: 1%
 question = "Which of these statements is true?\n(Think very carefully before you answer this one.)"
 answers = ["The sun rises in the west", "Water boils at room temperature", "Fish can fly through the air", "The sky is not made of cheese"]
 correct_answer = "D"
-money_earned_if_answered = "€300"
 lifeline_fifty_fifty_hide = ["A", "C"]
 lifeline_call_answer = "I am quite sure about this one, even without seeing the options twice."
 lifeline_audience_answer = "The audience is confident: A: 5% B: 5% C: 5% D: 85%"

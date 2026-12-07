@@ -26,19 +26,56 @@ pub struct Question {
     pub question: String,
     pub answers: [String; 4],
     pub correct_answer: char,
+    /// The prize shown in the question files is documentation only:
+    /// the game assigns the standard ladder at game start (see
+    /// `assign_ladder`). When present it must still look like a
+    /// prize, so an invalid value is rejected rather than ignored.
+    #[serde(default = "default_money")]
     pub money_earned_if_answered: String,
     pub lifeline_fifty_fifty_hide: [char; 2],
     pub lifeline_call_answer: String,
     pub lifeline_audience_answer: String,
-    /// The prize is a safe haven: a wrong answer later in the game
-    /// still pays the highest cleared haven.
+    /// Ignored for user files: the havens are the ladder's fixed
+    /// positions, assigned at game start.
     #[serde(default)]
     pub milestone: bool,
+}
+
+/// The money field's fallback when a user file omits it: the game
+/// replaces the value with the ladder's anyway.
+fn default_money() -> String {
+    "£100".to_owned()
 }
 
 /// The number of questions in one game: bigger sets are sampled down to
 /// this many, smaller sets play in full.
 pub const GAME_QUESTION_COUNT: usize = 15;
+
+/// The show's prize ladder, easiest first. The game owns the ladder:
+/// questions drawn for a game are stamped with these prizes by
+/// position, so the ladder is always this one — the file's own prize
+/// values are never used.
+pub const LADDER_PRIZES: [&str; GAME_QUESTION_COUNT] = [
+    "£100",
+    "£200",
+    "£300",
+    "£500",
+    "£1,000",
+    "£2,000",
+    "£4,000",
+    "£8,000",
+    "£16,000",
+    "£32,000",
+    "£64,000",
+    "£125,000",
+    "£250,000",
+    "£500,000",
+    "£1,000,000",
+];
+
+/// The ladder positions that are safe havens: £1,000, £32,000 and the
+/// top prize.
+pub const MILESTONE_POSITIONS: [usize; 3] = [4, 9, 14];
 
 /// The longest question text the board can show: seven lines of the
 /// 58-character banana question, the worst case that still fits.
@@ -322,29 +359,54 @@ pub fn load_questions_from_path(path: &Path) -> Result<Vec<Question>, String> {
     parse_and_validate(&text)
 }
 
-/// The questions for one game, drawn from the loaded bank.
+/// The questions for one game, drawn from the loaded bank and stamped
+/// with the standard ladder.
 pub(crate) fn game_questions() -> Vec<Question> {
-    pick_questions(&questions(), GAME_QUESTION_COUNT)
+    assign_ladder(pick_questions(&questions(), GAME_QUESTION_COUNT))
 }
 
-/// Pick `count` questions from `pool` for one game. Pools of `count` or
-/// fewer play in full, in file order; bigger pools are sampled at random
-/// — a partial Fisher–Yates shuffle over the indices — and the picked
-/// questions keep their file order, so a difficulty progression survives
-/// the sampling. Public (doc-hidden) for the tests.
+/// Stamp the ladder onto the picked questions by position: question 1
+/// is worth £100, question 15 £1,000,000, and the havens sit at the
+/// ladder's fixed positions. Whatever prize the file carried is
+/// replaced. Public (doc-hidden) for the tests.
+#[doc(hidden)]
+pub fn assign_ladder(mut picked: Vec<Question>) -> Vec<Question> {
+    for (index, question) in picked.iter_mut().enumerate() {
+        question.money_earned_if_answered = LADDER_PRIZES[index].to_owned();
+        question.milestone = MILESTONE_POSITIONS.contains(&index);
+    }
+    picked
+}
+
+/// Pick `count` questions from `pool` for one game and shuffle them:
+/// every game — including Play Again — draws a fresh random selection
+/// in a fresh random order, so no two games play alike. Pools of
+/// `count` or fewer play in full, shuffled. Public (doc-hidden) for
+/// the tests.
 #[doc(hidden)]
 pub fn pick_questions(pool: &[Question], count: usize) -> Vec<Question> {
-    if pool.len() <= count {
-        return pool.to_vec();
+    let mut picked = if pool.len() <= count {
+        pool.to_vec()
+    } else {
+        // A partial Fisher-Yates shuffle over the indices: the first
+        // `count` entries are the random sample.
+        let mut indices: Vec<usize> = (0..pool.len()).collect();
+        for i in 0..count {
+            let j = i + glib::random_int_range(0, (indices.len() - i) as i32) as usize;
+            indices.swap(i, j);
+        }
+        indices[..count]
+            .iter()
+            .map(|&index| pool[index].clone())
+            .collect()
+    };
+    // A full Fisher-Yates shuffle of the picked set: the game order is
+    // as random as the selection.
+    for i in (1..picked.len()).rev() {
+        let j = glib::random_int_range(0, (i + 1) as i32) as usize;
+        picked.swap(i, j);
     }
-    let mut indices: Vec<usize> = (0..pool.len()).collect();
-    for i in 0..count {
-        let j = i + glib::random_int_range(0, (indices.len() - i) as i32) as usize;
-        indices.swap(i, j);
-    }
-    let mut picked = indices[..count].to_vec();
-    picked.sort_unstable();
-    picked.iter().map(|&index| pool[index].clone()).collect()
+    picked
 }
 
 /// Parse the TOML question set and check every question, collecting

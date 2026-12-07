@@ -1,9 +1,9 @@
 //! Integration tests for the question data and the TOML loader.
 
 use millionaire_quiz::questions::{
-    collect_questions_errors, embedded_questions, format_audience_answer,
+    assign_ladder, collect_questions_errors, embedded_questions, format_audience_answer,
     install_user_questions_at, load_questions_from_path, pick_questions, Question,
-    GAME_QUESTION_COUNT,
+    GAME_QUESTION_COUNT, LADDER_PRIZES, MILESTONE_POSITIONS,
 };
 use std::path::{Path, PathBuf};
 
@@ -77,6 +77,30 @@ fn packaged_toml_matches_the_embedded_questions() {
         embedded_questions(),
         "the packaged TOML and the embedded set drifted apart"
     );
+}
+
+#[test]
+fn a_file_without_money_fields_loads() {
+    let toml = "\
+[[questions]]
+question = \"First question?\"
+answers = [\"one\", \"two\", \"three\", \"four\"]
+correct_answer = \"B\"
+lifeline_fifty_fifty_hide = [\"A\", \"D\"]
+lifeline_call_answer = \"call a friend\"
+lifeline_audience_answer = \"A: 1% B: 1% C: 1% D: 1%\"
+";
+    let path = write_temp("no-money.toml", toml);
+
+    let questions = load_questions_from_path(&path).expect("a file without money fields must load");
+
+    assert_eq!(questions.len(), 1);
+    // The default fills the slot; the game replaces it with the
+    // ladder's prize anyway.
+    assert_eq!(questions[0].money_earned_if_answered, "£100");
+    assert!(!questions[0].milestone);
+
+    std::fs::remove_file(&path).ok();
 }
 
 #[test]
@@ -274,16 +298,90 @@ fn a_missing_file_is_an_error() {
     assert!(load_questions_from_path(missing).is_err());
 }
 
+/// The question names of a picked order, sorted: the order-agnostic
+/// fingerprint used by the shuffle assertions.
+fn sorted_names(picked: &[Question]) -> Vec<&str> {
+    let mut names: Vec<&str> = picked.iter().map(|q| q.question.as_str()).collect();
+    names.sort_unstable();
+    names
+}
+
+/// The game owns the ladder: whatever prizes the questions carry,
+/// `assign_ladder` replaces them with the show's prizes by position
+/// and puts the havens at their fixed rungs.
 #[test]
-fn a_small_pool_plays_in_full_in_order() {
+fn assign_ladder_stamps_the_show_prizes() {
+    let mut questions = embedded_questions().to_vec();
+    // Shuffle so the stamps do not line up with the bank's own values.
+    questions.rotate_left(3);
+    let stamped = assign_ladder(questions);
+
+    for (index, question) in stamped.iter().enumerate() {
+        assert_eq!(
+            question.money_earned_if_answered, LADDER_PRIZES[index],
+            "wrong prize stamped on position {index}"
+        );
+        assert_eq!(
+            question.milestone,
+            MILESTONE_POSITIONS.contains(&index),
+            "wrong haven flag on position {index}"
+        );
+    }
+
+    // A short custom set gets the ladder's bottom rungs: no havens.
+    let short = assign_ladder(embedded_questions()[..3].to_vec());
+    for (index, question) in short.iter().enumerate() {
+        assert_eq!(question.money_earned_if_answered, LADDER_PRIZES[index]);
+        assert!(!question.milestone, "a short game has no havens");
+    }
+}
+
+/// The game order is shuffled: with a seeded generator, two
+/// consecutive picks of the same pool come out as different
+/// permutations of the full pool.
+#[test]
+fn a_picked_game_is_shuffled() {
+    gtk::glib::random_set_seed(42);
+    let pool = &embedded_questions()[..4];
+
+    let first = pick_questions(pool, GAME_QUESTION_COUNT);
+    let second = pick_questions(pool, GAME_QUESTION_COUNT);
+
+    let mut expected: Vec<&str> = pool.iter().map(|q| q.question.as_str()).collect();
+    expected.sort_unstable();
+    assert_eq!(
+        sorted_names(&first),
+        expected,
+        "the first pick must be the full pool"
+    );
+    assert_eq!(
+        sorted_names(&second),
+        expected,
+        "the second pick must be the full pool"
+    );
+    assert!(
+        first
+            .iter()
+            .map(|q| q.question.as_str())
+            .ne(second.iter().map(|q| q.question.as_str())),
+        "two seeded games came out in the same order"
+    );
+}
+
+/// A small pool plays in full; the game order is a shuffle of the
+/// file, so only the set is guaranteed.
+#[test]
+fn a_small_pool_plays_in_full() {
     let pool = &embedded_questions()[..3];
 
     let picked = pick_questions(pool, GAME_QUESTION_COUNT);
 
     assert_eq!(picked.len(), 3);
-    for (index, question) in picked.iter().enumerate() {
-        assert_eq!(question.question, pool[index].question);
-    }
+    let mut picked: Vec<&str> = picked.iter().map(|q| q.question.as_str()).collect();
+    let mut expected: Vec<&str> = pool.iter().map(|q| q.question.as_str()).collect();
+    picked.sort_unstable();
+    expected.sort_unstable();
+    assert_eq!(picked, expected, "the pool must play in full");
 }
 
 #[test]
@@ -324,19 +422,8 @@ fn a_large_pool_is_sampled_down_to_the_game_size() {
             "a picked question is not in the pool"
         );
     }
-    // The picked questions keep their file order.
-    let indices: Vec<usize> = picked
-        .iter()
-        .map(|question| {
-            pool.iter()
-                .position(|candidate| candidate.question == question.question)
-                .expect("picked question is in the pool")
-        })
-        .collect();
-    assert!(
-        indices.windows(2).all(|pair| pair[0] < pair[1]),
-        "file order lost"
-    );
+    // The game order is a shuffle: nothing about file order is
+    // guaranteed.
 }
 
 /// Every text field has a length cap: exactly at the limit everything

@@ -9,8 +9,9 @@
 # (A: n% B: n% C: n% D: n%, split into one entry per line automatically);
 # `\n` in the lifeline texts still renders as a line break.
 #
-# The file order is the ladder order: easiest first. `milestone` marks
-# a safe haven (see the README).
+# The file order does not matter: every game shuffles its questions,
+# and the game owns the prize ladder. The `money_earned_if_answered`
+# and `milestone` values below mirror that ladder (see the README).
 
 [[questions]]
 question = "Which of these colours is a ripe banana most likely to be?"
