@@ -24,7 +24,7 @@ jobs:
     name: Flatpak build and lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install flatpak and flatpak-builder
         run: |
@@ -62,3 +62,19 @@ jobs:
             manifest build-aux/io.github.angeloorru.millionaire-quiz.yml
           flatpak run --command=flatpak-builder-lint org.flatpak.Builder \
             repo --exceptions --user-exceptions build-aux/flathub-lint-exceptions.json repo
+
+      # A single-file bundle anyone can install with
+      # `flatpak install millionaire-quiz.flatpak` — no store needed.
+      # The release workflow publishes its own bundle; this artifact is
+      # for testing builds from branches and pull requests.
+      - name: Create flatpak bundle
+        run: |
+          flatpak build-bundle repo millionaire-quiz.flatpak \
+            io.github.angeloorru.millionaire-quiz
+
+      - name: Upload bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: millionaire-quiz-flatpak
+          path: millionaire-quiz.flatpak
+          retention-days: 14
