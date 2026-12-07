@@ -14,8 +14,11 @@ jobs:
   release:
     name: Build bundle and publish release
     runs-on: ubuntu-latest
+    # The default GITHUB_TOKEN cannot create releases without this.
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install flatpak and flatpak-builder
         run: |
@@ -52,7 +55,7 @@ jobs:
             io.github.angeloorru.millionaire-quiz
 
       - name: Publish release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: millionaire-quiz-*.flatpak
           generate_release_notes: true

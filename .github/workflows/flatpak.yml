@@ -24,7 +24,7 @@ jobs:
     name: Flatpak build and lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install flatpak and flatpak-builder
         run: |
@@ -73,7 +73,7 @@ jobs:
             io.github.angeloorru.millionaire-quiz
 
       - name: Upload bundle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: millionaire-quiz-flatpak
           path: millionaire-quiz.flatpak
