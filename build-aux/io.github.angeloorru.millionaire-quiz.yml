@@ -29,6 +29,6 @@ modules:
     sources:
       - type: git
         url: https://github.com/angeloorru/millionaire-quiz
-        tag: v1.0.0
-        commit: 6915b8688481f780fbe2fb17348f19531469a18f
+        tag: v1.0.1
+        commit: 9ef0293a9b78ebc82f76a9c4d1e890ec57df358a
       - cargo-sources.json
