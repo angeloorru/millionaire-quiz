@@ -10,11 +10,14 @@
     <a href="https://flathub.org/apps/io.github.angeloorru.millionaire-quiz">
         <img src="https://dl.flathub.org/assets/badges/flathub-badge-en.svg"
              width="240px" alt="Download on Flathub" />
-    </a>
-    -->
+    </a>-->
     <a href="https://github.com/angeloorru/millionaire-quiz/releases/latest">
         <img src="https://img.shields.io/badge/Download-Flatpak-4a90d9?style=for-the-badge&logo=flatpak&logoColor=white"
              alt="Download the Flatpak bundle" />
+    </a>
+    <a href="https://aso-soft.itch.io/millionaire-quiz">
+        <img src="https://img.shields.io/badge/Play_on-itch.io-fa5c5c?style=for-the-badge&logo=itchdotio&logoColor=white"
+             alt="Play Millionaire Quiz on itch.io" />
     </a>
 </div>
 
