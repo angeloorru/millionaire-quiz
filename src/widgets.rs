@@ -109,6 +109,19 @@ pub struct Widgets {
     pub(crate) music: Sound,
 }
 
+/// How an import result is styled on the welcome screen. Public
+/// (doc-hidden) for the tests and the import path in `window.rs`.
+#[doc(hidden)]
+pub enum FeedbackKind {
+    /// Green: the import succeeded.
+    Success,
+    /// Red: the import failed and nothing changed.
+    Error,
+    /// Amber: the import succeeded, but this system has no fonts for
+    /// some of the file's scripts.
+    Warning,
+}
+
 impl Widgets {
     /// The design size of the game area: 1298x673 design pixels, the
     /// shape the default window opens at (plus the header bar's height
@@ -281,14 +294,18 @@ impl Widgets {
     /// step aside so the panel keeps fitting; only one extra block
     /// shows at a time. Public (doc-hidden) for the tests.
     #[doc(hidden)]
-    pub fn show_feedback(&self, text: &str, success: bool) {
+    pub fn show_feedback(&self, text: &str, kind: FeedbackKind) {
         self.welcome_details.set_visible(false);
         self.welcome_logo.set_visible(false);
         self.welcome_feedback.set_text(text);
-        self.welcome_feedback
-            .remove_css_class(if success { "error" } else { "success" });
-        self.welcome_feedback
-            .add_css_class(if success { "success" } else { "error" });
+        for class in ["success", "error", "warning"] {
+            self.welcome_feedback.remove_css_class(class);
+        }
+        self.welcome_feedback.add_css_class(match kind {
+            FeedbackKind::Success => "success",
+            FeedbackKind::Error => "error",
+            FeedbackKind::Warning => "warning",
+        });
         self.welcome_feedback.set_visible(true);
     }
 

@@ -293,11 +293,16 @@ window {
     color: #1c1c1c;
 }
 
-/* The import result on the welcome screen: red errors, green success. */
+/* The import result on the welcome screen: red errors, green success,
+   amber warnings (imported, but fonts are missing). */
 .welcome-feedback.error {
     color: #ff9d8a;
 }
 
 .welcome-feedback.success {
     color: #8fd694;
+}
+
+.welcome-feedback.warning {
+    color: #e8c26a;
 }

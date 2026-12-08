@@ -76,6 +76,27 @@ lifeline_audience_answer = \"The audience has voted: A: 96% B: 1% C: 1% D: 2%\"
 milestone = true
 ";
 
+/// Two valid questions carrying a private-use character no shipped
+/// font covers: the import succeeds, but the feedback warns in amber
+/// instead of green.
+const NO_FONT_TOML: &str = "\
+[[questions]]
+question = \"Question one with a marker \u{F0000}\"
+answers = [\"one\", \"two\", \"three\", \"four\"]
+correct_answer = \"A\"
+lifeline_fifty_fifty_hide = [\"B\", \"C\"]
+lifeline_call_answer = \"call a friend\"
+lifeline_audience_answer = \"A: 1% B: 1% C: 1% D: 1%\"
+
+[[questions]]
+question = \"Question two without\"
+answers = [\"1\", \"2\", \"3\", \"4\"]
+correct_answer = \"B\"
+lifeline_fifty_fifty_hide = [\"A\", \"D\"]
+lifeline_call_answer = \"call a friend\"
+lifeline_audience_answer = \"A: 1% B: 1% C: 1% D: 1%\"
+";
+
 /// Three questions, each with its own problem, so the feedback caps at
 /// two errors plus the count.
 const THREE_BAD: &str = "\
@@ -220,6 +241,46 @@ fn import_scenarios() {
         window.state().borrow().game_questions().len(),
         15,
         "the old running game lost its questions"
+    );
+
+    // 2b. A valid file with characters no font covers imports with an
+    // amber warning: it still installs and plays.
+    let no_font = scratch_file(&root, "no-font.toml", NO_FONT_TOML.as_bytes());
+    let count = window
+        .import_questions_file(&gtk::gio::File::for_path(&no_font))
+        .expect("the file with uncovered characters must import");
+    assert_eq!(count, 2);
+    assert!(
+        widgets.welcome_feedback.has_css_class("warning"),
+        "the font warning was not shown"
+    );
+    assert!(
+        !widgets.welcome_feedback.has_css_class("success"),
+        "the font warning is not a plain success"
+    );
+    let text = widgets.welcome_feedback.text();
+    assert!(
+        text.contains("Custom questions loaded: 2 questions."),
+        "the loaded count is missing: {text}"
+    );
+    assert!(
+        text.contains("symbols"),
+        "the warning does not name the uncovered characters: {text}"
+    );
+    assert_eq!(
+        std::fs::read_to_string(installed_path(&root)).expect("the file was installed"),
+        NO_FONT_TOML,
+        "the warned file was not installed as written"
+    );
+
+    // The good file goes back in for the scenarios below.
+    let count = window
+        .import_questions_file(&gtk::gio::File::for_path(&good))
+        .expect("the valid file must import again");
+    assert_eq!(count, 2);
+    assert!(
+        widgets.welcome_feedback.has_css_class("success"),
+        "the re-import is not a plain success"
     );
 
     // 3. Another invalid import leaves the installed file and the bank
