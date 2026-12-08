@@ -100,15 +100,22 @@ directory.
 
 ## Custom questions
 
+Custom questions turn the game into a study tool: for example, exam
+prep, language practice, or quizzing anyone on whatever you want them
+to learn.
+
 The recommended way to get your own questions into the game is the
 **Import questions** button on the welcome screen, next to the
 currency selector: it opens a picker (through the Flatpak portal, so
 it works sandboxed), validates the chosen file and reports the result
 right on the start screen. A valid file shows a green "Custom questions
 loaded" line, is copied into the data directory below, and the next
-game plays it; an invalid file never touches your existing one and the
-game lists what is wrong (two errors at a time, plus how many more).
-The button is disabled while a game runs.
+game plays it. If the file uses characters this system has no fonts
+for, the line turns amber and names the scripts instead; the import
+still succeeds, but those characters would show as empty boxes. An
+invalid file never touches your existing one and the game lists what
+is wrong (two errors at a time, plus how many more). The button is
+disabled while a game runs.
 
 The bundled 90-question bank is also attached to every GitHub release
 as `questions.toml`, for those who want the file to edit or reuse.
@@ -167,6 +174,12 @@ Add one `[[questions]]` block per question, like above. The rules:
   entries, e.g. `A: 96% B: 1% C: 1% D: 2%`, all on one
   line. The game shows one entry per line; `\n` still renders as a
   line break if you prefer to write it that way
+
+Custom files are written with the standard Latin alphabet in mind:
+the length limits above are calibrated for Latin glyphs, so answers
+in wider scripts (CJK, Farsi) may clip at the maximum length. The
+game itself renders whatever the system has fonts for, and the import
+button warns when the file's scripts are not covered.
 
 A game plays up to 15 questions, drawn through a no-repeat cycle: a
 question plays again only after most of the bank has been seen, so
@@ -231,6 +244,13 @@ Run a single suite at a time:
 
 `cargo test --test import`
 
+`cargo test --test non_latin`
+
+`cargo test --test non_latin -- --ignored --nocapture`: Plays a max-length question per script (CJK, Arabic, Farsi,
+accented Latin), prints whether the answer labels are clipped and the
+question box fits, and lists which scripts this machine has fonts for.
+Needs the system fonts, so it stays out of CI and the default run.
+
 Check formatting:
 
 ```sh
@@ -263,7 +283,7 @@ every push and pull request. See `.github/workflows/ci.yml`.
 - `src/board_layout.rs`: the custom layout manager that scales the board with the window
 - `src/timer.rs`: the answer clock: a draining gold ring with the seconds left, frozen while the game is suspended
 - `src/sound.rs`: the game sounds: one-shot answer and lifeline effects, the looping music, and the menu mutes
-- `src/questions.rs`: the questions: loaded from the user's data directory or the bundled TOML file compiled into the binary; validates every rule, collects all errors, installs imported files atomically, and draws games through the persisted no-repeat cycle
+- `src/questions.rs`: the questions: loaded from the user's data directory or the bundled TOML file compiled into the binary; validates every rule, collects all errors, installs imported files atomically, checks the file's scripts against the system's fonts, and draws games through the persisted no-repeat cycle
 - `src/settings.rs`: the persisted user settings: the display currency, in the XDG config directory with atomic private writes
 - `build.rs`: compiles `data/resources.gresource.xml` into the GResource bundle embedded in the binary
 - `tests/`: integration tests that drive the game through its public API (`cargo test`)

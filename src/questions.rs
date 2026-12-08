@@ -5,6 +5,7 @@
 //! saved next to the questions file.
 
 use gtk::glib;
+use gtk::pango;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::io::Write;
@@ -276,6 +277,90 @@ pub fn format_audience_answer(text: &str) -> String {
         lines.push(tail);
     }
     lines.join("\n")
+}
+
+/// The script a character outside basic ASCII belongs to, for the
+/// font-coverage report: the scripts a questions file is likely to use.
+/// `None` is not "no script": it covers the punctuation, spaces, marks
+/// and currency symbols that ship with (or belong to a neighbouring
+/// letter of) every font, which are never checked alone.
+fn script_name(ch: char) -> Option<&'static str> {
+    match ch {
+        '\u{00A0}'..='\u{024F}' => Some("Latin"),
+        '\u{0370}'..='\u{03FF}' => Some("Greek"),
+        '\u{0400}'..='\u{052F}' => Some("Cyrillic"),
+        '\u{0590}'..='\u{05FF}' => Some("Hebrew"),
+        '\u{0600}'..='\u{06FF}'
+        | '\u{0750}'..='\u{077F}'
+        | '\u{08A0}'..='\u{08FF}'
+        | '\u{FB50}'..='\u{FDFF}'
+        | '\u{FE70}'..='\u{FEFF}' => Some("Arabic"),
+        '\u{0900}'..='\u{097F}' => Some("Devanagari"),
+        '\u{0980}'..='\u{09FF}' => Some("Bengali"),
+        '\u{0B80}'..='\u{0BFF}' => Some("Tamil"),
+        '\u{0E00}'..='\u{0E7F}' => Some("Thai"),
+        '\u{3040}'..='\u{30FF}' | '\u{31F0}'..='\u{31FF}' | '\u{FF66}'..='\u{FF9D}' => {
+            Some("Japanese")
+        }
+        '\u{1100}'..='\u{11FF}' | '\u{3130}'..='\u{318F}' | '\u{AC00}'..='\u{D7AF}' => {
+            Some("Korean")
+        }
+        '\u{3000}'..='\u{303F}'
+        | '\u{3400}'..='\u{4DBF}'
+        | '\u{4E00}'..='\u{9FFF}'
+        | '\u{F900}'..='\u{FAFF}'
+        | '\u{20000}'..='\u{2FA1F}' => Some("Chinese"),
+        _ => None,
+    }
+}
+
+/// The scripts among the question texts whose characters have no font
+/// on this system, shaped with the same Pango machinery the board
+/// renders with (`context`). Scripts with full coverage are not
+/// listed; unknown characters outside the named scripts are reported
+/// as "symbols". Public (doc-hidden) for the tests and the import
+/// warning in `window.rs`.
+#[doc(hidden)]
+pub fn missing_font_scripts(context: &pango::Context, questions: &[Question]) -> Vec<&'static str> {
+    // Never checked alone: plain ASCII (every font has it), combining
+    // marks and variation selectors (they belong to a neighbouring
+    // letter), punctuation, joiners and currency symbols (every font
+    // or shared fallback).
+    let relevant = |ch: char| {
+        !ch.is_ascii()
+            && !matches!(
+                ch,
+                '\u{0300}'..='\u{036F}' // combining marks
+                    | '\u{1AB0}'..='\u{1AFF}'
+                    | '\u{1DC0}'..='\u{1DFF}'
+                    | '\u{20D0}'..='\u{20FF}'
+                    | '\u{FE00}'..='\u{FE0F}' // variation selectors
+                    | '\u{2000}'..='\u{206F}' // punctuation, joiners
+                    | '\u{20A0}'..='\u{20CF}' // currency symbols
+            )
+    };
+    let chars: std::collections::BTreeSet<char> = questions
+        .iter()
+        .flat_map(|question| {
+            question
+                .question
+                .chars()
+                .chain(question.answers.iter().flat_map(|answer| answer.chars()))
+                .chain(question.money_earned_if_answered.chars())
+                .chain(question.lifeline_call_answer.chars())
+                .chain(question.lifeline_audience_answer.chars())
+        })
+        .filter(|&ch| relevant(ch))
+        .collect();
+    let mut missing = std::collections::BTreeSet::new();
+    let layout = pango::Layout::new(context);
+    for ch in chars {
+        layout.set_text(&ch.to_string());
+        if layout.unknown_glyphs_count() > 0 {
+            missing.insert(script_name(ch).unwrap_or("symbols"));
+        }
+    }
+    missing.into_iter().collect()
 }
 
 /// The cached question bank: loaded on first use and reloaded when a

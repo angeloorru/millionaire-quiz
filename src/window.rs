@@ -16,7 +16,7 @@ pub use crate::board_layout::BoardLayout;
 pub use crate::game::{CORRECT_CLASSES, GameState, INCORRECT_CLASSES, Phase, time_limit};
 pub use crate::questions::answer_letter;
 pub use crate::settings::{Currency, Settings};
-pub use crate::widgets::Widgets;
+pub use crate::widgets::{FeedbackKind, Widgets};
 
 mod imp {
     use super::*;
@@ -269,10 +269,32 @@ impl MillionaireQuizWindow {
         let outcome = Self::read_questions_file(file)
             .and_then(|text| crate::questions::install_user_questions(&text));
         match &outcome {
-            Ok(count) => self.widgets().show_feedback(
-                &format!("Custom questions loaded: {count} questions."),
-                true,
-            ),
+            Ok(count) => {
+                // The file is installed and playing, but the board can
+                // only draw the characters this system has fonts for:
+                // warn about the scripts that would show as empty
+                // boxes instead of silently importing a broken file.
+                let missing = crate::questions::missing_font_scripts(
+                    &self.pango_context(),
+                    &crate::questions::questions(),
+                );
+                if missing.is_empty() {
+                    self.widgets().show_feedback(
+                        &format!("Custom questions loaded: {count} questions."),
+                        FeedbackKind::Success,
+                    );
+                } else {
+                    self.widgets().show_feedback(
+                        &format!(
+                            "Custom questions loaded: {count} questions.\n\
+                             This system has no fonts for {}, so those \
+                             characters may show as empty boxes.",
+                            missing.join(", ")
+                        ),
+                        FeedbackKind::Warning,
+                    );
+                }
+            }
             Err(errors) => {
                 let mut text = errors
                     .iter()
@@ -283,7 +305,7 @@ impl MillionaireQuizWindow {
                 if errors.len() > 2 {
                     text.push_str(&format!("\nand {} more", errors.len() - 2));
                 }
-                self.widgets().show_feedback(&text, false);
+                self.widgets().show_feedback(&text, FeedbackKind::Error);
             }
         }
         outcome

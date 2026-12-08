@@ -6,8 +6,8 @@ use millionaire_quiz::questions::{
     GAME_QUESTION_COUNT, embedded_questions, format_audience_answer,
 };
 use millionaire_quiz::window::{
-    BoardLayout, CORRECT_CLASSES, INCORRECT_CLASSES, MillionaireQuizWindow, Phase, Widgets,
-    answer_letter, time_limit,
+    BoardLayout, CORRECT_CLASSES, FeedbackKind, INCORRECT_CLASSES, MillionaireQuizWindow, Phase,
+    Widgets, answer_letter, time_limit,
 };
 use std::time::{Duration, Instant};
 
@@ -402,7 +402,7 @@ fn welcome_panel_fits_the_window_at_any_size(app: &adw::Application) {
         "question 1: the question text is longer than 406 characters\n\
          question 2: answer C is longer than 38 characters\n\
          and 3 more",
-        false,
+        FeedbackKind::Error,
     );
     let (_, natural, _, _) = widgets
         .welcome_panel
@@ -653,12 +653,15 @@ fn questions_file_button_locks_and_feedback_swaps(app: &adw::Application) {
 
     // An import result fills the slot: the notes and the logo step
     // aside, and the classes swap between the outcomes.
-    widgets.show_feedback("Custom questions loaded: 2 questions.", true);
+    widgets.show_feedback(
+        "Custom questions loaded: 2 questions.",
+        FeedbackKind::Success,
+    );
     assert!(widgets.welcome_feedback.get_visible());
     assert!(widgets.welcome_feedback.has_css_class("success"));
     assert!(!widgets.welcome_details.get_visible());
     assert!(!widgets.welcome_logo.get_visible());
-    widgets.show_feedback("question 0: something is wrong", false);
+    widgets.show_feedback("question 0: something is wrong", FeedbackKind::Error);
     assert!(widgets.welcome_feedback.has_css_class("error"));
     assert!(
         !widgets.welcome_feedback.has_css_class("success"),
@@ -669,7 +672,7 @@ fn questions_file_button_locks_and_feedback_swaps(app: &adw::Application) {
     assert!(widgets.welcome_logo.get_visible());
 
     // The How to Play notes replace the feedback and vice versa.
-    widgets.show_feedback("question 0: something is wrong", false);
+    widgets.show_feedback("question 0: something is wrong", FeedbackKind::Error);
     let _ = gtk::prelude::WidgetExt::activate_action(&window, "win.how-to-play", None);
     assert!(widgets.welcome_details.get_visible());
     assert!(!widgets.welcome_feedback.get_visible());
