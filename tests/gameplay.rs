@@ -197,6 +197,11 @@ fn gameplay_scenarios() {
     );
     run_scenario(
         &app,
+        "button_clicks_play_the_click_sound",
+        button_clicks_play_the_click_sound,
+    );
+    run_scenario(
+        &app,
         "answer_flow_runs_with_real_timers",
         answer_flow_runs_with_real_timers,
     );
@@ -307,13 +312,28 @@ fn gameplay_scenarios() {
     );
     run_scenario(
         &app,
-        "music_toggle_mutes_the_music_only_during_the_game",
-        music_toggle_mutes_the_music_only_during_the_game,
+        "music_toggle_mutes_the_music_on_the_welcome_screen_and_in_the_game",
+        music_toggle_mutes_the_music_on_the_welcome_screen_and_in_the_game,
     );
     run_scenario(
         &app,
         "effects_toggle_mutes_only_the_effects",
         effects_toggle_mutes_only_the_effects,
+    );
+    run_scenario(
+        &app,
+        "saved_sound_choices_apply_on_startup",
+        saved_sound_choices_apply_on_startup,
+    );
+    run_scenario(
+        &app,
+        "sound_choices_persist_across_restarts",
+        sound_choices_persist_across_restarts,
+    );
+    run_scenario(
+        &app,
+        "changing_currency_keeps_the_sound_settings",
+        changing_currency_keeps_the_sound_settings,
     );
     run_scenario(&app, "activate_sets_up_the_game", activate_sets_up_the_game);
     run_scenario(&app, "build_app_wires_the_actions", |_| {
@@ -1307,25 +1327,19 @@ fn a_suspended_game_freezes_the_clock(app: &adw::Application) {
 }
 
 /// The burger menu's Music toggle mutes the background music - and
-/// only the music - while the game runs. Before the game starts and
-/// after it ends the entry is insensitive, and a restart keeps the
-/// mute until it is turned back on.
-fn music_toggle_mutes_the_music_only_during_the_game(app: &adw::Application) {
-    // Before the game starts the toggle is insensitive.
-    let fresh = MillionaireQuizWindow::new(app);
-    let fresh_toggle = fresh.music_toggle();
-    assert!(
-        !fresh_toggle.is_enabled(),
-        "the music toggle must not work before the game starts"
-    );
-
-    let window = started_game(app);
+/// only the music - on the welcome screen and while the game runs.
+/// After the game ends the entry is insensitive, a new game keeps
+/// the mute, and the choice is saved for the next launch.
+fn music_toggle_mutes_the_music_on_the_welcome_screen_and_in_the_game(app: &adw::Application) {
+    // On the welcome screen the toggle is live: the window opens
+    // with the music playing, and the entry can silence it.
+    let window = MillionaireQuizWindow::new(app);
     let widgets = window.widgets();
     let toggle = window.music_toggle();
 
     assert!(
         toggle.is_enabled(),
-        "the music toggle must work during the game"
+        "the music toggle must work on the welcome screen"
     );
     assert!(!widgets.music_muted(), "the music starts unmuted");
 
@@ -1343,10 +1357,18 @@ fn music_toggle_mutes_the_music_only_during_the_game(app: &adw::Application) {
             .expect("a boolean state"),
         "the toggle state did not follow"
     );
+    let saved = std::fs::read_to_string(settings_path()).expect("the settings file exists");
+    assert!(
+        saved.contains("music = false"),
+        "the music choice was not saved: {saved}"
+    );
 
     // A new game keeps the mute: a restart must not unmute.
-    window.on_wrong_answer();
-    widgets.lost.play_again.emit_clicked();
+    widgets.btn_start.emit_clicked();
+    assert!(
+        matches!(window.state().borrow().phase(), Phase::Playing),
+        "the game did not start"
+    );
     assert!(widgets.music_muted(), "the mute was lost on restart");
 
     toggle.change_state(&true.to_variant());
@@ -1367,27 +1389,26 @@ fn music_toggle_mutes_the_music_only_during_the_game(app: &adw::Application) {
         !toggle.is_enabled(),
         "the music toggle must not work after the game ends"
     );
+
+    // Restore the shared settings file for the next scenarios.
+    write_settings(GBP_SETTINGS);
 }
 
-/// The burger menu's Effects toggle mutes the answer click and the
-/// lifeline tap - and only them: the music keeps playing. Like the
-/// Music toggle it is insensitive outside the game, and unmuting
-/// must not replay a click that was swallowed while muted.
+/// The burger menu's Effects toggle mutes the answer click, the
+/// lifeline tap and the button clicks - and only them: the music
+/// keeps playing. Like the Music toggle it works on the welcome
+/// screen and while a game runs, it is insensitive after the game
+/// ends, and unmuting must not replay a click that was swallowed
+/// while muted. The choice is saved for the next launch.
 fn effects_toggle_mutes_only_the_effects(app: &adw::Application) {
-    // Before the game starts the toggle is insensitive.
-    let fresh = MillionaireQuizWindow::new(app);
-    assert!(
-        !fresh.effects_toggle().is_enabled(),
-        "the effects toggle must not work before the game starts"
-    );
-
-    let window = started_game(app);
+    // On the welcome screen the toggle is live.
+    let window = MillionaireQuizWindow::new(app);
     let widgets = window.widgets();
     let toggle = window.effects_toggle();
 
     assert!(
         toggle.is_enabled(),
-        "the effects toggle must work during the game"
+        "the effects toggle must work on the welcome screen"
     );
     assert!(!widgets.effects_muted(), "the effects start unmuted");
     if !silent_run() {
@@ -1413,9 +1434,15 @@ fn effects_toggle_mutes_only_the_effects(app: &adw::Application) {
             "the effects toggle stopped the music"
         );
     }
+    let saved = std::fs::read_to_string(settings_path()).expect("the settings file exists");
+    assert!(
+        saved.contains("effects = false"),
+        "the effects choice was not saved: {saved}"
+    );
 
     // An answer clicked while muted stays silent (its stream is
-    // never started), and a restart keeps the mute.
+    // never started), and a new game keeps the mute.
+    widgets.btn_start.emit_clicked();
     let correct = window.state().borrow().game_questions()[0].correct_index();
     widgets.answer_buttons[correct].emit_clicked();
     assert!(
@@ -1445,6 +1472,170 @@ fn effects_toggle_mutes_only_the_effects(app: &adw::Application) {
         !toggle.is_enabled(),
         "the effects toggle must not work after the game ends"
     );
+
+    // Restore the shared settings file for the next scenarios.
+    write_settings(GBP_SETTINGS);
+}
+
+/// The saved sound choices are applied when the window opens: a
+/// muted start never makes a sound, the menu entries show the saved
+/// state, and a new game keeps the mutes.
+fn saved_sound_choices_apply_on_startup(app: &adw::Application) {
+    write_settings("currency = \"GBP\"\nmusic = false\neffects = false\n");
+    let window = MillionaireQuizWindow::new(app);
+    let widgets = window.widgets();
+
+    assert!(
+        widgets.music_muted(),
+        "the saved music mute was not applied"
+    );
+    assert!(
+        widgets.effects_muted(),
+        "the saved effects mute was not applied"
+    );
+    for toggle in [window.music_toggle(), window.effects_toggle()] {
+        assert!(
+            !toggle
+                .state()
+                .expect("the action has a state")
+                .get::<bool>()
+                .expect("a boolean state"),
+            "the menu entry does not show the saved choice"
+        );
+    }
+    if !silent_run() {
+        assert!(
+            !widgets.music().is_playing(),
+            "a muted start still plays the music"
+        );
+    }
+
+    // A new game keeps the mutes.
+    widgets.btn_start.emit_clicked();
+    assert!(
+        matches!(window.state().borrow().phase(), Phase::Playing),
+        "the game did not start"
+    );
+    assert!(
+        widgets.music_muted(),
+        "the music mute was lost on game start"
+    );
+    assert!(
+        widgets.effects_muted(),
+        "the effects mute was lost on game start"
+    );
+    if !silent_run() {
+        assert!(
+            !widgets.music().is_playing(),
+            "the muted music started with the game"
+        );
+    }
+
+    // Restore the shared settings file for the next scenarios.
+    write_settings(GBP_SETTINGS);
+}
+
+/// The sound choices made on one window are restored on the next:
+/// a fresh window reads the saved switches and applies them, and
+/// unmuting there is saved again.
+fn sound_choices_persist_across_restarts(app: &adw::Application) {
+    let window = MillionaireQuizWindow::new(app);
+    window.music_toggle().change_state(&false.to_variant());
+    window.effects_toggle().change_state(&false.to_variant());
+    assert!(window.widgets().music_muted(), "the music was not muted");
+    assert!(
+        window.widgets().effects_muted(),
+        "the effects were not muted"
+    );
+
+    let restored = MillionaireQuizWindow::new(app);
+    assert!(
+        restored.widgets().music_muted(),
+        "a fresh window did not restore the saved music mute"
+    );
+    assert!(
+        restored.widgets().effects_muted(),
+        "a fresh window did not restore the saved effects mute"
+    );
+
+    restored.music_toggle().change_state(&true.to_variant());
+    assert!(
+        !restored.widgets().music_muted(),
+        "the restored window did not unmute"
+    );
+    let saved = std::fs::read_to_string(settings_path()).expect("the settings file exists");
+    assert!(
+        saved.contains("music = true"),
+        "unmuting was not saved: {saved}"
+    );
+
+    // Restore the shared settings file for the next scenarios.
+    write_settings(GBP_SETTINGS);
+}
+
+/// Changing the currency saves the whole settings struct: the sound
+/// switches made first are preserved, not reset to the defaults.
+fn changing_currency_keeps_the_sound_settings(app: &adw::Application) {
+    write_settings("currency = \"GBP\"\nmusic = false\neffects = false\n");
+    let window = MillionaireQuizWindow::new(app);
+    let widgets = window.widgets();
+
+    widgets.currency_buttons[1].emit_clicked();
+    let saved = std::fs::read_to_string(settings_path()).expect("the settings file exists");
+    assert!(saved.contains("EUR"), "the currency was not saved: {saved}");
+    assert!(
+        saved.contains("music = false"),
+        "the music choice was reset: {saved}"
+    );
+    assert!(
+        saved.contains("effects = false"),
+        "the effects choice was reset: {saved}"
+    );
+
+    let restored = MillionaireQuizWindow::new(app);
+    assert!(
+        restored.widgets().music_muted() && restored.widgets().effects_muted(),
+        "a fresh window lost the sound choices after the currency change"
+    );
+
+    // Restore the shared settings file for the next scenarios.
+    write_settings(GBP_SETTINGS);
+}
+
+/// The welcome and end screen buttons play the UI click: a fresh
+/// stream per click, and the Effects switch silences it like the
+/// answer and lifeline sounds.
+fn button_clicks_play_the_click_sound(app: &adw::Application) {
+    let window = MillionaireQuizWindow::new(app);
+    let widgets = window.widgets();
+
+    let before = widgets.click_sound();
+    widgets.currency_buttons[0].emit_clicked();
+    let after = widgets.click_sound();
+    assert_ne!(
+        before, after,
+        "a button click must build a fresh click stream"
+    );
+    if !silent_run() {
+        assert!(after.is_playing(), "the click did not play");
+    }
+
+    // The Effects switch silences the button clicks too.
+    window.effects_toggle().change_state(&false.to_variant());
+    assert!(
+        widgets.effects_muted(),
+        "the effects mute must cover the button clicks"
+    );
+    widgets.btn_start.emit_clicked();
+    if !silent_run() {
+        assert!(
+            !widgets.click_sound().is_playing(),
+            "a muted button click must stay silent"
+        );
+    }
+
+    // Restore the shared settings file for the next scenarios.
+    write_settings(GBP_SETTINGS);
 }
 
 fn fifty_fifty_hides_exactly_two_wrong_answers(app: &adw::Application) {
