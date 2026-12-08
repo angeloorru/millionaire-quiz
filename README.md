@@ -100,6 +100,10 @@ directory.
 
 ## Custom questions
 
+Custom questions turn the game into a study tool, For example, exam prep,
+language practice, or quizzing anyone on whatever you want them to
+learn.
+
 The recommended way to get your own questions into the game is the
 **Import questions** button on the welcome screen, next to the
 currency selector: it opens a picker (through the Flatpak portal, so
@@ -167,6 +171,11 @@ Add one `[[questions]]` block per question, like above. The rules:
   entries, e.g. `A: 96% B: 1% C: 1% D: 2%`, all on one
   line. The game shows one entry per line; `\n` still renders as a
   line break if you prefer to write it that way
+
+Custom files are written with the standard Latin alphabet in mind.
+The game has not been tested with other scripts (Cyrillic, CJK,
+Arabic and so on), so those may render oddly or not at all. Support
+for other alphabets is planned as the next feature.
 
 A game plays up to 15 questions, drawn through a no-repeat cycle: a
 question plays again only after most of the bank has been seen, so
