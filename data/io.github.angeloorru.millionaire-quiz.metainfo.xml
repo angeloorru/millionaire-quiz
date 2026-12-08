@@ -120,6 +120,11 @@
   <url type="contribute">https://github.com/angeloorru/millionaire-quiz/</url>
   <url type="vcs-browser">https://github.com/angeloorru/millionaire-quiz/</url>
   <releases>
+    <release version="1.1.0" date="2026-12-08">
+      <description>
+        <p>Millionaire Quiz is now also on itch.io. The store listing and documentation were refreshed: custom questions play privately and offline on any topic you choose, and can turn the game into a study tool for exams, languages and school topics.</p>
+      </description>
+    </release>
     <release version="1.0.5" date="2026-12-07">
       <description>
         <p>Added deck persistence to prevent same questions to reappear in the next game. Improved questions' quality.</p>
