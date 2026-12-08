@@ -21,7 +21,7 @@
       £1,000,000, shown in the currency of your choice.
     </p>
     <p>
-      Three lifelines - 50:50, phone a friend and ask the audience - help
+      Three lifelines: 50:50, phone a friend and ask the audience will help
       you along the way. The first five questions give you 15 seconds
       each, the next five 30 seconds, and the final five are untimed.
       £1,000 and £32,000 are safe havens: a wrong answer after clearing
@@ -29,8 +29,12 @@
       keep the prize of your last correct answer.
     </p>
     <p>
-      Swap in your own questions, and play in a dark navy studio look
-      drawn natively with GTK 4 and libadwaita. Have fun!
+      Swap in your own questions on any topic you choose, stored
+      privately and offline on your machine, and play in a dark navy
+      studio look drawn natively with GTK 4 and libadwaita. That also
+      makes the game a study tool: revise for an exam, practice a
+      language, or drill a school topic, and the game show format
+      turns revision into play. Have fun!
     </p>
   </description>
   <keywords>
@@ -40,6 +44,12 @@
     <keyword>lifeline</keyword>
     <keyword>questions</keyword>
     <keyword>knowledge</keyword>
+    <keyword>study</keyword>
+    <keyword>revision</keyword>
+    <keyword>exam</keyword>
+    <keyword>practice</keyword>
+    <keyword>education</keyword>
+    <keyword>learning</keyword>
   </keywords>
   <recommends>
     <display_length compare="ge">1298</display_length>
@@ -102,6 +112,7 @@
   <categories>
     <category>Game</category>
     <category>LogicGame</category>
+    <category>Education</category>
   </categories>
   <url type="homepage">https://github.com/angeloorru/millionaire-quiz/</url>
   <url type="bugtracker">https://github.com/angeloorru/millionaire-quiz/issues</url>

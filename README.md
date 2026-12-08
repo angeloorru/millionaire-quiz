@@ -28,7 +28,7 @@ the `.flatpak` file and install it with:
 flatpak install --user millionaire-quiz-vX.Y.Z.flatpak
 ```
 
-Remove it again with:
+Uninstall it with:
 
 ```sh
 flatpak uninstall --user io.github.angeloorru.millionaire-quiz
@@ -40,20 +40,21 @@ multiple-choice questions, with three lifelines to fall back on and
 the option to walk away with your winnings at any time. Written in
 **Rust** with **gtk-rs** and **libadwaita**.
 
-The game ships with 90 questions, drawn through a no-repeat cycle:
-fifteen per game, and no question plays again until the whole bank has
-been seen. Six full games before any repeat. Three lifelines: 50/50, phone a friend and ask
-the audience. Questions are timed: 15 seconds each for the first five,
-30 for the next five, and the final five are untimed.
-Using a lifeline restarts the clock, and running out of time counts as
-a wrong answer. The prize ladder runs from £100 to £1,000,000, with
-safe havens at £1,000 and £32,000: a wrong answer ends the game and
-pays the highest haven you cleared (£0 before the first one). You can
-also walk away before answering and keep the prize of your last
-correct answer. Prizes are shown in the currency picked on the welcome
-screen (£, € or $; `$` until you pick one). See [Currency](#currency).
-The questions can be replaced with your own. See
-[Custom questions](#custom-questions).
+The game ships with 90 questions, fifteen per game, drawn through a
+no-repeat cycle: six full games before a question can repeat. Three
+lifelines: 50/50, phone a friend and ask the audience. Questions are
+timed: 15 seconds each for the first five, 30 for the next five, and
+the final five are untimed. Using a lifeline restarts the clock, and
+running out of time counts as a wrong answer. The prize ladder runs
+from £100 to £1,000,000, with safe havens at £1,000 and £32,000: a
+wrong answer ends the game and pays the highest haven you cleared (£0
+before the first one). You can also walk away before answering and
+keep the prize of your last correct answer. Prizes are shown in the
+currency picked on the welcome screen (£, € or $; `$` until you pick
+one). See [Currency](#currency). Load your own questions on any
+topic, stored privately and offline, or turn the game into a study
+tool: revise for an exam, practice a language, or drill a school
+topic. See [Custom questions](#custom-questions).
 
 The game sports a dark navy "game show" look drawn entirely in GTK CSS:
 glossy answer bars with hexagon letter badges, a gold prize ladder on the
@@ -100,9 +101,11 @@ directory.
 
 ## Custom questions
 
-Custom questions turn the game into a study tool: for example, exam
-prep, language practice, or quizzing anyone on whatever you want them
-to learn.
+**Custom questions let you play with your own question bank on any
+topic you choose: the file is stored on your machine and never
+uploaded, so questions stay private and offline. That also turns the
+game into a study tool: revise for an exam, practice a language, or
+drill a school topic.**
 
 The recommended way to get your own questions into the game is the
 **Import questions** button on the welcome screen, next to the
@@ -183,20 +186,20 @@ button warns when the file's scripts are not covered.
 
 A game plays up to 15 questions, drawn through a no-repeat cycle: a
 question plays again only after most of the bank has been seen, so
-with the full bank six consecutive games. Play Again included, the questions stay
-entirely unique. The cycle is saved to `play-history.toml` in the
-data directory, so it also survives quitting and restarting the game;
-importing a new file starts a fresh cycle. The money ladder is the
-game's constant: question 1 is worth £100, question 15
-£1,000,000, with safe havens at questions 5 and 10. Files with fewer
-questions play in full, worth the
-ladder's bottom rungs (a two-question file plays for £100 then £200,
-for example). A file that is missing or invalid is ignored with a
-warning, and the game falls back to the built-in questions. The game
-always starts, it just plays the built-in set instead. The warning is
-printed to the console the game was launched from (invisible when
-launched from a desktop entry; check the How to Play entry in the
-burger menu for the rules the game applies).
+with the full bank six consecutive games. Play Again keeps the cycle,
+so questions stay unique across games. The cycle is saved to
+`play-history.toml` in the data directory, so it also survives
+quitting and restarting the game; importing a new file starts a fresh
+cycle. The money ladder is the game's constant: question 1 is worth
+£100, question 15 £1,000,000, with safe havens at questions 5 and 10.
+Files with fewer questions play in full, worth the ladder's bottom
+rungs (a two-question file plays for £100 then £200, for example). A
+file that is missing or invalid is ignored with a warning, and the
+game falls back to the built-in questions. The game always starts, it
+just plays the built-in set instead. The warning is printed to the
+console the game was launched from (invisible when launched from a
+desktop entry; check the How to Play entry in the burger menu for the
+rules the game applies).
 
 ## Currency
 
