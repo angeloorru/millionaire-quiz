@@ -1,6 +1,6 @@
-//! The persisted user settings: for now, only the display currency.
-//! Stored as TOML in the XDG config dir; a missing or invalid file
-//! falls back to dollars.
+//! The persisted user settings: the display currency and the sound
+//! switches. Stored as TOML in the XDG config dir; a missing or
+//! invalid file falls back to dollars with both sounds on.
 
 use gtk::glib;
 use serde::{Deserialize, Serialize};
@@ -78,10 +78,35 @@ impl Currency {
 
 /// The persisted settings. Missing fields keep their defaults, so
 /// older files stay readable.
-#[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Settings {
     #[serde(default)]
     pub currency: Currency,
+    /// Whether the background music plays. A file written before the
+    /// switch existed starts with the music on.
+    #[serde(default = "enabled_by_default")]
+    pub music: bool,
+    /// Whether the answer click, lifeline tap and button clicks play.
+    #[serde(default = "enabled_by_default")]
+    pub effects: bool,
+}
+
+/// The fallback for the sound switches: older settings files without
+/// the keys start with both sounds on.
+fn enabled_by_default() -> bool {
+    true
+}
+
+impl Default for Settings {
+    /// The fallbacks for a missing or invalid file: dollars, both
+    /// sounds on.
+    fn default() -> Self {
+        Settings {
+            currency: Currency::default(),
+            music: true,
+            effects: true,
+        }
+    }
 }
 
 impl Settings {
@@ -220,6 +245,8 @@ mod tests {
     fn defaults_to_dollars() {
         assert_eq!(Currency::default(), Currency::Usd);
         assert_eq!(Settings::default().currency, Currency::Usd);
+        assert!(Settings::default().music, "the music starts on");
+        assert!(Settings::default().effects, "the effects start on");
     }
 
     #[test]
@@ -227,9 +254,16 @@ mod tests {
         let path = scratch("round-trip");
         let settings = Settings {
             currency: Currency::Eur,
+            music: false,
+            effects: true,
         };
         settings.save_to(&path).expect("saving the settings failed");
         assert_eq!(Settings::load_from(&path), Ok(settings));
+        let saved = std::fs::read_to_string(&path).expect("the saved file exists");
+        assert!(
+            saved.contains("music = false") && saved.contains("effects = true"),
+            "the sound switches were not saved: {saved}"
+        );
         let _ = std::fs::remove_file(&path);
     }
 
@@ -274,11 +308,49 @@ mod tests {
     fn a_settings_file_without_a_currency_defaults_to_dollars() {
         let path = scratch("empty");
         std::fs::write(&path, "").expect("writing the scratch file failed");
+        assert_eq!(Settings::load_from(&path), Ok(Settings::default()));
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn a_settings_file_without_sound_switches_keeps_them_on() {
+        let path = scratch("sound-defaults");
+        std::fs::write(&path, "currency = \"GBP\"").expect("writing the scratch file failed");
+        let settings = Settings::load_from(&path).expect("loading the settings failed");
+        assert!(
+            settings.music && settings.effects,
+            "an older file starts with both sounds on"
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn disabled_sound_switches_load_from_the_file() {
+        let path = scratch("sound-off");
+        std::fs::write(
+            &path,
+            "currency = \"EUR\"\nmusic = false\neffects = false\n",
+        )
+        .expect("writing the scratch file failed");
         assert_eq!(
             Settings::load_from(&path),
             Ok(Settings {
-                currency: Currency::Usd
+                currency: Currency::Eur,
+                music: false,
+                effects: false,
             })
+        );
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn unknown_settings_keys_are_ignored() {
+        let path = scratch("unknown-key");
+        std::fs::write(&path, "currency = \"USD\"\nfuture_key = true\n")
+            .expect("writing the scratch file failed");
+        assert!(
+            Settings::load_from(&path).is_ok(),
+            "a key this version does not know must not break the load"
         );
         let _ = std::fs::remove_file(&path);
     }
@@ -310,13 +382,15 @@ mod tests {
             .expect("saving the settings failed");
         Settings {
             currency: Currency::Gbp,
+            ..Settings::default()
         }
         .save_to(&path)
         .expect("re-saving the settings failed");
         assert_eq!(
             Settings::load_from(&path),
             Ok(Settings {
-                currency: Currency::Gbp
+                currency: Currency::Gbp,
+                ..Settings::default()
             })
         );
         #[cfg(unix)]

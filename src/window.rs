@@ -29,6 +29,12 @@ mod imp {
         /// settings file when the window is built and changed by the
         /// welcome screen's selector.
         pub currency: Cell<Currency>,
+        /// Whether the background music preference is on, loaded from
+        /// the settings file when the window is built.
+        pub music_enabled: Cell<bool>,
+        /// Whether the answer click, lifeline tap and button click
+        /// preference is on.
+        pub effects_enabled: Cell<bool>,
         /// The window size the last font update was scheduled for.
         last_size: Cell<(i32, i32)>,
         /// The pending verdict timer (see `game.rs::after`), canceled
@@ -51,10 +57,23 @@ mod imp {
         fn constructed(&self) {
             self.parent_constructed();
             let obj = self.obj();
-            // The welcome screen shows the saved currency from the
-            // moment it is built.
-            self.currency.set(Settings::load().currency);
+            // The saved preferences drive the welcome screen and the
+            // sounds from the moment the window is built.
+            let settings = Settings::load();
+            self.currency.set(settings.currency);
+            self.music_enabled.set(settings.music);
+            self.effects_enabled.set(settings.effects);
             let widgets = Widgets::build(&obj);
+            // A saved mute is applied before the first play, so a
+            // muted start never makes a sound.
+            if !settings.music {
+                widgets.music.set_muted(true);
+            }
+            if !settings.effects {
+                widgets.answer_sound.set_muted(true);
+                widgets.lifeline_sound.set_muted(true);
+                widgets.click_sound.set_muted(true);
+            }
             // The window opens on the welcome screen; the Start button
             // begins the game. The music starts right away.
             widgets.music.play();
@@ -149,17 +168,22 @@ impl MillionaireQuizWindow {
 
         // The burger menu's Music and Effects toggles: separate, so
         // the background track and the click/tap sounds mute
-        // independently. Enabled only while the game runs (see
-        // `set_phase`), so on the welcome and end screens the entries
-        // are insensitive.
-        let toggle_music = Self::add_sound_toggle(&window, "toggle-music", |window, enabled| {
-            window.widgets().music.set_muted(!enabled);
-        });
-        let toggle_effects =
-            Self::add_sound_toggle(&window, "toggle-effects", |window, enabled| {
-                window.widgets().answer_sound.set_muted(!enabled);
-                window.widgets().lifeline_sound.set_muted(!enabled);
-            });
+        // independently. The check items start from the saved
+        // preference, and both entries work on the welcome screen and
+        // while a game runs (see `set_phase`); on the end screens
+        // they are insensitive.
+        let toggle_music = Self::add_sound_toggle(
+            &window,
+            "toggle-music",
+            window.music_enabled(),
+            Self::set_music_enabled,
+        );
+        let toggle_effects = Self::add_sound_toggle(
+            &window,
+            "toggle-effects",
+            window.effects_enabled(),
+            Self::set_effects_enabled,
+        );
         assert!(
             window.imp().music_toggle.set(toggle_music).is_ok(),
             "the music toggle is created only once in new()"
@@ -173,15 +197,19 @@ impl MillionaireQuizWindow {
     }
 
     /// A stateful toggle action for the burger menu's sound entries:
-    /// `apply` receives the window and the requested state. Disabled
-    /// until the game starts - `set_phase` enables the entries during
-    /// play.
+    /// `initial` is the saved preference, so the check item matches
+    /// it from the start, and `apply` receives the window and the
+    /// requested state. Whether the entry is sensitive is `set_phase`'s
+    /// job: the window opens on the welcome screen, which never goes
+    /// through `set_phase`, so a creation-time disable would leave the
+    /// entries dead on first launch.
     fn add_sound_toggle(
         window: &Self,
         name: &'static str,
+        initial: bool,
         apply: impl Fn(&Self, bool) + 'static,
     ) -> gtk::gio::SimpleAction {
-        let action = gtk::gio::SimpleAction::new_stateful(name, None, &true.to_variant());
+        let action = gtk::gio::SimpleAction::new_stateful(name, None, &initial.to_variant());
         let window_weak = window.downgrade();
         action.connect_change_state(move |action, value| {
             let enabled = value.and_then(|value| value.get::<bool>()).unwrap_or(true);
@@ -190,7 +218,6 @@ impl MillionaireQuizWindow {
                 apply(&window, enabled);
             }
         });
-        action.set_enabled(false);
         window.add_action(&action);
         action
     }
@@ -209,16 +236,47 @@ impl MillionaireQuizWindow {
     }
 
     /// Change the display currency, refresh the visible texts and
-    /// persist the choice. A failed save only warns: the choice still
-    /// applies for this run.
+    /// persist the choice. The whole settings struct is saved, so the
+    /// sound switches are preserved. A failed save only warns: the
+    /// choice still applies for this run.
     pub(crate) fn select_currency(&self, currency: Currency) {
         if self.currency() == currency {
             return;
         }
         self.imp().currency.set(currency);
         self.widgets().set_currency(currency);
-        if let Err(error) = (Settings { currency }).save() {
-            eprintln!("Could not save the currency preference: {error}");
+        self.save_settings();
+    }
+
+    /// Turn the background music on or off and persist the choice.
+    /// A failed save only warns: the choice still applies for this
+    /// run.
+    pub(crate) fn set_music_enabled(&self, enabled: bool) {
+        self.imp().music_enabled.set(enabled);
+        self.widgets().music.set_muted(!enabled);
+        self.save_settings();
+    }
+
+    /// Like `set_music_enabled`, for the answer click, the lifeline
+    /// tap and the button clicks.
+    pub(crate) fn set_effects_enabled(&self, enabled: bool) {
+        self.imp().effects_enabled.set(enabled);
+        self.widgets().answer_sound.set_muted(!enabled);
+        self.widgets().lifeline_sound.set_muted(!enabled);
+        self.widgets().click_sound.set_muted(!enabled);
+        self.save_settings();
+    }
+
+    /// Persist the current preferences. A failure only warns: the
+    /// choices still apply for this run.
+    fn save_settings(&self) {
+        let settings = Settings {
+            currency: self.currency(),
+            music: self.imp().music_enabled.get(),
+            effects: self.imp().effects_enabled.get(),
+        };
+        if let Err(error) = settings.save() {
+            eprintln!("Could not save the settings: {error}");
         }
     }
 
@@ -353,6 +411,20 @@ impl MillionaireQuizWindow {
             .effects_toggle
             .get()
             .expect("the effects toggle is created in new()")
+    }
+
+    /// Whether the saved background music preference is on. Public
+    /// (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub fn music_enabled(&self) -> bool {
+        self.imp().music_enabled.get()
+    }
+
+    /// Whether the saved effects preference is on. Public (doc-hidden)
+    /// for the tests.
+    #[doc(hidden)]
+    pub fn effects_enabled(&self) -> bool {
+        self.imp().effects_enabled.get()
     }
 
     /// The current font scale (board width / design width). Used by the

@@ -3,6 +3,7 @@
 
 use adw::prelude::*;
 use std::cell::{Cell, RefCell};
+use std::time::Duration;
 
 use crate::RESOURCE_BASE;
 use crate::board_layout::{BoardLayout, DesignRects, Rect};
@@ -105,6 +106,10 @@ pub struct Widgets {
     pub(crate) answer_sound: Sound,
     /// The tap sound, rebuilt and replayed on each lifeline use.
     pub(crate) lifeline_sound: Sound,
+    /// The UI click sound: the same click as the answers, played when
+    /// the welcome and end screen buttons are pressed. A separate
+    /// instance, so a button click never cuts an answer click short.
+    pub(crate) click_sound: Sound,
     /// The looping background music, restarted on every new game.
     pub(crate) music: Sound,
 }
@@ -182,6 +187,14 @@ impl Widgets {
         self.lifeline_sound.stream()
     }
 
+    /// The current UI click stream. A fresh one is built on each play;
+    /// the tests use the identity to pin that behaviour. Public
+    /// (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub fn click_sound(&self) -> gtk::MediaFile {
+        self.click_sound.stream()
+    }
+
     /// The current music stream. A fresh one is built on each play; the
     /// tests use the identity to pin that behaviour.
     /// Public (doc-hidden) for the tests.
@@ -213,12 +226,14 @@ impl Widgets {
         self.music.looping()
     }
 
-    /// Whether the effects are muted by the window menu toggle: both
-    /// the answer click and the lifeline tap. Public (doc-hidden) for
-    /// the tests, like `music_muted`.
+    /// Whether the effects are muted by the window menu toggle: the
+    /// answer click, the lifeline tap and the button clicks. Public
+    /// (doc-hidden) for the tests, like `music_muted`.
     #[doc(hidden)]
     pub fn effects_muted(&self) -> bool {
-        self.answer_sound.is_muted() && self.lifeline_sound.is_muted()
+        self.answer_sound.is_muted()
+            && self.lifeline_sound.is_muted()
+            && self.click_sound.is_muted()
     }
 
     /// Rebuild the money ladder for a new game's questions: the prizes
@@ -907,6 +922,7 @@ impl Widgets {
             walked_away,
             answer_sound: Sound::new("sounds/click-a.ogg"),
             lifeline_sound: Sound::new("sounds/tap-b.ogg"),
+            click_sound: Sound::new("sounds/click-a.ogg"),
             music: Sound::music("sounds/millionaireQuiz.ogg"),
         };
 
@@ -1264,6 +1280,7 @@ impl Widgets {
         let window_start = window.downgrade();
         self.btn_start.connect_clicked(move |_| {
             if let Some(window) = window_start.upgrade() {
+                window.widgets().click_sound.play();
                 // Mid-game the button reads Continue: return to the
                 // suspended game. Otherwise Start begins a new game.
                 if window.state().borrow().phase() == Phase::Playing {
@@ -1285,6 +1302,7 @@ impl Widgets {
             let window_currency = window.downgrade();
             button.connect_clicked(move |_| {
                 if let Some(window) = window_currency.upgrade() {
+                    window.widgets().click_sound.play();
                     window.select_currency(Currency::ALL[index]);
                 }
             });
@@ -1293,6 +1311,7 @@ impl Widgets {
         let window_questions = window.downgrade();
         self.btn_questions_file.connect_clicked(move |_| {
             if let Some(window) = window_questions.upgrade() {
+                window.widgets().click_sound.play();
                 window.select_questions_file();
             }
         });
@@ -1305,17 +1324,26 @@ impl Widgets {
             let window_again = window.downgrade();
             play_again.connect_clicked(move |_| {
                 if let Some(window) = window_again.upgrade() {
+                    window.widgets().click_sound.play();
                     window.restart_game();
                 }
             });
         }
 
-        // The Quit buttons activate the app's quit action.
+        // The Quit buttons play the click, then activate the app's
+        // quit action after a beat so the click can be heard before
+        // the app (and its sound pipeline) goes away.
         for quit in [&self.won.quit, &self.lost.quit, &self.walked_away.quit] {
             let window_quit = window.downgrade();
             quit.connect_clicked(move |_| {
                 if let Some(window) = window_quit.upgrade() {
-                    let _ = gtk::prelude::WidgetExt::activate_action(&window, "app.quit", None);
+                    window.widgets().click_sound.play();
+                    let window_quit = window.downgrade();
+                    gtk::glib::timeout_add_local_once(Duration::from_millis(200), move || {
+                        if let Some(window) = window_quit.upgrade() {
+                            let _ = WidgetExt::activate_action(&window, "app.quit", None);
+                        }
+                    });
                 }
             });
         }

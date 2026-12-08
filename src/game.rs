@@ -181,11 +181,12 @@ impl MillionaireQuizWindow {
             self.cancel_pending_timer();
         }
         self.state().borrow_mut().set_phase(phase);
-        // The burger menu's Music and Effects entries apply only
-        // while the game runs; on the welcome and end screens they
-        // are insensitive.
-        self.music_toggle().set_enabled(phase == Phase::Playing);
-        self.effects_toggle().set_enabled(phase == Phase::Playing);
+        // The burger menu's Music and Effects entries work on the
+        // welcome screen and while a game runs; on the end screens
+        // they are insensitive.
+        let audible = phase == Phase::Playing || phase == Phase::Welcome;
+        self.music_toggle().set_enabled(audible);
+        self.effects_toggle().set_enabled(audible);
         self.widgets()
             .set_welcome_sensitive(phase != Phase::Playing);
         // Leaving the rules page (Start, Continue, an end screen)
