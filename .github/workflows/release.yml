@@ -135,10 +135,11 @@ jobs:
           name: millionaire-quiz-pacman
           path: pkgs
 
-      # repo-add ships in Ubuntu's pacman-package-manager. It records
-      # the bare filename in the database, so pacman resolves packages
-      # against the server URL: the x86_64/ directory must be part of
-      # the Server entry users add to pacman.conf, not of the db.
+      # repo-add ships in Ubuntu's pacman-package-manager. pacman
+      # fetches both the database and the package files from the
+      # server URL users put in pacman.conf, so the database lives in
+      # the same x86_64/ directory as the packages, the same layout
+      # Arch's own mirrors use.
       - name: Build and sign repository database
         run: |
           sudo apt-get update
@@ -148,11 +149,11 @@ jobs:
           mkdir -p site/x86_64
           cp pkgs/*.pkg.tar.zst site/x86_64/
           cp pkgs/*.pkg.tar.zst.sig site/x86_64/
-          # The public key lives next to the signed database, so users
-          # can import it with pacman-key before their first install.
+          # The public key lives at the site root, so users can import
+          # it with pacman-key before their first install.
           gpg --armor --export "$GPG_SIGNING_KEY_ID" > site/signing-key.gpg
-          cd site
-          repo-add -s -k "$GPG_SIGNING_KEY_ID" millionaire-quiz.db.tar.gz x86_64/*.pkg.tar.zst
+          cd site/x86_64
+          repo-add -s -k "$GPG_SIGNING_KEY_ID" millionaire-quiz.db.tar.gz *.pkg.tar.zst
           # The Pages artifact cannot carry symlinks: replace repo-add's
           # millionaire-quiz.db -> millionaire-quiz.db.tar.gz links with
           # real copies (--remove-destination drops the link first).
