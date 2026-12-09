@@ -142,7 +142,8 @@ jobs:
       - name: Build and sign repository database
         run: |
           sudo apt-get update
-          sudo apt-get install -y gnupg pacman-package-manager
+          # repo-add from pacman-package-manager needs bsdtar.
+          sudo apt-get install -y gnupg libarchive-tools pacman-package-manager
           echo "$GPG_SIGNING_KEY" | gpg --batch --import
           mkdir -p site/x86_64
           cp pkgs/*.pkg.tar.zst site/x86_64/
