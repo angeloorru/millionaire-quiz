@@ -1,16 +1,11 @@
 name: Flatpak CI
 
 # The job downloads the GNOME SDK and runtime (~1 GB), so it only runs
-# when packaging-relevant files change, on any branch. Everything else
-# is covered by the plain CI workflow.
+# on pull requests that touch packaging-relevant files, including
+# those from forks. There is no push trigger, so nothing runs twice.
+# Everything else is covered by the plain CI workflow, and the release
+# workflow builds from the tag itself.
 on:
-  push:
-    paths:
-      - Cargo.toml
-      - Cargo.lock
-      - build-aux/**
-      - data/**
-      - .github/workflows/flatpak.yml
   pull_request:
     paths:
       - Cargo.toml

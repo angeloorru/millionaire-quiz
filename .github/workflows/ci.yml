@@ -1,7 +1,9 @@
 name: CI
 
+# Runs once per commit on pull requests, including those from forks:
+# the results gate the merge, and there is no push trigger to
+# duplicate them.
 on:
-  push:
   pull_request:
 
 # Least privilege for GITHUB_TOKEN: these jobs only read the repo.

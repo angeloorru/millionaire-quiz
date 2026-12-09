@@ -75,6 +75,9 @@ jobs:
   pacman:
     name: Build pacman package
     runs-on: ubuntu-latest
+    # The signing key lives in the release environment, whose required
+    # reviewer must approve every run before the key is unlocked.
+    environment: release
     env:
       GPG_SIGNING_KEY: ${{ secrets.GPG_SIGNING_KEY }}
       GPG_SIGNING_KEY_ID: ${{ secrets.GPG_SIGNING_KEY_ID }}
@@ -122,15 +125,13 @@ jobs:
   # Repo database for users who add this project's repository to
   # pacman.conf and install with `pacman -S`. Pages deploys a full
   # snapshot, so the repo carries the latest release only: each new
-  # release replaces the previous package. Enable Pages with "GitHub
-  # Actions" as the source in the repository settings once.
+  # release replaces the previous package. This job signs the
+  # database (release environment), the pages job deploys it.
   repo:
-    name: Deploy pacman repository
+    name: Build and sign pacman repository
     needs: [pacman]
     runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
+    environment: release
     env:
       GPG_SIGNING_KEY: ${{ secrets.GPG_SIGNING_KEY }}
       GPG_SIGNING_KEY_ID: ${{ secrets.GPG_SIGNING_KEY_ID }}
@@ -167,6 +168,29 @@ jobs:
           cp --remove-destination millionaire-quiz.db.tar.gz.sig millionaire-quiz.db.sig
           cp --remove-destination millionaire-quiz.files.tar.gz millionaire-quiz.files
           cp --remove-destination millionaire-quiz.files.tar.gz.sig millionaire-quiz.files.sig
+
+      - name: Upload repository
+        uses: actions/upload-artifact@v7
+        with:
+          name: millionaire-quiz-pacman-repo
+          path: site
+          retention-days: 1
+
+  # The Pages deployment runs through GitHub's own github-pages
+  # environment, so it stays in its own job, outside the protected
+  # release environment.
+  pages:
+    name: Deploy pacman repository to Pages
+    needs: [repo]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: millionaire-quiz-pacman-repo
+          path: site
 
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
