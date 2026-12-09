@@ -335,6 +335,11 @@ fn gameplay_scenarios() {
         "changing_currency_keeps_the_sound_settings",
         changing_currency_keeps_the_sound_settings,
     );
+    run_scenario(
+        &app,
+        "the_board_controls_are_keyboard_focusable",
+        the_board_controls_are_keyboard_focusable,
+    );
     run_scenario(&app, "activate_sets_up_the_game", activate_sets_up_the_game);
     run_scenario(&app, "build_app_wires_the_actions", |_| {
         build_app_wires_the_actions()
@@ -382,6 +387,68 @@ fn wait_until(deadline: Instant, condition: impl Fn() -> bool) -> bool {
         gtk::glib::MainContext::default().iteration(false);
     }
     condition()
+}
+
+/// The game controls stay keyboard reachable: the answers, the
+/// lifelines and Walk Away are focusable, and each question lands the
+/// focus on its first answer, so the whole game plays with the
+/// keyboard alone. The focus assertions check the window's focus
+/// widget: `has_focus` follows the window manager's activation state,
+/// which the tests cannot control.
+fn the_board_controls_are_keyboard_focusable(app: &adw::Application) {
+    let window = started_game(app);
+    let widgets = window.widgets();
+
+    // Every board control must be reachable with Tab and activatable
+    // with Space or Enter.
+    for button in widgets.answer_buttons.iter() {
+        assert!(button.is_focusable(), "an answer button is not focusable");
+    }
+    for button in [
+        &widgets.btn_fifty_fifty,
+        &widgets.btn_call,
+        &widgets.btn_audience,
+        &widgets.btn_walk_away,
+    ] {
+        assert!(button.is_focusable(), "a lifeline button is not focusable");
+    }
+
+    // The game lands the focus on the current question's first
+    // answer, ready to answer with the keyboard.
+    let first_answer_focused = || {
+        window
+            .root()
+            .and_then(|root| root.focus())
+            .is_some_and(|focused| {
+                std::ptr::eq(
+                    focused.as_ptr(),
+                    widgets.answer_buttons[0]
+                        .clone()
+                        .upcast_ref::<gtk::Widget>()
+                        .as_ptr(),
+                )
+            })
+    };
+    window.present();
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), || {
+            window.width() > 0 && first_answer_focused()
+        }),
+        "the first answer did not take the focus in game"
+    );
+
+    // Answering correctly advances the focus to the next question's
+    // first answer, so the keyboard never loses its place.
+    let correct = window.state().borrow().game_questions()[0].correct_index();
+    window.on_answer(correct);
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(6), || {
+            window.state().borrow().current_question() == 1 && first_answer_focused()
+        }),
+        "the next question did not focus its first answer"
+    );
+
+    window.close();
 }
 
 /// The welcome panel was sized to fit the design board and scales
@@ -1987,11 +2054,27 @@ fn walking_away_keeps_the_last_correct_prize(app: &adw::Application) {
     window.use_call_lifeline();
 
     // The walk-away button is an icon, so its meaning lives in the
-    // tooltip.
+    // tooltip. The icon lifelines are the same, and the tooltips
+    // double as the screen reader's descriptions.
     assert_eq!(
         widgets.btn_walk_away.tooltip_text().as_deref(),
         Some("Walk Away"),
         "the walk-away tooltip is missing"
+    );
+    assert_eq!(
+        widgets.btn_call.tooltip_text().as_deref(),
+        Some("Phone a friend"),
+        "the call lifeline tooltip is missing"
+    );
+    assert_eq!(
+        widgets.btn_audience.tooltip_text().as_deref(),
+        Some("Ask the audience"),
+        "the audience lifeline tooltip is missing"
+    );
+    assert_eq!(
+        widgets.btn_fifty_fifty.tooltip_text().as_deref(),
+        Some("Remove two wrong answers"),
+        "the 50:50 tooltip is missing"
     );
 
     widgets.btn_walk_away.emit_clicked();
