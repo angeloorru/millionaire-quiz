@@ -73,6 +73,11 @@ insensitive). Both choices are saved on change
 and restored at the next launch, so a muted start stays quiet from the
 first moment.
 
+Everything is reachable with the keyboard: Tab and the arrow keys move
+between the controls, and Space or Enter activates them. A new question
+focuses the first answer, so you can play without touching the mouse,
+and the end screens focus Play Again.
+
 The game renders natively through GTK 4's Wayland backend in a Wayland
 session; X11 is deprecated since GTK 4.18, so this project is
 Wayland-first by default.

@@ -199,6 +199,24 @@ impl MillionaireQuizWindow {
         self.widgets()
             .stack
             .set_visible_child_name(phase.page_name());
+        // Keyboard users land on the page's primary control: the
+        // first answer on the board, Play Again on an end screen.
+        // The grab is a no-op when the target cannot take focus yet.
+        match phase {
+            Phase::Playing => {
+                let _ = self.widgets().answer_buttons[0].grab_focus();
+            }
+            Phase::Won => {
+                let _ = self.widgets().won.play_again.grab_focus();
+            }
+            Phase::Lost => {
+                let _ = self.widgets().lost.play_again.grab_focus();
+            }
+            Phase::WalkedAway => {
+                let _ = self.widgets().walked_away.play_again.grab_focus();
+            }
+            Phase::Welcome => {}
+        }
     }
 
     /// The prize a wrong answer pays: the highest cleared safe haven,
@@ -317,6 +335,12 @@ impl MillionaireQuizWindow {
             Some(seconds) => widgets.timer.start(seconds),
             None => widgets.timer.stop(),
         }
+
+        // The new question's first answer takes focus, so a keyboard
+        // player is ready to answer right away. A no-op while the
+        // board is still hidden: `start_game` runs this before the
+        // page switch, which `set_phase` covers instead.
+        widgets.answer_buttons[0].grab_focus();
     }
 
     /// Clear the highlight classes and restore hidden widgets, readying
