@@ -1,22 +1,20 @@
 name: Release
 
 # Pushing a v* tag creates the GitHub release (if missing) and attaches
-# a ready-to-install flatpak bundle. The manifest's git source must be
-# pointed at this tag first - bump `tag:` and `commit:` in
-# build-aux/io.github.angeloorru.millionaire-quiz.yml in a commit on
-# main, wait for the flatpak CI to pass, then push the tag.
+# a ready-to-install flatpak bundle and pacman package. The manifest's
+# git source and the PKGBUILD must be pointed at this tag first: bump
+# `tag:` and `commit:` in build-aux/io.github.angeloorru.millionaire-quiz.yml
+# and `pkgver=` in build-aux/PKGBUILD in a commit on main, wait for the
+# flatpak CI to pass, then push the tag.
 on:
   push:
     tags:
       - 'v*'
 
 jobs:
-  release:
-    name: Build bundle and publish release
+  flatpak:
+    name: Build flatpak bundle
     runs-on: ubuntu-latest
-    # The default GITHUB_TOKEN cannot create releases without this.
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v7
 
@@ -54,10 +52,73 @@ jobs:
           flatpak build-bundle repo "millionaire-quiz-${GITHUB_REF_NAME}.flatpak" \
             io.github.angeloorru.millionaire-quiz
 
+      - name: Upload bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: millionaire-quiz-flatpak
+          path: millionaire-quiz-*.flatpak
+          retention-days: 1
+
+  pacman:
+    name: Build pacman package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Fail loudly
+      - name: Check PKGBUILD points at this tag
+        run: |
+          grep -qE "^pkgver=${GITHUB_REF_NAME#v}$" build-aux/PKGBUILD || {
+            echo "PKGBUILD must pin version ${GITHUB_REF_NAME#v} - bump pkgver in build-aux/PKGBUILD on main first"
+            exit 1
+          }
+
+      # makepkg only runs on Arch Linux, so build inside the official
+      # Arch container (docker is preinstalled on ubuntu runners). The
+      # PKGBUILD lives in build-aux/, and makepkg writes its src/ and
+      # pkg/ trees next to it, so build in /tmp and copy only the
+      # finished package into the workspace. It links against the
+      # container's gtk4 and libadwaita, the same versions pacman users
+      # have after a full upgrade.
+      - name: Build the package
+        run: |
+          docker run --rm -v "$PWD:/src" archlinux:latest bash -c "
+            set -e
+            pacman -Sy --noconfirm --needed base-devel rust git gtk4 libadwaita
+            useradd -m builder
+            cp /src/build-aux/PKGBUILD /tmp/PKGBUILD
+            su - builder -c 'cd /tmp && makepkg -f --noconfirm'
+            cp /tmp/*.pkg.tar.zst /src/
+          "
+
+      - name: Upload package
+        uses: actions/upload-artifact@v7
+        with:
+          name: millionaire-quiz-pacman
+          path: millionaire-quiz-*.pkg.tar.zst
+          retention-days: 1
+
+  publish:
+    name: Publish release
+    needs: [flatpak, pacman]
+    runs-on: ubuntu-latest
+    # The default GITHUB_TOKEN cannot create releases without this.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: millionaire-quiz-*
+          merge-multiple: true
+          path: artifacts
+
       - name: Publish release
         uses: softprops/action-gh-release@v3
         with:
           files: |
-            millionaire-quiz-*.flatpak
+            artifacts/millionaire-quiz-*.flatpak
+            artifacts/millionaire-quiz-*.pkg.tar.zst
             data/resources/questions.toml
           generate_release_notes: true

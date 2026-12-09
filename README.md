@@ -21,8 +21,8 @@
     </a>
 </div>
 
-Each GitHub release carries a ready-to-install Flatpak bundle. Download
-the `.flatpak` file and install it with:
+Each GitHub release carries a ready-to-install Flatpak bundle and an
+Arch Linux package. Download the `.flatpak` file and install it with:
 
 ```sh
 flatpak install --user millionaire-quiz-vX.Y.Z.flatpak
@@ -32,6 +32,19 @@ Uninstall it with:
 
 ```sh
 flatpak uninstall --user io.github.angeloorru.millionaire-quiz
+```
+
+On Arch Linux (or derivatives such as CachyOS, etc), use the pacman package
+instead:
+
+```sh
+sudo pacman -U millionaire-quiz-X.Y.Z-1-x86_64.pkg.tar.zst
+```
+
+Remove it with:
+
+```sh
+sudo pacman -Rns millionaire-quiz
 ```
 
 Millionaire Quiz is a quiz game in the classic TV game show style:
