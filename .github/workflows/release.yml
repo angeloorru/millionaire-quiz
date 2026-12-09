@@ -18,6 +18,11 @@ on:
   # publish job only apply to tag pushes.
   workflow_dispatch:
 
+# Least privilege for GITHUB_TOKEN: jobs that need more set their own
+# permissions below (Pages deploy, release publish).
+permissions:
+  contents: read
+
 jobs:
   flatpak:
     name: Build flatpak bundle

@@ -19,6 +19,10 @@ on:
       - data/**
       - .github/workflows/flatpak.yml
 
+# Least privilege for GITHUB_TOKEN: the job only reads the repo.
+permissions:
+  contents: read
+
 jobs:
   flatpak:
     name: Flatpak build and lint
