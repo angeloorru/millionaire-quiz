@@ -604,6 +604,9 @@ impl Widgets {
         menu_button.set_icon_name("open-menu-symbolic");
         menu_button.set_tooltip_text(Some("Main menu"));
         menu_button.set_menu_model(Some(&Self::main_menu()));
+        // MenuButton is not focusable by default: without this the
+        // keyboard skips the burger menu entirely.
+        menu_button.set_focusable(true);
         header.pack_end(&menu_button);
         content.append(&header);
 
@@ -1219,7 +1222,6 @@ impl Widgets {
             row.append(&labels[index]);
 
             let button = gtk::Button::new();
-            button.set_can_focus(false);
             button.set_child(Some(&row));
             button.add_css_class("btn-answer");
             button.add_css_class(CLASSES[index]);
@@ -1234,7 +1236,6 @@ impl Widgets {
 
     fn lifeline_button(class: &str) -> gtk::Button {
         let button = gtk::Button::new();
-        button.set_can_focus(false);
         button.add_css_class("btn-lifeline");
         button.add_css_class(class);
         button
