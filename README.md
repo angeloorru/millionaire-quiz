@@ -293,12 +293,12 @@ every push and pull request. See `.github/workflows/ci.yml`.
 - `src/lib.rs`: the game as a library (public API used by the binary and the tests)
 - `src/main.rs`: thin binary that runs the library
 - `src/window.rs`: the game window and the public API (widgets, game flow, layout and sounds are re-exported from here)
-- `src/widgets.rs`: the UI, built in code
+- `src/widgets/`: the UI, built in code: the `Widgets` aggregate, the build orchestration and the signal wiring in `mod.rs`, the board pieces in `board.rs`, the welcome page in `welcome.rs`, the end screens in `end_screen.rs`, and the scaled style generation in `styles.rs`
 - `src/game.rs`: the game state and flow (answers, verdicts, lifelines)
 - `src/board_layout.rs`: the custom layout manager that scales the board with the window
 - `src/timer.rs`: the answer clock: a draining gold ring with the seconds left, frozen while the game is suspended
 - `src/sound.rs`: the game sounds: one-shot answer, lifeline and button-click effects, the looping music, and the menu mutes
-- `src/questions.rs`: the questions: loaded from the user's data directory or the bundled TOML file compiled into the binary; validates every rule, collects all errors, installs imported files atomically, checks the file's scripts against the system's fonts, and draws games through the persisted no-repeat cycle
+- `src/questions/`: the questions in `mod.rs` (the struct, the validation, the bank and the no-repeat draw), the cycle's persistence in `history.rs`, and the user file's reading, installing and font checks in `import.rs`; loaded from the user's data directory or the bundled TOML file compiled into the binary, with atomic installs and script checks against the system's fonts
 - `src/settings.rs`: the persisted user settings: the display currency and the sound switches, in the XDG config directory with atomic private writes
 - `build.rs`: compiles `data/resources.gresource.xml` into the GResource bundle embedded in the binary
 - `tests/`: integration tests that drive the game through its public API (`cargo test`)
