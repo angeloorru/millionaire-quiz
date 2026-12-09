@@ -1,0 +1,43 @@
+# Build with `makepkg -f`, then install the result with
+# `pacman -U millionaire-quiz-<version>-<arch>.pkg.tar.zst`.
+# The release workflow builds this package inside an Arch Linux
+# container and attaches it to the GitHub release next to the
+# flatpak bundle.
+pkgname=millionaire-quiz
+pkgver=1.1.1
+pkgrel=1
+pkgdesc="Millionaire Quiz, a quiz game for GTK"
+arch=('x86_64' 'aarch64')
+url="https://github.com/angeloorru/millionaire-quiz"
+license=('GPL-2.0-or-later')
+depends=('gtk4' 'libadwaita')
+makedepends=('rust' 'git')
+# Arch's default makepkg.conf splits out a debug package; the binary
+# is already stripped by cargo, so there would be nothing in it.
+options=(!debug)
+# Pinned to the v* tag matching pkgver, which git verifies itself, so
+# there is no checksum to maintain. For a release, bump pkgver in the
+# same commit that bumps `tag:` and `commit:` in
+# io.github.angeloorru.millionaire-quiz.yml; the release workflow
+# fails loudly if it points anywhere else.
+source=("git+${url}#tag=v${pkgver}")
+sha256sums=('SKIP')
+
+build() {
+  cd "$srcdir/$pkgname"
+  cargo build --release --locked
+}
+
+package() {
+  cd "$srcdir/$pkgname"
+  install -Dm755 target/release/millionaire-quiz \
+    "$pkgdir/usr/bin/millionaire-quiz"
+  install -Dm644 data/io.github.angeloorru.millionaire-quiz.desktop \
+    "$pkgdir/usr/share/applications/io.github.angeloorru.millionaire-quiz.desktop"
+  install -Dm644 data/io.github.angeloorru.millionaire-quiz.metainfo.xml \
+    "$pkgdir/usr/share/metainfo/io.github.angeloorru.millionaire-quiz.metainfo.xml"
+  install -Dm644 data/resources/img/logo.svg \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/io.github.angeloorru.millionaire-quiz.svg"
+  install -Dm644 LICENSE \
+    "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
