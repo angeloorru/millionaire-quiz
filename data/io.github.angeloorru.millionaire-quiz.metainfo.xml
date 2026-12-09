@@ -122,9 +122,14 @@
   <url type="contribute">https://github.com/angeloorru/millionaire-quiz/</url>
   <url type="vcs-browser">https://github.com/angeloorru/millionaire-quiz/</url>
   <releases>
+    <release version="1.1.1" date="2026-12-09">
+      <description>
+        <p>Add accessibility features, security policies and arch install bundles.</p>
+      </description>
+    </release>
     <release version="1.1.0" date="2026-12-08">
       <description>
-        <p>Millionaire Quiz is now also on itch.io. Disable sound and effects from start page. Support for multiple alphabets.3 The store listing and documentation were refreshed: custom questions play privately and offline on any topic you choose, and can turn the game into a study tool for exams, languages and school topics.</p>
+        <p>Millionaire Quiz is now also on itch.io. Disable sound and effects from start page. Support for multiple alphabets. The store listing and documentation were refreshed: custom questions play privately and offline on any topic you choose, and can turn the game into a study tool for exams, languages and school topics.</p>
       </description>
     </release>
     <release version="1.0.5" date="2026-12-07">

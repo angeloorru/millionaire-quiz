@@ -1,15 +1,22 @@
 name: Release
 
-# Pushing a v* tag creates the GitHub release (if missing) and attaches
-# a ready-to-install flatpak bundle and pacman package. The manifest's
-# git source and the PKGBUILD must be pointed at this tag first: bump
-# `tag:` and `commit:` in build-aux/io.github.angeloorru.millionaire-quiz.yml
-# and `pkgver=` in build-aux/PKGBUILD in a commit on main, wait for the
-# flatpak CI to pass, then push the tag.
+# Pushing a v* tag creates the GitHub release (if missing), attaches
+# a ready-to-install flatpak bundle and PGP-signed pacman package, and
+# refreshes the signed pacman repository deployed to GitHub Pages. The
+# manifest's git source and the PKGBUILD must be pointed at this tag
+# first: bump `tag:` in
+# build-aux/io.github.angeloorru.millionaire-quiz.yml and `pkgver=` in
+# build-aux/PKGBUILD in a commit on main, wait for the flatpak CI to
+# pass, then push the tag.
 on:
   push:
     tags:
       - 'v*'
+  # Manual runs build the bundles and deploy the repository from the
+  # current branch, without publishing a release, to smoke-test the
+  # pipeline before tagging. The fail-loudly pin checks and the
+  # publish job only apply to tag pushes.
+  workflow_dispatch:
 
 jobs:
   flatpak:
@@ -25,6 +32,7 @@ jobs:
 
       # Fail loudly
       - name: Check manifest points at this tag
+        if: startsWith(github.ref, 'refs/tags/')
         run: |
           grep -qE "tag: ${GITHUB_REF_NAME}$" build-aux/io.github.angeloorru.millionaire-quiz.yml || {
             echo "Manifest must pin tag ${GITHUB_REF_NAME} - bump build-aux/io.github.angeloorru.millionaire-quiz.yml on main first"
@@ -62,11 +70,15 @@ jobs:
   pacman:
     name: Build pacman package
     runs-on: ubuntu-latest
+    env:
+      GPG_SIGNING_KEY: ${{ secrets.GPG_SIGNING_KEY }}
+      GPG_SIGNING_KEY_ID: ${{ secrets.GPG_SIGNING_KEY_ID }}
     steps:
       - uses: actions/checkout@v7
 
       # Fail loudly
       - name: Check PKGBUILD points at this tag
+        if: startsWith(github.ref, 'refs/tags/')
         run: |
           grep -qE "^pkgver=${GITHUB_REF_NAME#v}$" build-aux/PKGBUILD || {
             echo "PKGBUILD must pin version ${GITHUB_REF_NAME#v} - bump pkgver in build-aux/PKGBUILD on main first"
@@ -77,29 +89,86 @@ jobs:
       # Arch container (docker is preinstalled on ubuntu runners). The
       # PKGBUILD lives in build-aux/, and makepkg writes its src/ and
       # pkg/ trees next to it, so build in /tmp and copy only the
-      # finished package into the workspace. It links against the
-      # container's gtk4 and libadwaita, the same versions pacman users
-      # have after a full upgrade.
-      - name: Build the package
+      # finished package and its signature into the workspace. The
+      # package links against the container's gtk4 and libadwaita, the
+      # same versions pacman users have after a full upgrade.
+      - name: Build and sign the package
         run: |
-          docker run --rm -v "$PWD:/src" archlinux:latest bash -c "
+          docker run --rm -v "$PWD:/src" -e GPG_SIGNING_KEY -e GPG_SIGNING_KEY_ID archlinux:latest bash -c "
             set -e
             pacman -Sy --noconfirm --needed base-devel rust git gtk4 libadwaita
             useradd -m builder
+            echo \"\$GPG_SIGNING_KEY\" | su - builder -c 'gpg --batch --import'
             cp /src/build-aux/PKGBUILD /tmp/PKGBUILD
-            su - builder -c 'cd /tmp && makepkg -f --noconfirm'
+            su - builder -c \"cd /tmp && GPGKEY=\$GPG_SIGNING_KEY_ID makepkg -f --noconfirm --sign\"
             cp /tmp/*.pkg.tar.zst /src/
+            cp /tmp/*.pkg.tar.zst.sig /src/
           "
 
       - name: Upload package
         uses: actions/upload-artifact@v7
         with:
           name: millionaire-quiz-pacman
-          path: millionaire-quiz-*.pkg.tar.zst
+          path: |
+            millionaire-quiz-*.pkg.tar.zst
+            millionaire-quiz-*.pkg.tar.zst.sig
           retention-days: 1
+
+  # Repo database for users who add this project's repository to
+  # pacman.conf and install with `pacman -S`. Pages deploys a full
+  # snapshot, so the repo carries the latest release only: each new
+  # release replaces the previous package. Enable Pages with "GitHub
+  # Actions" as the source in the repository settings once.
+  repo:
+    name: Deploy pacman repository
+    needs: [pacman]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    env:
+      GPG_SIGNING_KEY: ${{ secrets.GPG_SIGNING_KEY }}
+      GPG_SIGNING_KEY_ID: ${{ secrets.GPG_SIGNING_KEY_ID }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: millionaire-quiz-pacman
+          path: pkgs
+
+      # repo-add ships in Ubuntu's pacman-package-manager. It records
+      # the bare filename in the database, so pacman resolves packages
+      # against the server URL: the x86_64/ directory must be part of
+      # the Server entry users add to pacman.conf, not of the db.
+      - name: Build and sign repository database
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gnupg pacman-package-manager
+          echo "$GPG_SIGNING_KEY" | gpg --batch --import
+          mkdir -p site/x86_64
+          cp pkgs/*.pkg.tar.zst site/x86_64/
+          # The public key lives next to the signed database, so users
+          # can import it with pacman-key before their first install.
+          gpg --armor --export "$GPG_SIGNING_KEY_ID" > site/signing-key.gpg
+          cd site
+          repo-add -s -k "$GPG_SIGNING_KEY_ID" millionaire-quiz.db.tar.gz x86_64/*.pkg.tar.zst
+          # The Pages artifact cannot carry symlinks: replace repo-add's
+          # millionaire-quiz.db -> millionaire-quiz.db.tar.gz links with
+          # real copies (--remove-destination drops the link first).
+          # pacman detects the gzip content itself.
+          cp --remove-destination millionaire-quiz.db.tar.gz millionaire-quiz.db
+          cp --remove-destination millionaire-quiz.db.tar.gz.sig millionaire-quiz.db.sig
+          cp --remove-destination millionaire-quiz.files.tar.gz millionaire-quiz.files
+          cp --remove-destination millionaire-quiz.files.tar.gz.sig millionaire-quiz.files.sig
+
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - uses: actions/deploy-pages@v5
 
   publish:
     name: Publish release
+    if: startsWith(github.ref, 'refs/tags/')
     needs: [flatpak, pacman]
     runs-on: ubuntu-latest
     # The default GITHUB_TOKEN cannot create releases without this.
@@ -114,11 +183,20 @@ jobs:
           merge-multiple: true
           path: artifacts
 
+      # The PGP signatures carry the package hashes, so checksums.txt is
+      # a convenience against corruption only, not a trust mechanism.
+      - name: Generate checksums
+        run: |
+          cd artifacts
+          sha256sum *.flatpak *.pkg.tar.zst ../data/resources/questions.toml > checksums.txt
+
       - name: Publish release
         uses: softprops/action-gh-release@v3
         with:
           files: |
             artifacts/millionaire-quiz-*.flatpak
             artifacts/millionaire-quiz-*.pkg.tar.zst
+            artifacts/millionaire-quiz-*.pkg.tar.zst.sig
+            artifacts/checksums.txt
             data/resources/questions.toml
           generate_release_notes: true

@@ -22,7 +22,8 @@
 </div>
 
 Each GitHub release carries a ready-to-install Flatpak bundle and an
-Arch Linux package. Download the `.flatpak` file and install it with:
+Arch Linux package, plus a `checksums.txt` with the SHA-256 hashes of
+all attached files. Download the `.flatpak` file and install it with:
 
 ```sh
 flatpak install --user millionaire-quiz-vX.Y.Z.flatpak
@@ -35,16 +36,57 @@ flatpak uninstall --user io.github.angeloorru.millionaire-quiz
 ```
 
 On Arch Linux (or derivatives such as CachyOS, etc), use the pacman package
-instead:
+instead. Every package is signed with the Millionaire Quiz signing key;
+import it once (fingerprint `0E2552C8D856A601399B2CDF07A2C32144937ED2`):
+
+```sh
+curl -fsSL https://angeloorru.github.io/millionaire-quiz/signing-key.gpg | sudo pacman-key --add -
+
+sudo pacman-key --lsign-key 0E2552C8D856A601399B2CDF07A2C32144937ED2
+```
+
+Then download the `.pkg.tar.zst` and its `.pkg.tar.zst.sig` from the
+release page (keep the `.sig` next to the package) and install with:
 
 ```sh
 sudo pacman -U millionaire-quiz-X.Y.Z-1-x86_64.pkg.tar.zst
 ```
 
-Remove it with:
+Both files are only needed for the install itself, so they can be
+deleted once it finishes.
+
+For automatic updates, add this project's package repository to
+`/etc/pacman.conf` instead:
+
+```ini
+[millionaire-quiz]
+SigLevel = Required DatabaseRequired
+Server = https://angeloorru.github.io/millionaire-quiz/x86_64/
+```
+
+Then `sudo pacman -Syu millionaire-quiz`. The repository and its
+database signature are refreshed on every release, so a regular
+`pacman -Syu` picks up new versions. It serves the latest release only;
+older versions stay available on the releases page.
+
+Remove the game, whichever install method was used, with:
 
 ```sh
 sudo pacman -Rns millionaire-quiz
+```
+
+If the repository was added, remove its `[millionaire-quiz]` block from
+`/etc/pacman.conf` as well. Removal keeps user data: the questions and
+settings live in `~/.local/share/io.github.angeloorru.millionaire-quiz/`
+and `~/.config/io.github.angeloorru.millionaire-quiz/`. For a complete
+cleanup, delete those directories and drop the signing key from the
+keyring. Only drop the key if you do not plan to reinstall: updates
+verify signatures against it.
+
+```sh
+rm -rf ~/.local/share/io.github.angeloorru.millionaire-quiz ~/.config/io.github.angeloorru.millionaire-quiz
+
+sudo pacman-key --delete 0E2552C8D856A601399B2CDF07A2C32144937ED2
 ```
 
 Millionaire Quiz is a quiz game in the classic TV game show style:
