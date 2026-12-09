@@ -147,6 +147,7 @@ jobs:
           echo "$GPG_SIGNING_KEY" | gpg --batch --import
           mkdir -p site/x86_64
           cp pkgs/*.pkg.tar.zst site/x86_64/
+          cp pkgs/*.pkg.tar.zst.sig site/x86_64/
           # The public key lives next to the signed database, so users
           # can import it with pacman-key before their first install.
           gpg --armor --export "$GPG_SIGNING_KEY_ID" > site/signing-key.gpg
