@@ -14,6 +14,8 @@ No attribution required; free for any use, including commercial.
 - winCrowdCheering.ogg  "cheering and clapping crowd 1" by AlaskaRobotics (Freesound)
                         https://freesound.org/people/AlaskaRobotics/sounds/221568/
                         (converted to Ogg Vorbis for the game)
+- losetrumpet.ogg       "Game Over Trumpet SFX" (OpenGameArt)
+                        https://opengameart.org/content/game-over-trumpet-sfx
 
 Creative Commons Attribution 4.0:
 https://creativecommons.org/licenses/by/4.0/
