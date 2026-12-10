@@ -118,6 +118,20 @@ window {
     font-weight: bold;
 }
 
+/* The statistics rows: dim names over gold values. */
+.stats-name {
+    color: #8fa8d8;
+}
+
+.stats-value {
+    color: #e8c34a;
+    font-weight: bold;
+}
+
+.stats-tier-title {
+    color: #cfe0ff;
+}
+
 /* The gold action buttons: Start and Play Again. The sizing scales
    with the window via the provider in `widgets.rs`. */
 .btn-gold {

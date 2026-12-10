@@ -8,6 +8,7 @@ mod game;
 pub mod questions;
 mod settings;
 mod sound;
+mod stats;
 pub mod timer;
 mod widgets;
 pub mod window;

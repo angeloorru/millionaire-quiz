@@ -19,6 +19,7 @@ use crate::settings::Currency;
 pub(crate) use history::{load_play_history, play_history_path, played, save_play_history};
 pub use history::{load_play_history_from, save_play_history_to};
 pub(crate) use import::user_file_questions;
+pub(crate) use import::write_text_file;
 pub use import::{
     install_user_questions, install_user_questions_at, load_questions_from_path,
     missing_font_scripts, user_questions_path,

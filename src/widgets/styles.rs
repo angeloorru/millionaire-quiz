@@ -77,6 +77,9 @@ pub(crate) fn scaled_fonts_css(scale: f64, portrait: bool) -> String {
          .welcome-details {{ font-size: {welcome_details}px; }}\n\
          .welcome-feedback {{ font-size: {welcome_feedback}px; }}\n\
          .end-message {{ font-size: {end_message}px; }}\n\
+         .stats-name {{ font-size: {stats_name}px; }}\n\
+         .stats-value {{ font-size: {stats_value}px; }}\n\
+         .stats-tier-title {{ font-size: {stats_tier_title}px; }}\n\
          .btn-gold label {{ font-size: {btn_gold}px; }}\n\
          .screen-panel {{ padding: {panel_padding_y}px {panel_padding_x}px; }}\n\
          .btn-gold {{ padding: {btn_gold_padding_y}px {btn_gold_padding_x}px; \
@@ -114,6 +117,9 @@ pub(crate) fn scaled_fonts_css(scale: f64, portrait: bool) -> String {
         welcome_details = px(13.0),
         welcome_feedback = px(13.0),
         end_message = px(32.0),
+        stats_name = px(18.0),
+        stats_value = px(20.0),
+        stats_tier_title = px(16.0),
         btn_gold = px(22.0),
         panel_padding_y = px(32.0),
         panel_padding_x = px(56.0),

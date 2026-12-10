@@ -196,6 +196,17 @@ impl MillionaireQuizWindow {
         // them, the tests read them): the music one follows the
         // current page, the start screen's and the game's switches
         // are separate saved preferences (see `set_phase`).
+        // The burger menu's Statistics entry shows the stats page
+        // (see `game.rs::show_statistics`).
+        let statistics = gtk::gio::SimpleAction::new("statistics", None);
+        let statistics_weak = window.downgrade();
+        statistics.connect_activate(move |_, _| {
+            if let Some(window) = statistics_weak.upgrade() {
+                window.show_statistics();
+            }
+        });
+        window.add_action(&statistics);
+
         let settings_action = gtk::gio::SimpleAction::new("settings", None);
         let settings_weak = window.downgrade();
         settings_action.connect_activate(move |_, _| {
@@ -326,6 +337,53 @@ impl MillionaireQuizWindow {
     /// The burger menu's Settings entry: present the sound switch
     /// panel, refreshed from the saved state. The game clock freezes
     /// while the panel is open, like the How to Play suspension.
+    /// The stats page's Clear button: confirm first, then reset. The
+    /// dialog is built per click, like the questions file dialog.
+    /// Public (doc-hidden) for the tests: the dialog's response
+    /// cannot be driven headlessly, but building it must run.
+    #[doc(hidden)]
+    pub fn confirm_clear_statistics(&self) {
+        let dialog = adw::AlertDialog::builder()
+            .heading("Clear all statistics?")
+            .body("Games, streaks, ladder and lifeline counts are reset and cannot be restored.")
+            .build();
+        dialog.add_response("cancel", "Cancel");
+        dialog.add_response("clear", "Clear");
+        dialog.set_response_appearance("clear", adw::ResponseAppearance::Destructive);
+        let window = self.downgrade();
+        dialog.choose(Some(self), gtk::gio::Cancellable::NONE, move |response| {
+            if response.as_str() == "clear"
+                && let Some(window) = window.upgrade()
+            {
+                window.clear_statistics();
+            }
+        });
+    }
+
+    /// Reset the statistics and refresh the stats page. Public
+    /// (doc-hidden) for the tests: the confirm dialog cannot be
+    /// driven headlessly.
+    #[doc(hidden)]
+    pub fn clear_statistics(&self) {
+        crate::stats::reset();
+        self.widgets().refresh_statistics();
+    }
+
+    /// Record a tiered answer's outcome. The tiers feature calls this
+    /// from the verdict; until then only the tests record tiers, so
+    /// the stats page's per-tier rows run. Public (doc-hidden) for
+    /// the tests.
+    #[doc(hidden)]
+    pub fn record_tier_result(&self, tier: &str, correct: bool) {
+        crate::stats::update(|stats| {
+            let entry = stats.tier_correct.entry(tier.to_owned()).or_insert((0, 0));
+            entry.1 += 1;
+            if correct {
+                entry.0 += 1;
+            }
+        });
+    }
+
     fn open_settings_panel(&self) {
         self.set_settings_open(true);
         let panel = self.settings_panel();

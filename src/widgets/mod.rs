@@ -8,6 +8,7 @@
 mod board;
 pub(crate) mod confetti;
 mod end_screen;
+pub(crate) mod stats;
 mod styles;
 mod welcome;
 
@@ -24,7 +25,7 @@ use crate::questions::Question;
 use crate::settings::Currency;
 use crate::sound::Sound;
 use crate::timer::Timer;
-use crate::window::{MillionaireQuizWindow, Phase};
+use crate::window::MillionaireQuizWindow;
 
 /// How an import result is styled on the welcome screen. Public
 /// (doc-hidden) for the tests and the import path in `window.rs`.
@@ -103,6 +104,8 @@ pub struct Widgets {
     pub won: end_screen::EndScreen,
     pub lost: end_screen::EndScreen,
     pub walked_away: end_screen::EndScreen,
+    /// The statistics page, refreshed on every open.
+    pub stats: stats::StatsPage,
     /// The confetti that falls behind the won screen's panel.
     pub confetti: Confetti,
     /// The click sound, rebuilt and replayed on each answer.
@@ -248,6 +251,12 @@ impl Widgets {
         self.music.is_muted()
     }
 
+    /// Refresh the statistics page's rows from the cached
+    /// statistics.
+    pub(crate) fn refresh_statistics(&self) {
+        self.stats.refresh(&crate::stats::snapshot());
+    }
+
     /// The configured music volume. Public (doc-hidden) for the tests:
     /// in a silent run the stream carries no properties (no pipeline
     /// is built), so the configuration is read from the `Sound`.
@@ -385,6 +394,9 @@ impl Widgets {
         self.welcome_logo.set_pixel_size(logo_size);
         self.welcome_panel
             .set_spacing((18.0 * new_scale).round() as i32);
+        self.stats
+            .panel
+            .set_spacing((18.0 * new_scale).round() as i32);
     }
 
     /// The answer letter badges for the active layout. Landscape shows
@@ -490,6 +502,7 @@ impl Widgets {
         let won = end_screen::build_end_page("Congratulations!");
         let lost = end_screen::build_end_page("Game over.");
         let walked_away = end_screen::build_end_page(end_screen::WALKED_AWAY_TEXT);
+        let stats_page = stats::build_stats_page();
         // The confetti falls behind the won screen's panel: the
         // overlay's base fills the page, the panel overlays it.
         let confetti = Confetti::new();
@@ -505,6 +518,7 @@ impl Widgets {
         stack.add_named(&won_page, Some("won"));
         stack.add_named(&lost.page, Some("lost"));
         stack.add_named(&walked_away.page, Some("walked-away"));
+        stack.add_named(&stats_page.page, Some("stats"));
         stack.set_visible_child_name("welcome");
         content.append(&stack);
         window.set_content(Some(&content));
@@ -558,6 +572,7 @@ impl Widgets {
             won,
             lost,
             walked_away,
+            stats: stats_page,
             confetti,
             answer_sound: Sound::new("sounds/click-a.ogg"),
             lifeline_sound: Sound::new("sounds/tap-b.ogg"),
@@ -585,6 +600,7 @@ impl Widgets {
     fn main_menu() -> gtk::gio::Menu {
         let menu = gtk::gio::Menu::new();
         menu.append(Some("How to Play"), Some("win.how-to-play"));
+        menu.append(Some("Statistics"), Some("win.statistics"));
         // The sound switches live in the Settings panel the action
         // opens (see `window.rs::open_settings_panel`).
         menu.append(Some("Settings"), Some("win.settings"));
@@ -629,13 +645,23 @@ impl Widgets {
         self.btn_start.connect_clicked(move |_| {
             if let Some(window) = window_start.upgrade() {
                 window.widgets().click_sound.play();
-                // Mid-game the button reads Continue: return to the
-                // suspended game. Otherwise Start begins a new game.
-                if window.state().borrow().phase() == Phase::Playing {
-                    window.set_phase(Phase::Playing);
-                } else {
-                    window.start_game();
-                }
+                window.start_or_continue();
+            }
+        });
+
+        let window_stats_start = window.downgrade();
+        self.stats.btn_start.connect_clicked(move |_| {
+            if let Some(window) = window_stats_start.upgrade() {
+                window.widgets().click_sound.play();
+                window.start_or_continue();
+            }
+        });
+
+        let window_stats_clear = window.downgrade();
+        self.stats.btn_clear.connect_clicked(move |_| {
+            if let Some(window) = window_stats_clear.upgrade() {
+                window.widgets().click_sound.play();
+                window.confirm_clear_statistics();
             }
         });
 
