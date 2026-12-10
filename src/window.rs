@@ -29,9 +29,11 @@ mod imp {
         /// settings file when the window is built and changed by the
         /// welcome screen's selector.
         pub currency: Cell<Currency>,
-        /// Whether the background music preference is on, loaded from
-        /// the settings file when the window is built.
-        pub music_enabled: Cell<bool>,
+        /// The saved music preference, loaded from the settings file
+        /// when the window is built. `None` means the user never
+        /// picked one: the welcome screen plays the music, the game
+        /// mutes it (see `game.rs::set_phase`).
+        pub music_preference: Cell<Option<bool>>,
         /// Whether the answer click, lifeline tap and button click
         /// preference is on.
         pub effects_enabled: Cell<bool>,
@@ -61,13 +63,15 @@ mod imp {
             // sounds from the moment the window is built.
             let settings = Settings::load();
             self.currency.set(settings.currency);
-            self.music_enabled.set(settings.music);
+            self.music_preference.set(settings.music);
             self.effects_enabled.set(settings.effects);
             let widgets = Widgets::build(&obj);
             // A saved mute is applied before the first play, so a
-            // muted start never makes a sound.
-            if !settings.music {
-                widgets.music.set_muted(true);
+            // muted start never makes a sound. A never-picked music
+            // preference stays audible: the window opens on the
+            // welcome screen, which plays it.
+            if let Some(music) = settings.music {
+                widgets.music.set_muted(!music);
             }
             if !settings.effects {
                 widgets.answer_sound.set_muted(true);
@@ -179,7 +183,7 @@ impl MillionaireQuizWindow {
         let toggle_music = Self::add_sound_toggle(
             &window,
             "toggle-music",
-            window.music_enabled(),
+            window.music_preference().unwrap_or(true),
             Self::set_music_enabled,
         );
         let toggle_effects = Self::add_sound_toggle(
@@ -253,10 +257,11 @@ impl MillionaireQuizWindow {
     }
 
     /// Turn the background music on or off and persist the choice.
-    /// A failed save only warns: the choice still applies for this
-    /// run.
+    /// Picking a preference ends the welcome-only default: the saved
+    /// choice governs both pages from then on. A failed save only
+    /// warns: the choice still applies for this run.
     pub(crate) fn set_music_enabled(&self, enabled: bool) {
-        self.imp().music_enabled.set(enabled);
+        self.imp().music_preference.set(Some(enabled));
         self.widgets().music.set_muted(!enabled);
         self.save_settings();
     }
@@ -281,7 +286,7 @@ impl MillionaireQuizWindow {
     fn save_settings(&self) {
         let settings = Settings {
             currency: self.currency(),
-            music: self.imp().music_enabled.get(),
+            music: self.imp().music_preference.get(),
             effects: self.imp().effects_enabled.get(),
         };
         if let Err(error) = settings.save() {
@@ -422,11 +427,11 @@ impl MillionaireQuizWindow {
             .expect("the effects toggle is created in new()")
     }
 
-    /// Whether the saved background music preference is on. Public
-    /// (doc-hidden) for the tests.
+    /// The saved music preference: `None` until the user picks one in
+    /// the menu. Public (doc-hidden) for the tests.
     #[doc(hidden)]
-    pub fn music_enabled(&self) -> bool {
-        self.imp().music_enabled.get()
+    pub fn music_preference(&self) -> Option<bool> {
+        self.imp().music_preference.get()
     }
 
     /// Whether the saved effects preference is on. Public (doc-hidden)

@@ -187,6 +187,15 @@ impl MillionaireQuizWindow {
         let audible = phase == Phase::Playing || phase == Phase::Welcome;
         self.music_toggle().set_enabled(audible);
         self.effects_toggle().set_enabled(audible);
+        // A never-picked music preference follows the page: audible
+        // on the welcome screen, muted in the game, and the menu
+        // entry mirrors it. Once the user picks a preference the
+        // saved choice governs both pages.
+        if self.music_preference().is_none() {
+            let audible_music = phase == Phase::Welcome;
+            self.widgets().music.set_muted(!audible_music);
+            self.music_toggle().set_state(&audible_music.to_variant());
+        }
         self.widgets()
             .set_welcome_sensitive(phase != Phase::Playing);
         // Leaving the rules page (Start, Continue, an end screen)
@@ -280,9 +289,13 @@ impl MillionaireQuizWindow {
         self.reset_view();
 
         let widgets = self.widgets();
-        // Start and Play Again both begin here: the music restarts with
-        // the game.
-        widgets.music.play();
+        // Start and Play Again both begin here: a saved-on music
+        // preference restarts the track with the game. A never-picked
+        // one keeps the music on the welcome screen only, so the
+        // start leaves the muting to `set_phase` below.
+        if self.music_preference() == Some(true) {
+            widgets.music.play();
+        }
         let selected = game_questions();
         widgets.set_ladder(&selected, self.currency());
 

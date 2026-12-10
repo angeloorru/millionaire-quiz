@@ -162,6 +162,11 @@ fn gameplay_scenarios() {
     );
     run_scenario(
         &app,
+        "the_unsaved_music_preference_plays_the_welcome_only",
+        the_unsaved_music_preference_plays_the_welcome_only,
+    );
+    run_scenario(
+        &app,
         "ladder_lists_the_fifteen_rungs_with_the_show_prizes",
         ladder_lists_the_fifteen_rungs_with_the_show_prizes,
     );
@@ -2147,6 +2152,55 @@ fn the_red_clock_plays_the_time_warning(app: &adw::Application) {
     );
 }
 
+/// The never-picked music preference: the welcome screen plays the
+/// music, starting a game mutes it, returning to the welcome screen
+/// brings it back, and the menu entry mirrors the page. Picking a
+/// preference records it and ends the welcome-only default.
+fn the_unsaved_music_preference_plays_the_welcome_only(app: &adw::Application) {
+    let window = MillionaireQuizWindow::new(app);
+    let widgets = window.widgets();
+    let toggle = window.music_toggle();
+    let toggle_state = || {
+        toggle
+            .state()
+            .expect("the action has a state")
+            .get::<bool>()
+            .expect("a boolean state")
+    };
+
+    assert!(!widgets.music_muted(), "the welcome music starts on");
+    assert!(toggle_state(), "the welcome toggle reads on");
+
+    widgets.btn_start.emit_clicked();
+    assert!(
+        widgets.music_muted(),
+        "the game must start with the music off"
+    );
+    assert!(!toggle_state(), "the in-game toggle reads off");
+
+    // From a finished game, the welcome screen brings the music back.
+    window.on_wrong_answer();
+    let _ = gtk::prelude::WidgetExt::activate_action(&window, "win.how-to-play", None);
+    assert!(!widgets.music_muted(), "the welcome music did not return");
+    assert!(toggle_state(), "the welcome toggle did not return");
+
+    // Picking a preference in the game records it for both pages.
+    widgets.btn_start.emit_clicked();
+    toggle.change_state(&true.to_variant());
+    assert!(
+        !widgets.music_muted(),
+        "the in-game toggle did not start the music"
+    );
+    let saved = std::fs::read_to_string(settings_path()).expect("the settings file exists");
+    assert!(
+        saved.contains("music = true"),
+        "the music choice was not saved: {saved}"
+    );
+
+    // Restore the shared settings file for the next scenarios.
+    write_settings(GBP_SETTINGS);
+}
+
 /// The game plays the full 15-rung show ladder, milestones included:
 /// the ladder is the game's constant, so it reads the show's prizes
 /// top to bottom whatever order the questions play in.
@@ -2462,6 +2516,9 @@ fn call_and_audience_lifelines_show_their_text(app: &adw::Application) {
 /// properly after EOS), and the stream state still reports `playing`,
 /// so the fix is only observable through the stream identity.
 fn each_play_builds_a_fresh_media_stream(app: &adw::Application) {
+    // The music section below needs the saved-on preference, so a
+    // new game restarts the track.
+    write_settings("currency = \"GBP\"\nmusic = true\n");
     let window = started_game(app);
     let widgets = window.widgets();
 
@@ -2524,6 +2581,9 @@ fn each_play_builds_a_fresh_media_stream(app: &adw::Application) {
         widgets.music(),
         "starting a game did not restart the music"
     );
+
+    // Restore the shared settings file for the next scenarios.
+    write_settings(GBP_SETTINGS);
 }
 
 /// The money ladder highlights the rung of the current question and
