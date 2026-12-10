@@ -1,16 +1,11 @@
 name: Flatpak CI
 
 # The job downloads the GNOME SDK and runtime (~1 GB), so it only runs
-# when packaging-relevant files change, on any branch. Everything else
-# is covered by the plain CI workflow.
+# on pull requests that touch packaging-relevant files, including
+# those from forks. There is no push trigger, so nothing runs twice.
+# Everything else is covered by the plain CI workflow, and the release
+# workflow builds from the tag itself.
 on:
-  push:
-    paths:
-      - Cargo.toml
-      - Cargo.lock
-      - build-aux/**
-      - data/**
-      - .github/workflows/flatpak.yml
   pull_request:
     paths:
       - Cargo.toml
@@ -26,12 +21,15 @@ permissions:
 jobs:
   flatpak:
     name: Flatpak build and lint
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
 
       - name: Install flatpak and flatpak-builder
+        # The runner image ships a Microsoft apt source that can break
+        # apt-get update; nothing here needs it, so drop it first.
         run: |
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* || true
           sudo apt-get update
           sudo apt-get install -y flatpak flatpak-builder
 
