@@ -172,6 +172,11 @@ fn gameplay_scenarios() {
     );
     run_scenario(
         &app,
+        "safe_havens_play_the_full_applause",
+        safe_havens_play_the_full_applause,
+    );
+    run_scenario(
+        &app,
         "ladder_lists_the_fifteen_rungs_with_the_show_prizes",
         ladder_lists_the_fifteen_rungs_with_the_show_prizes,
     );
@@ -912,6 +917,7 @@ fn activate_sets_up_the_game(app: &adw::Application) {
         "sounds/click-a.ogg",
         "sounds/tap-b.ogg",
         "sounds/wellDone.ogg",
+        "sounds/wellDone-full.ogg",
         "sounds/winCrowdCheering.ogg",
         "sounds/losetrumpet.ogg",
         "sounds/timeout.ogg",
@@ -2250,6 +2256,61 @@ fn the_music_switches_persist_per_page(app: &adw::Application) {
 
     // Restore the shared settings file for the next scenarios.
     write_settings(GBP_SETTINGS);
+}
+
+/// A cleared safe haven earns the full applause: the milestone
+/// questions play the original four-second clip instead of the short
+/// one, and the next question stops it like any other applause.
+fn safe_havens_play_the_full_applause(app: &adw::Application) {
+    let window = started_game(app);
+    let widgets = window.widgets();
+
+    let haven = {
+        let state = window.state().borrow();
+        state
+            .game_questions()
+            .iter()
+            .position(|question| question.milestone)
+            .expect("the bank has safe havens")
+    };
+    {
+        let mut state = window.state().borrow_mut();
+        state.set_current_question(haven);
+        state.lock();
+    }
+    let correct = window.state().borrow().game_questions()[haven].correct_index();
+
+    let short_before = widgets.well_done_sound();
+    let full_before = widgets.well_done_full_sound();
+    window.reveal_verdict(correct);
+    assert_ne!(
+        full_before,
+        widgets.well_done_full_sound(),
+        "a safe haven must play the full applause"
+    );
+    assert_eq!(
+        short_before,
+        widgets.well_done_sound(),
+        "the haven must skip the short applause"
+    );
+    if !silent_run() {
+        assert!(
+            widgets.well_done_full_sound().is_playing(),
+            "the full applause did not play"
+        );
+    }
+
+    // The next question stops the applause.
+    let playing_full = widgets.well_done_full_sound();
+    window.on_correct_answer();
+    assert_ne!(
+        playing_full,
+        widgets.well_done_full_sound(),
+        "the full applause must stop with the next question"
+    );
+
+    // End the game cleanly: the pending verdict timer cancels.
+    window.on_wrong_answer();
 }
 
 /// The game plays the full 15-rung show ladder, milestones included:

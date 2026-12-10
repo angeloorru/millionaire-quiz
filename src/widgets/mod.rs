@@ -115,6 +115,8 @@ pub struct Widgets {
     pub(crate) click_sound: Sound,
     /// The "Well done" applause played when an answer turns out right.
     pub(crate) well_done_sound: Sound,
+    /// The full applause played when a safe haven is cleared.
+    pub(crate) well_done_full_sound: Sound,
     /// The crowd cheer played when the game is won.
     pub(crate) win_sound: Sound,
     /// The lose trumpet played when an answer turns out wrong.
@@ -210,6 +212,13 @@ impl Widgets {
         self.well_done_sound.stream()
     }
 
+    /// The current full-applause stream, like `well_done_sound`.
+    /// Public (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub fn well_done_full_sound(&self) -> gtk::MediaFile {
+        self.well_done_full_sound.stream()
+    }
+
     /// The current win cheer stream, like `well_done_sound`. Public
     /// (doc-hidden) for the tests.
     #[doc(hidden)]
@@ -256,15 +265,16 @@ impl Widgets {
 
     /// Whether the effects are muted by the window menu toggle: the
     /// answer click, the lifeline tap, the button clicks, the
-    /// well-done applause, the lose trumpet, the time warning and the
-    /// win cheer. Public (doc-hidden) for the tests, like
-    /// `music_muted`.
+    /// well-done applause (short and full), the lose trumpet, the
+    /// time warning and the win cheer. Public (doc-hidden) for the
+    /// tests, like `music_muted`.
     #[doc(hidden)]
     pub fn effects_muted(&self) -> bool {
         self.answer_sound.is_muted()
             && self.lifeline_sound.is_muted()
             && self.click_sound.is_muted()
             && self.well_done_sound.is_muted()
+            && self.well_done_full_sound.is_muted()
             && self.win_sound.is_muted()
             && self.wrong_answer_sound.is_muted()
             && self.timeout_warning_sound.is_muted()
@@ -553,6 +563,7 @@ impl Widgets {
             lifeline_sound: Sound::new("sounds/tap-b.ogg"),
             click_sound: Sound::new("sounds/click-a.ogg"),
             well_done_sound: Sound::new("sounds/wellDone.ogg"),
+            well_done_full_sound: Sound::new("sounds/wellDone-full.ogg"),
             win_sound: Sound::new("sounds/winCrowdCheering.ogg"),
             wrong_answer_sound: Sound::new("sounds/losetrumpet.ogg"),
             timeout_warning_sound: Sound::new("sounds/timeout.ogg"),

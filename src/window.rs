@@ -94,6 +94,7 @@ mod imp {
                 widgets.lifeline_sound.set_muted(true);
                 widgets.click_sound.set_muted(true);
                 widgets.well_done_sound.set_muted(true);
+                widgets.well_done_full_sound.set_muted(true);
                 widgets.win_sound.set_muted(true);
                 widgets.wrong_answer_sound.set_muted(true);
                 widgets.timeout_warning_sound.set_muted(true);
@@ -391,14 +392,15 @@ impl MillionaireQuizWindow {
     }
 
     /// Like `set_music_enabled`, for the answer click, the lifeline
-    /// tap, the button clicks, the well-done applause, the lose
-    /// trumpet, the time warning and the win cheer.
+    /// tap, the button clicks, the well-done applause (short and
+    /// full), the lose trumpet, the time warning and the win cheer.
     pub(crate) fn set_effects_enabled(&self, enabled: bool) {
         self.imp().effects_enabled.set(enabled);
         self.widgets().answer_sound.set_muted(!enabled);
         self.widgets().lifeline_sound.set_muted(!enabled);
         self.widgets().click_sound.set_muted(!enabled);
         self.widgets().well_done_sound.set_muted(!enabled);
+        self.widgets().well_done_full_sound.set_muted(!enabled);
         self.widgets().win_sound.set_muted(!enabled);
         self.widgets().wrong_answer_sound.set_muted(!enabled);
         self.widgets().timeout_warning_sound.set_muted(!enabled);

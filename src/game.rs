@@ -327,6 +327,7 @@ impl MillionaireQuizWindow {
         // The applause of the previous answer ends with it: the next
         // question starts in silence apart from the music.
         widgets.well_done_sound.stop();
+        widgets.well_done_full_sound.stop();
         let state = self.state().borrow();
         let current = state.current_question();
         let question = &state.game_questions()[current];
@@ -391,6 +392,7 @@ impl MillionaireQuizWindow {
         state.lock();
         let correct = state.game_questions()[state.current_question()].correct_index() == index;
         let last = state.is_last_question();
+        let milestone = state.game_questions()[state.current_question()].milestone;
         drop(state);
 
         let widgets = self.widgets();
@@ -398,11 +400,16 @@ impl MillionaireQuizWindow {
         widgets.timer.stop();
         widgets.answer_buttons[index].add_css_class("btn-answer-pulse");
         widgets.answer_sound.play();
-        // The well-done applause fires the moment the verdict turns
-        // green: prepare its pipeline during the pulse wait so the
-        // first audible sample lands with the reveal.
+        // The applause fires the moment the verdict turns green:
+        // prepare its pipeline during the pulse wait so the first
+        // audible sample lands with the reveal. A safe haven earns
+        // the full applause.
         if correct && !last {
-            widgets.well_done_sound.prepare();
+            if milestone {
+                widgets.well_done_full_sound.prepare();
+            } else {
+                widgets.well_done_sound.prepare();
+            }
         }
 
         self.after(1500, move |window| window.reveal_verdict(index));
@@ -420,14 +427,20 @@ impl MillionaireQuizWindow {
         if is_correct {
             button.add_css_class(CORRECT_CLASSES[index]);
             // The crowd cheer covers the final correct answer, so the
-            // well-done applause only plays mid-ladder. The applause
-            // clip is 2.2s with a fade-out baked into its tail: the
-            // next question waits it out and the stop lands on the
-            // clip's own silence.
-            if !state.is_last_question() {
+            // applause only plays mid-ladder. A cleared safe haven
+            // earns the full four-second applause; anything else the
+            // 2.2s clip with its baked fade-out. The next question
+            // waits the clip out, so the stop lands on silence.
+            let delay = if state.is_last_question() {
+                2200
+            } else if state.game_questions()[state.current_question()].milestone {
+                widgets.well_done_full_sound.play();
+                4000
+            } else {
                 widgets.well_done_sound.play();
-            }
-            self.after(2200, |window| window.on_correct_answer());
+                2200
+            };
+            self.after(delay, |window| window.on_correct_answer());
         } else {
             button.add_css_class(INCORRECT_CLASSES[index]);
             widgets.wrong_answer_sound.play();
