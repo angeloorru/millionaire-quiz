@@ -535,12 +535,21 @@ impl MillionaireQuizWindow {
                 .money_earned_if_answered
                 .clone(),
         };
+        let empty_handed = state.current_question() == 0;
         state.lock();
         drop(state);
 
-        self.widgets().timer.stop();
+        let widgets = self.widgets();
+        widgets.timer.stop();
         self.reset_view();
-        self.widgets().walked_away.message.set_text(
+        // Walking away with nothing gets the lose trumpet; walking
+        // away with winnings gets the full applause.
+        if empty_handed {
+            widgets.wrong_answer_sound.play();
+        } else {
+            widgets.well_done_full_sound.play();
+        }
+        widgets.walked_away.message.set_text(
             &self
                 .currency()
                 .swap(&format!("You walk away with {prize}.")),

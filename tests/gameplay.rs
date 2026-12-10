@@ -2438,6 +2438,9 @@ fn walking_away_keeps_the_last_correct_prize(app: &adw::Application) {
         "the 50:50 tooltip is missing"
     );
 
+    // Walking away with winnings earns the full applause.
+    let trumpet_before = widgets.wrong_answer_sound();
+    let applause_before = widgets.well_done_full_sound();
     widgets.btn_walk_away.emit_clicked();
 
     assert_eq!(window.state().borrow().phase(), Phase::WalkedAway);
@@ -2448,6 +2451,16 @@ fn walking_away_keeps_the_last_correct_prize(app: &adw::Application) {
     assert_eq!(
         widgets.walked_away.message.text().as_str(),
         "You walk away with £200."
+    );
+    assert_ne!(
+        applause_before,
+        widgets.well_done_full_sound(),
+        "walking away with winnings must play the full applause"
+    );
+    assert_eq!(
+        trumpet_before,
+        widgets.wrong_answer_sound(),
+        "walking away with winnings must skip the lose trumpet"
     );
     assert!(
         window.state().borrow().is_locked(),
@@ -2480,13 +2493,28 @@ fn walking_away_keeps_the_last_correct_prize(app: &adw::Application) {
 /// Walking away before answering anything pays nothing.
 fn walking_away_on_the_first_question_pays_nothing(app: &adw::Application) {
     let window = started_game(app);
+    let widgets = window.widgets();
 
-    window.widgets().btn_walk_away.emit_clicked();
+    // Walking away empty-handed gets the lose trumpet, not the
+    // applause.
+    let trumpet_before = widgets.wrong_answer_sound();
+    let applause_before = widgets.well_done_full_sound();
+    widgets.btn_walk_away.emit_clicked();
 
     assert_eq!(window.state().borrow().phase(), Phase::WalkedAway);
     assert_eq!(
-        window.widgets().walked_away.message.text().as_str(),
+        widgets.walked_away.message.text().as_str(),
         "You walk away with £0."
+    );
+    assert_ne!(
+        trumpet_before,
+        widgets.wrong_answer_sound(),
+        "walking away with nothing must play the lose trumpet"
+    );
+    assert_eq!(
+        applause_before,
+        widgets.well_done_full_sound(),
+        "walking away with nothing must skip the applause"
     );
 }
 
