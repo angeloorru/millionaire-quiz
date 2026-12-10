@@ -16,7 +16,6 @@
 
 use millionaire_quiz::questions::{
     Question, collect_questions_errors, format_audience_answer, load_questions_from_path,
-    missing_font_scripts,
 };
 use std::path::PathBuf;
 
