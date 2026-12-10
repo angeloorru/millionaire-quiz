@@ -167,16 +167,22 @@ fn limits_count_unicode_characters_not_bytes() {
     // 406 accented chars = 812 bytes: the limit is on chars.
     assert!(question(&"ü".repeat(406)).validate().is_ok());
 
+    // The answer caps follow the script: CJK at 20, Arabic-script at
+    // 32 (the wider glyphs fill the button sooner; the probe in
+    // `examples/non_latin_board_probe.rs` measured the fit).
     let mut swapped = question("fit?");
-    swapped.answers[0] = "界".repeat(38);
+    swapped.answers[0] = "界".repeat(20);
     assert!(swapped.validate().is_ok());
-    swapped.answers[0] = "界".repeat(39);
+    swapped.answers[0] = "界".repeat(21);
     let error = swapped.validate().unwrap_err();
-    assert!(error.contains("38"), "the limit is named: {error}");
+    assert!(error.contains("20"), "the limit is named: {error}");
 
     let mut arabic = question("fit?");
-    arabic.answers[0] = "اللغة".repeat(7) + "الل"; // 38 chars
+    arabic.answers[0] = "اللغة".repeat(6) + "ال"; // 32 chars
     assert!(arabic.validate().is_ok());
+    arabic.answers[0] = "اللغة".repeat(6) + "الل"; // 33 chars
+    let error = arabic.validate().unwrap_err();
+    assert!(error.contains("32"), "the limit is named: {error}");
 }
 
 /// The audience-answer format is found inside non-Latin headers: the

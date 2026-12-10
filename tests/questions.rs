@@ -624,7 +624,7 @@ fn length_caps_reject_one_char_over() {
     question.answers[2] = "a".repeat(39);
     assert_eq!(
         question.validate().unwrap_err(),
-        "answer C is longer than 38 characters"
+        "answer C is longer than 38 characters in its script"
     );
 
     let mut question = base.clone();
@@ -639,6 +639,52 @@ fn length_caps_reject_one_char_over() {
     assert_eq!(
         question.validate().unwrap_err(),
         "the audience lifeline text is longer than 120 characters"
+    );
+}
+
+/// The answer cap follows the script: the CJK and Arabic-script
+/// glyphs are wider, so their answers cap lower (the probe in
+/// `examples/non_latin_board_probe.rs` measured the fit). Exactly at
+/// the cap everything validates.
+#[test]
+fn answer_caps_follow_the_script() {
+    let base = embedded_questions()[0].clone();
+
+    // Chinese and Japanese cap at 20 characters.
+    let mut question = base.clone();
+    question.answers[0] = "界".repeat(20);
+    question.answers[1] = "あ".repeat(20);
+    assert!(question.validate().is_ok(), "20 CJK characters fit");
+    question.answers[0] = "界".repeat(21);
+    assert_eq!(
+        question.validate().unwrap_err(),
+        "answer A is longer than 20 characters in its script"
+    );
+    let mut question = base.clone();
+    question.answers[0] = "あ".repeat(21);
+    assert_eq!(
+        question.validate().unwrap_err(),
+        "answer A is longer than 20 characters in its script"
+    );
+
+    // Arabic-script languages (Arabic, Farsi) cap at 32.
+    let mut question = base.clone();
+    question.answers[0] = "اللغة".repeat(6) + "ال"; // 32 characters
+    assert!(question.validate().is_ok(), "32 Arabic characters fit");
+    question.answers[0] = "اللغة".repeat(6) + "الل"; // 33 characters
+    assert_eq!(
+        question.validate().unwrap_err(),
+        "answer A is longer than 32 characters in its script"
+    );
+
+    // A mixed answer caps at its widest script.
+    let mut question = base.clone();
+    question.answers[0] = format!("{}界", "a".repeat(19)); // 20 chars, one CJK
+    assert!(question.validate().is_ok(), "a mixed answer fits its cap");
+    question.answers[0] = format!("{}界", "a".repeat(20)); // 21 chars, one CJK
+    assert_eq!(
+        question.validate().unwrap_err(),
+        "answer A is longer than 20 characters in its script"
     );
 }
 

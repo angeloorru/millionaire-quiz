@@ -114,10 +114,11 @@ struct ProbeEntry {
 
 /// The probe set: for each script the longest question and answers the
 /// validation allows, so a pass means every shorter text also fits.
-/// CJK and Arabic scripts use their widest repeated glyphs; the Latin
-/// scripts use real accented words (their widths are plain Latin), and
-/// the "Latin widest" entry pins the W×38 worst case of the currently
-/// supported script as a reference.
+/// CJK and Arabic scripts use their widest repeated glyphs at their
+/// per-script answer limits; the Latin scripts use real accented words
+/// (their widths are plain Latin), and the "Latin widest" entry pins
+/// the W×38 worst case of the currently supported script as a
+/// reference.
 fn probe_entries() -> Vec<ProbeEntry> {
     let repeat = |text: &str, chars: usize| {
         let mut repeated = text.repeat(chars / text.chars().count() + 1);
@@ -135,22 +136,22 @@ fn probe_entries() -> Vec<ProbeEntry> {
         ProbeEntry {
             name: "Chinese",
             question: repeat("界", 406),
-            answers: std::array::from_fn(|_| repeat("界", 38)),
+            answers: std::array::from_fn(|_| repeat("界", 20)),
         },
         ProbeEntry {
             name: "Japanese",
             question: repeat("あ", 406),
-            answers: std::array::from_fn(|_| repeat("あ", 38)),
+            answers: std::array::from_fn(|_| repeat("あ", 20)),
         },
         ProbeEntry {
             name: "Arabic",
             question: repeat("اللغة", 406),
-            answers: std::array::from_fn(|_| repeat("اللغة", 38)),
+            answers: std::array::from_fn(|_| repeat("اللغة", 32)),
         },
         ProbeEntry {
             name: "Farsi",
             question: repeat("فارسی", 406),
-            answers: std::array::from_fn(|_| repeat("فارسی", 38)),
+            answers: std::array::from_fn(|_| repeat("فارسی", 32)),
         },
         ProbeEntry {
             name: "German",
