@@ -16,7 +16,7 @@ pub use crate::board_layout::BoardLayout;
 pub use crate::game::{CORRECT_CLASSES, GameState, INCORRECT_CLASSES, Phase, time_limit};
 pub use crate::questions::answer_letter;
 pub use crate::settings::{Currency, Settings};
-pub use crate::widgets::{FeedbackKind, Widgets};
+pub use crate::widgets::{Confetti, FeedbackKind, Widgets};
 
 mod imp {
     use super::*;
@@ -73,6 +73,10 @@ mod imp {
                 widgets.answer_sound.set_muted(true);
                 widgets.lifeline_sound.set_muted(true);
                 widgets.click_sound.set_muted(true);
+                widgets.well_done_sound.set_muted(true);
+                widgets.win_sound.set_muted(true);
+                widgets.wrong_answer_sound.set_muted(true);
+                widgets.timeout_warning_sound.set_muted(true);
             }
             // The window opens on the welcome screen; the Start button
             // begins the game. The music starts right away.
@@ -258,12 +262,17 @@ impl MillionaireQuizWindow {
     }
 
     /// Like `set_music_enabled`, for the answer click, the lifeline
-    /// tap and the button clicks.
+    /// tap, the button clicks, the well-done applause, the lose
+    /// trumpet, the time warning and the win cheer.
     pub(crate) fn set_effects_enabled(&self, enabled: bool) {
         self.imp().effects_enabled.set(enabled);
         self.widgets().answer_sound.set_muted(!enabled);
         self.widgets().lifeline_sound.set_muted(!enabled);
         self.widgets().click_sound.set_muted(!enabled);
+        self.widgets().well_done_sound.set_muted(!enabled);
+        self.widgets().win_sound.set_muted(!enabled);
+        self.widgets().wrong_answer_sound.set_muted(!enabled);
+        self.widgets().timeout_warning_sound.set_muted(!enabled);
         self.save_settings();
     }
 

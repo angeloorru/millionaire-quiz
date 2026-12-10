@@ -147,6 +147,21 @@ fn gameplay_scenarios() {
     run_scenario(&app, "last_correct_answer_wins", last_correct_answer_wins);
     run_scenario(
         &app,
+        "correct_answers_and_wins_play_the_celebration",
+        correct_answers_and_wins_play_the_celebration,
+    );
+    run_scenario(
+        &app,
+        "wrong_answers_play_the_lose_trumpet",
+        wrong_answers_play_the_lose_trumpet,
+    );
+    run_scenario(
+        &app,
+        "the_red_clock_plays_the_time_warning",
+        the_red_clock_plays_the_time_warning,
+    );
+    run_scenario(
+        &app,
         "ladder_lists_the_fifteen_rungs_with_the_show_prizes",
         ladder_lists_the_fifteen_rungs_with_the_show_prizes,
     );
@@ -886,6 +901,10 @@ fn activate_sets_up_the_game(app: &adw::Application) {
         "style.css",
         "sounds/click-a.ogg",
         "sounds/tap-b.ogg",
+        "sounds/wellDone.ogg",
+        "sounds/winCrowdCheering.ogg",
+        "sounds/losetrumpet.ogg",
+        "sounds/timeout.ogg",
         "questions.toml",
     ] {
         let data = gtk::gio::resources_lookup_data(
@@ -1462,11 +1481,12 @@ fn music_toggle_mutes_the_music_on_the_welcome_screen_and_in_the_game(app: &adw:
 }
 
 /// The burger menu's Effects toggle mutes the answer click, the
-/// lifeline tap and the button clicks - and only them: the music
-/// keeps playing. Like the Music toggle it works on the welcome
-/// screen and while a game runs, it is insensitive after the game
-/// ends, and unmuting must not replay a click that was swallowed
-/// while muted. The choice is saved for the next launch.
+/// lifeline tap, the button clicks, the well-done applause, the lose
+/// trumpet and the win cheer - and only them: the music keeps
+/// playing. Like the Music toggle it works on the welcome screen and
+/// while a game runs, it is insensitive after the game ends, and
+/// unmuting must not replay a click that was swallowed while muted.
+/// The choice is saved for the next launch.
 fn effects_toggle_mutes_only_the_effects(app: &adw::Application) {
     // On the welcome screen the toggle is live.
     let window = MillionaireQuizWindow::new(app);
@@ -1949,6 +1969,181 @@ fn last_correct_answer_wins(app: &adw::Application) {
             .iter()
             .any(|question| question.question == widgets.lbl_question.text().as_str()),
         "the fresh game does not show a question from the bank"
+    );
+}
+
+/// The celebration: a correct answer mid-ladder plays the well-done
+/// applause, and winning plays the crowd cheer and drops the confetti
+/// behind the won screen. The final correct answer skips the
+/// well-done clip, so the applause and the cheer never overlap.
+fn correct_answers_and_wins_play_the_celebration(app: &adw::Application) {
+    let window = started_game(app);
+    let widgets = window.widgets();
+
+    // A correct answer rebuilds the well-done stream: a fresh one on
+    // every play, like the other sounds.
+    let correct = window.state().borrow().game_questions()[0].correct_index();
+    let before = widgets.well_done_sound();
+    window.reveal_verdict(correct);
+    assert_ne!(
+        before,
+        widgets.well_done_sound(),
+        "a correct answer must play the well-done applause"
+    );
+    if !silent_run() {
+        assert!(
+            widgets.well_done_sound().is_playing(),
+            "the well-done applause did not play"
+        );
+    }
+
+    // End this game now: `lose` cancels the pending verdict timer, so
+    // it cannot fire into the win below.
+    window.on_wrong_answer();
+    widgets.lost.play_again.emit_clicked();
+
+    // On the last question the cheer replaces the applause, and the
+    // confetti starts behind the won panel.
+    let correct_last = {
+        let mut state = window.state().borrow_mut();
+        state.set_current_question(GAME_QUESTION_COUNT - 1);
+        state.lock();
+        state.game_questions()[GAME_QUESTION_COUNT - 1].correct_index()
+    };
+    let before_win = widgets.win_sound();
+    let before_done = widgets.well_done_sound();
+    window.reveal_verdict(correct_last);
+    assert_eq!(
+        before_done,
+        widgets.well_done_sound(),
+        "the final answer must skip the well-done applause"
+    );
+    window.on_correct_answer();
+    assert_eq!(window.state().borrow().phase(), Phase::Won);
+    assert_ne!(
+        before_win,
+        widgets.win_sound(),
+        "winning must play the crowd cheer"
+    );
+    assert!(widgets.confetti.running(), "the confetti did not start");
+    assert!(
+        widgets.confetti.piece_count() > 0,
+        "the confetti has no pieces in the air"
+    );
+    if !silent_run() {
+        assert!(
+            widgets.win_sound().is_playing(),
+            "the crowd cheer did not play"
+        );
+    }
+
+    // Play Again stops the celebration for the next game.
+    widgets.won.play_again.emit_clicked();
+    assert!(
+        !widgets.confetti.running(),
+        "the confetti kept falling after the restart"
+    );
+    assert_eq!(
+        widgets.confetti.piece_count(),
+        0,
+        "the confetti pieces survived the restart"
+    );
+}
+
+/// The lose trumpet: a wrong answer plays the sting when the verdict
+/// lands, and a timeout shares it, since running out of time counts
+/// as a wrong answer.
+fn wrong_answers_play_the_lose_trumpet(app: &adw::Application) {
+    let window = started_game(app);
+    let widgets = window.widgets();
+
+    let correct = window.state().borrow().game_questions()[0].correct_index();
+    let wrong = (0..4).find(|index| *index != correct).expect("four answers");
+    let before = widgets.wrong_answer_sound();
+    window.reveal_verdict(wrong);
+    assert_ne!(
+        before,
+        widgets.wrong_answer_sound(),
+        "a wrong answer must play the lose trumpet"
+    );
+    if !silent_run() {
+        assert!(
+            widgets.wrong_answer_sound().is_playing(),
+            "the lose trumpet did not play"
+        );
+    }
+
+    // End the game now: the pending verdict timer must not fire into
+    // the timeout below.
+    window.on_wrong_answer();
+    widgets.lost.play_again.emit_clicked();
+
+    let before_timeout = widgets.wrong_answer_sound();
+    window.on_timeout();
+    assert_ne!(
+        before_timeout,
+        widgets.wrong_answer_sound(),
+        "a timeout must play the lose trumpet"
+    );
+}
+
+/// The red clock: entering the last third of the countdown plays the
+/// time-warning track, answering stops it, and when the clock runs
+/// out the warning stops and the lose trumpet follows it.
+fn the_red_clock_plays_the_time_warning(app: &adw::Application) {
+    let window = started_game(app);
+    let widgets = window.widgets();
+    // The ticks only run on a presented window.
+    window.present();
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), || window.width() > 0),
+        "window was not allocated"
+    );
+
+    // The 15s clock turns red with 5s left, and it has been running
+    // since Start was pressed (before the window was presented), so
+    // allow the full 10s.
+    let before_warning = widgets.timeout_warning_sound();
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(15), || widgets.timer.low()),
+        "the clock did not reach the red state"
+    );
+    assert_ne!(
+        before_warning,
+        widgets.timeout_warning_sound(),
+        "the red clock must play the time warning"
+    );
+
+    // Answering locks the game and stops the warning.
+    let red_warning = widgets.timeout_warning_sound();
+    let correct = window.state().borrow().game_questions()[0].correct_index();
+    widgets.answer_buttons[correct].emit_clicked();
+    assert_ne!(
+        red_warning,
+        widgets.timeout_warning_sound(),
+        "answering must stop the time warning"
+    );
+
+    // End this game cleanly: the pending verdict timers cancel.
+    window.on_wrong_answer();
+    widgets.lost.play_again.emit_clicked();
+
+    // When the clock hits zero the lose trumpet follows. The timer's
+    // tick calls `on_timeout` at zero; driving it directly keeps the
+    // scenario off a second 15s frame-clock wait, which throttles
+    // when the window is occluded. (The warning stopping with the
+    // clock is the same `stop` path the answer above just pinned.)
+    let before_trumpet = widgets.wrong_answer_sound();
+    window.on_timeout();
+    assert_eq!(
+        window.state().borrow().phase(),
+        Phase::Lost,
+        "the timeout did not end the game"
+    );
+    assert_ne!(
+        before_trumpet,
+        widgets.wrong_answer_sound(),
+        "the timeout must play the lose trumpet"
     );
 }
 

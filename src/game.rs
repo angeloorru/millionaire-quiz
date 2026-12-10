@@ -268,8 +268,9 @@ impl MillionaireQuizWindow {
     }
 
     pub(crate) fn start_game(&self) {
-        // Clear the win screen's sparkle class from a previous game.
+        // Clear the win screen's celebration from a previous game.
         self.remove_css_class("bg-sparks");
+        self.widgets().confetti.stop();
         // A game abandoned through the How to Play menu leaves board
         // state behind: 50/50-hidden answers, lifeline text and a
         // pending verdict timer. The new game starts from a clean
@@ -391,9 +392,15 @@ impl MillionaireQuizWindow {
 
         if is_correct {
             button.add_css_class(CORRECT_CLASSES[index]);
+            // The crowd cheer covers the final correct answer, so the
+            // well-done applause only plays mid-ladder.
+            if !state.is_last_question() {
+                widgets.well_done_sound.play();
+            }
             self.after(1000, |window| window.on_correct_answer());
         } else {
             button.add_css_class(INCORRECT_CLASSES[index]);
+            widgets.wrong_answer_sound.play();
             self.after(1000, |window| window.on_wrong_answer());
         }
     }
@@ -459,6 +466,9 @@ impl MillionaireQuizWindow {
         drop(state);
 
         self.widgets().timer.stop();
+        // Running out of time counts as a wrong answer, so it gets
+        // the same sting.
+        self.widgets().wrong_answer_sound.play();
 
         let state = self.state().borrow();
         let prize = Self::kept_prize(state.game_questions(), state.current_question());
@@ -499,6 +509,10 @@ impl MillionaireQuizWindow {
         self.add_css_class("bg-sparks");
 
         let widgets = self.widgets();
+        // The crowd cheer and the confetti behind the won panel,
+        // sized for the board's current scale.
+        widgets.win_sound.play();
+        widgets.confetti.start(widgets.font_scale());
         // The win message overlaps the lifeline answer area, so any
         // lingering phone/audience text must go.
         widgets.lbl_lifeline_answer.set_visible(false);

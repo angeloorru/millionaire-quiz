@@ -6,6 +6,7 @@
 //! the scaled style generation (`styles`).
 
 mod board;
+pub(crate) mod confetti;
 mod end_screen;
 mod styles;
 mod welcome;
@@ -15,6 +16,7 @@ use std::cell::{Cell, RefCell};
 use std::time::Duration;
 
 use board::BoardPieces;
+pub use confetti::Confetti;
 use welcome::WelcomePage;
 
 use crate::board_layout::BoardLayout;
@@ -101,6 +103,8 @@ pub struct Widgets {
     pub won: end_screen::EndScreen,
     pub lost: end_screen::EndScreen,
     pub walked_away: end_screen::EndScreen,
+    /// The confetti that falls behind the won screen's panel.
+    pub confetti: Confetti,
     /// The click sound, rebuilt and replayed on each answer.
     pub(crate) answer_sound: Sound,
     /// The tap sound, rebuilt and replayed on each lifeline use.
@@ -109,6 +113,15 @@ pub struct Widgets {
     /// the welcome and end screen buttons are pressed. A separate
     /// instance, so a button click never cuts an answer click short.
     pub(crate) click_sound: Sound,
+    /// The "Well done" applause played when an answer turns out right.
+    pub(crate) well_done_sound: Sound,
+    /// The crowd cheer played when the game is won.
+    pub(crate) win_sound: Sound,
+    /// The lose trumpet played when an answer turns out wrong.
+    pub(crate) wrong_answer_sound: Sound,
+    /// The time-warning track played while the clock is in its red
+    /// last third.
+    pub(crate) timeout_warning_sound: Sound,
     /// The looping background music, restarted on every new game.
     pub(crate) music: Sound,
 }
@@ -189,6 +202,35 @@ impl Widgets {
         self.music.stream()
     }
 
+    /// The current well-done stream. A fresh one is built on each play;
+    /// the tests use the identity to pin that behaviour. Public
+    /// (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub fn well_done_sound(&self) -> gtk::MediaFile {
+        self.well_done_sound.stream()
+    }
+
+    /// The current win cheer stream, like `well_done_sound`. Public
+    /// (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub fn win_sound(&self) -> gtk::MediaFile {
+        self.win_sound.stream()
+    }
+
+    /// The current lose trumpet stream, like `well_done_sound`. Public
+    /// (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub fn wrong_answer_sound(&self) -> gtk::MediaFile {
+        self.wrong_answer_sound.stream()
+    }
+
+    /// The current time-warning stream, like `well_done_sound`. Public
+    /// (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub fn timeout_warning_sound(&self) -> gtk::MediaFile {
+        self.timeout_warning_sound.stream()
+    }
+
     /// Whether the music is muted by the window menu toggle. Public
     /// (doc-hidden) for the tests: the test run is silent, so a
     /// volume check could not tell muted and unmuted apart.
@@ -213,13 +255,19 @@ impl Widgets {
     }
 
     /// Whether the effects are muted by the window menu toggle: the
-    /// answer click, the lifeline tap and the button clicks. Public
-    /// (doc-hidden) for the tests, like `music_muted`.
+    /// answer click, the lifeline tap, the button clicks, the
+    /// well-done applause, the lose trumpet, the time warning and the
+    /// win cheer. Public (doc-hidden) for the tests, like
+    /// `music_muted`.
     #[doc(hidden)]
     pub fn effects_muted(&self) -> bool {
         self.answer_sound.is_muted()
             && self.lifeline_sound.is_muted()
             && self.click_sound.is_muted()
+            && self.well_done_sound.is_muted()
+            && self.win_sound.is_muted()
+            && self.wrong_answer_sound.is_muted()
+            && self.timeout_warning_sound.is_muted()
     }
 
     /// Rebuild the money ladder for a new game's questions: the prizes
@@ -432,11 +480,19 @@ impl Widgets {
         let won = end_screen::build_end_page("Congratulations!");
         let lost = end_screen::build_end_page("Game over.");
         let walked_away = end_screen::build_end_page(end_screen::WALKED_AWAY_TEXT);
+        // The confetti falls behind the won screen's panel: the
+        // overlay's base fills the page, the panel overlays it.
+        let confetti = Confetti::new();
+        confetti.set_hexpand(true);
+        confetti.set_vexpand(true);
+        let won_page = gtk::Overlay::new();
+        won_page.set_child(Some(&confetti));
+        won_page.add_overlay(&won.page);
         let stack = gtk::Stack::new();
         stack.set_transition_type(gtk::StackTransitionType::Crossfade);
         stack.add_named(&welcome_page, Some("welcome"));
         stack.add_named(&board, Some("game"));
-        stack.add_named(&won.page, Some("won"));
+        stack.add_named(&won_page, Some("won"));
         stack.add_named(&lost.page, Some("lost"));
         stack.add_named(&walked_away.page, Some("walked-away"));
         stack.set_visible_child_name("welcome");
@@ -492,9 +548,14 @@ impl Widgets {
             won,
             lost,
             walked_away,
+            confetti,
             answer_sound: Sound::new("sounds/click-a.ogg"),
             lifeline_sound: Sound::new("sounds/tap-b.ogg"),
             click_sound: Sound::new("sounds/click-a.ogg"),
+            well_done_sound: Sound::new("sounds/wellDone.ogg"),
+            win_sound: Sound::new("sounds/winCrowdCheering.ogg"),
+            wrong_answer_sound: Sound::new("sounds/losetrumpet.ogg"),
+            timeout_warning_sound: Sound::new("sounds/timeout.ogg"),
             music: Sound::music("sounds/millionaireQuiz.ogg"),
         };
 

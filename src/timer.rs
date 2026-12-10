@@ -27,6 +27,9 @@ const LOW_FRACTION: f64 = 1.0 / 3.0;
 type SharedState = Rc<RefCell<State>>;
 /// The callback fired when the countdown hits zero.
 type TimeoutHandler = Box<dyn Fn() + 'static>;
+/// The callback fired when the countdown enters (`true`) or leaves
+/// (`false`) the low red state.
+type LowHandler = Box<dyn Fn(bool) + 'static>;
 
 /// The mutable countdown state, shared between the tick callback and
 /// the draw function.
@@ -61,6 +64,9 @@ pub struct Timer {
     /// The callback fired when the countdown hits zero, set once at
     /// build time.
     timeout_handler: Rc<RefCell<Option<TimeoutHandler>>>,
+    /// The callback fired when the countdown enters or leaves the
+    /// low red state, set once at build time.
+    low_handler: Rc<RefCell<Option<LowHandler>>>,
     /// Kept alive like a `SourceId`: the tick callback id is
     /// non-owning and dies with the widget.
     _tick: gtk::TickCallbackId,
@@ -88,6 +94,7 @@ impl Timer {
 
         let state: SharedState = Rc::new(RefCell::new(State::default()));
         let timeout_handler: Rc<RefCell<Option<TimeoutHandler>>> = Rc::new(RefCell::new(None));
+        let low_handler: Rc<RefCell<Option<LowHandler>>> = Rc::new(RefCell::new(None));
 
         let draw_state = state.clone();
         area.set_draw_func(move |_, cr, width, height| {
@@ -99,6 +106,7 @@ impl Timer {
         let tick_label = label.clone();
         let tick_widget = widget.downgrade();
         let tick_handler = timeout_handler.clone();
+        let tick_low_handler = low_handler.clone();
         let tick = area.add_tick_callback(move |area, _clock| {
             let mut state = tick_state.borrow_mut();
             // Suspended: the board is off screen and the deadline is
@@ -131,6 +139,7 @@ impl Timer {
                 tick_label.set_text(&seconds.to_string());
             }
             let low = remaining.as_secs_f64() < state.duration * LOW_FRACTION;
+            let mut low_fired: Option<bool> = None;
             if low != state.low_shown {
                 state.low_shown = low;
                 state.low_dim_shown = false;
@@ -140,6 +149,7 @@ impl Timer {
                     tick_label.remove_css_class("timer-label-low");
                     tick_label.remove_css_class("timer-label-low-dim");
                 }
+                low_fired = Some(low);
             }
             // The pulse: alternate two red shades every half second.
             // Driven by the tick, so the animation follows the
@@ -156,6 +166,12 @@ impl Timer {
                 }
             }
             drop(state);
+            // The low callback fires after the state is released: the
+            // handler plays and stops sounds and must not run under
+            // the countdown borrow.
+            if let (Some(low), Some(handler)) = (low_fired, tick_low_handler.borrow().as_ref()) {
+                handler(low);
+            }
             // Invalidate the drawing area itself: its render node is
             // cached and only re-runs the draw function when the area
             // is damaged, so invalidating the overlay would keep
@@ -169,6 +185,7 @@ impl Timer {
             label,
             state,
             timeout_handler,
+            low_handler,
             _tick: tick,
         }
     }
@@ -191,6 +208,19 @@ impl Timer {
         *self.timeout_handler.borrow_mut() = Some(Box::new(handler));
     }
 
+    /// Set the callback fired when the countdown enters or leaves
+    /// the low red state.
+    pub(crate) fn set_low_handler(&self, handler: impl Fn(bool) + 'static) {
+        *self.low_handler.borrow_mut() = Some(Box::new(handler));
+    }
+
+    /// Fire the low callback, if one is set.
+    fn fire_low(&self, low: bool) {
+        if let Some(handler) = self.low_handler.borrow().as_ref() {
+            handler(low);
+        }
+    }
+
     /// Start (or restart) a `seconds` countdown and show the clock.
     pub(crate) fn start(&self, seconds: u64) {
         let mut state = self.state.borrow_mut();
@@ -199,12 +229,20 @@ impl Timer {
         state.deadline = Some(Instant::now() + Duration::from_secs(seconds));
         state.paused_remaining = None;
         state.shown = seconds;
+        let was_low = state.low_shown;
         state.low_shown = false;
+        state.low_dim_shown = false;
         self.label.set_text(&seconds.to_string());
         self.label.remove_css_class("timer-label-low");
         self.label.remove_css_class("timer-label-low-dim");
         self.widget.set_visible(true);
         self.widget.queue_draw();
+        drop(state);
+        // A restart while red (a lifeline resets the clock) leaves
+        // the red state and its warning behind.
+        if was_low {
+            self.fire_low(false);
+        }
     }
 
     /// Stop the countdown and hide the clock.
@@ -213,7 +251,16 @@ impl Timer {
         state.running = false;
         state.deadline = None;
         state.paused_remaining = None;
+        let was_low = state.low_shown;
+        state.low_shown = false;
+        state.low_dim_shown = false;
         self.widget.set_visible(false);
+        drop(state);
+        // Stopping while red (an answer, a walk-away, the timeout)
+        // silences the warning.
+        if was_low {
+            self.fire_low(false);
+        }
     }
 
     /// Restart the running countdown at its full length: using a
@@ -238,16 +285,31 @@ impl Timer {
                 .deadline
                 .map(|deadline| deadline.saturating_duration_since(Instant::now()));
         }
+        let was_low = state.running && state.low_shown;
+        drop(state);
+        // A suspended game freezes the clock: the warning pauses with
+        // it and resumes on Continue.
+        if was_low {
+            self.fire_low(false);
+        }
     }
 
     /// Resume a suspended countdown from its parked remaining time.
     /// A no-op when the clock was not paused.
     pub(crate) fn resume(&self) {
         let mut state = self.state.borrow_mut();
+        let mut was_low = false;
         if state.running
             && let Some(remaining) = state.paused_remaining.take()
         {
             state.deadline = Some(Instant::now() + remaining);
+            was_low = state.low_shown;
+        }
+        drop(state);
+        // Back from the suspension: a still-red clock resumes its
+        // warning.
+        if was_low {
+            self.fire_low(true);
         }
     }
 
@@ -256,6 +318,13 @@ impl Timer {
     #[doc(hidden)]
     pub fn running(&self) -> bool {
         self.state.borrow().running
+    }
+
+    /// Whether the clock is in the low (red) last third. Public
+    /// (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub fn low(&self) -> bool {
+        self.state.borrow().low_shown
     }
 
     /// The time left, when a countdown is active. Public (doc-hidden)

@@ -87,6 +87,13 @@ impl Sound {
         }
     }
 
+    /// Stop playback entirely: a fresh stream replaces the current
+    /// one, so a later play starts clean and the tests can pin the
+    /// stop by the stream identity in a silent run too.
+    pub(crate) fn stop(&self) {
+        *self.stream.borrow_mut() = gtk::MediaFile::new();
+    }
+
     /// Mute or unmute. Muting stops the stream entirely - the track
     /// is not decoded at zero volume, and the audio device is left to
     /// the other sounds. Unmuting resumes only the looping background

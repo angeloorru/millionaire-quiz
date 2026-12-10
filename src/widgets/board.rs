@@ -239,6 +239,19 @@ pub(crate) fn build_board(
             window.on_timeout();
         }
     });
+    // The low (red) state plays the time warning and stops it when
+    // the clock leaves the red.
+    let low_window = window.downgrade();
+    timer.set_low_handler(move |low| {
+        if let Some(window) = low_window.upgrade() {
+            let sound = &window.widgets().timeout_warning_sound;
+            if low {
+                sound.play();
+            } else {
+                sound.stop();
+            }
+        }
+    });
     place(
         board,
         layout,
