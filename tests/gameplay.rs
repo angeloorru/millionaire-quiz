@@ -167,6 +167,11 @@ fn gameplay_scenarios() {
     );
     run_scenario(
         &app,
+        "the_music_switches_persist_per_page",
+        the_music_switches_persist_per_page,
+    );
+    run_scenario(
+        &app,
         "ladder_lists_the_fifteen_rungs_with_the_show_prizes",
         ladder_lists_the_fifteen_rungs_with_the_show_prizes,
     );
@@ -2184,7 +2189,8 @@ fn the_unsaved_music_preference_plays_the_welcome_only(app: &adw::Application) {
     assert!(!widgets.music_muted(), "the welcome music did not return");
     assert!(toggle_state(), "the welcome toggle did not return");
 
-    // Picking a preference in the game records it for both pages.
+    // Picking a preference in the game records it for the game's
+    // page.
     widgets.btn_start.emit_clicked();
     toggle.change_state(&true.to_variant());
     assert!(
@@ -2193,8 +2199,44 @@ fn the_unsaved_music_preference_plays_the_welcome_only(app: &adw::Application) {
     );
     let saved = std::fs::read_to_string(settings_path()).expect("the settings file exists");
     assert!(
-        saved.contains("music = true"),
-        "the music choice was not saved: {saved}"
+        saved.contains("game_music = true"),
+        "the in-game music choice was not saved: {saved}"
+    );
+
+    // Restore the shared settings file for the next scenarios.
+    write_settings(GBP_SETTINGS);
+}
+
+/// The start screen's and the game's music switches are separate
+/// saved preferences: music on the start screen and off in the game
+/// survives a relaunch, each page keeps its own choice, and a page
+/// only reacts to its own switch.
+fn the_music_switches_persist_per_page(app: &adw::Application) {
+    let window = MillionaireQuizWindow::new(app);
+    let widgets = window.widgets();
+
+    // Start screen on, game off, picked on each page.
+    window.music_toggle().change_state(&true.to_variant());
+    widgets.btn_start.emit_clicked();
+    window.music_toggle().change_state(&false.to_variant());
+    assert!(widgets.music_muted(), "the game did not mute");
+    let saved = std::fs::read_to_string(settings_path()).expect("the settings file exists");
+    assert!(
+        saved.contains("music = true") && saved.contains("game_music = false"),
+        "the page choices were not saved: {saved}"
+    );
+
+    // A relaunch keeps the page split: the start screen plays, the
+    // game stays muted.
+    let relaunched = MillionaireQuizWindow::new(app);
+    assert!(
+        !relaunched.widgets().music_muted(),
+        "the start screen's music did not come back"
+    );
+    relaunched.widgets().btn_start.emit_clicked();
+    assert!(
+        relaunched.widgets().music_muted(),
+        "the game did not keep its mute"
     );
 
     // Restore the shared settings file for the next scenarios.
@@ -2516,9 +2558,9 @@ fn call_and_audience_lifelines_show_their_text(app: &adw::Application) {
 /// properly after EOS), and the stream state still reports `playing`,
 /// so the fix is only observable through the stream identity.
 fn each_play_builds_a_fresh_media_stream(app: &adw::Application) {
-    // The music section below needs the saved-on preference, so a
-    // new game restarts the track.
-    write_settings("currency = \"GBP\"\nmusic = true\n");
+    // The music section below needs the saved-on game preference, so
+    // a new game restarts the track.
+    write_settings("currency = \"GBP\"\nmusic = true\ngame_music = true\n");
     let window = started_game(app);
     let widgets = window.widgets();
 

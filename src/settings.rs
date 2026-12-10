@@ -1,7 +1,7 @@
 //! The persisted user settings: the display currency and the sound
 //! switches. Stored as TOML in the XDG config dir; a missing or
-//! invalid file falls back to dollars, the effects on and the music
-//! unpicked (it plays on the welcome screen only).
+//! invalid file falls back to dollars, the effects on, the start
+//! screen's music on and the game's music off.
 
 use gtk::glib;
 use serde::{Deserialize, Serialize};
@@ -76,20 +76,23 @@ impl Currency {
         swapped
     }
 }
-
 /// The persisted settings. Missing fields keep their defaults, so
 /// older files stay readable.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Settings {
     #[serde(default)]
     pub currency: Currency,
-    /// Whether the background music plays, once the user picks a
-    /// preference. `None` (never picked) keeps the music on the
-    /// welcome screen only: starting a game mutes it until the user
-    /// turns it on there. A file written by an older version carries
-    /// a plain boolean, which becomes the picked preference.
+    /// Whether the start screen plays the music, once the user picks
+    /// a preference. `None` (never picked) keeps it on. A file
+    /// written by an older version carries a plain boolean, which
+    /// becomes the start screen's preference.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub music: Option<bool>,
+    /// Whether the game plays the music, once the user picks a
+    /// preference. `None` (never picked) keeps it off: the start
+    /// screen's music ends when the game begins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game_music: Option<bool>,
     /// Whether the answer click, lifeline tap and button clicks play.
     #[serde(default = "enabled_by_default")]
     pub effects: bool,
@@ -103,11 +106,13 @@ fn enabled_by_default() -> bool {
 
 impl Default for Settings {
     /// The fallbacks for a missing or invalid file: dollars, the
-    /// effects on and the music unpicked (welcome screen only).
+    /// effects on, the start screen's music on and the game's music
+    /// unpicked (off).
     fn default() -> Self {
         Settings {
             currency: Currency::default(),
             music: None,
+            game_music: None,
             effects: true,
         }
     }
@@ -252,7 +257,12 @@ mod tests {
         assert_eq!(
             Settings::default().music,
             None,
-            "the music starts unpicked"
+            "the start screen's music starts unpicked"
+        );
+        assert_eq!(
+            Settings::default().game_music,
+            None,
+            "the game's music starts unpicked"
         );
         assert!(Settings::default().effects, "the effects start on");
     }
@@ -263,6 +273,7 @@ mod tests {
         let settings = Settings {
             currency: Currency::Eur,
             music: Some(false),
+            game_music: Some(true),
             effects: true,
         };
         settings.save_to(&path).expect("saving the settings failed");
@@ -326,7 +337,7 @@ mod tests {
         std::fs::write(&path, "currency = \"GBP\"").expect("writing the scratch file failed");
         let settings = Settings::load_from(&path).expect("loading the settings failed");
         assert!(
-            settings.music.is_none() && settings.effects,
+            settings.music.is_none() && settings.game_music.is_none() && settings.effects,
             "an older file keeps the music unpicked and the effects on"
         );
         let _ = std::fs::remove_file(&path);
@@ -337,7 +348,7 @@ mod tests {
         let path = scratch("sound-off");
         std::fs::write(
             &path,
-            "currency = \"EUR\"\nmusic = false\neffects = false\n",
+            "currency = \"EUR\"\nmusic = false\ngame_music = false\neffects = false\n",
         )
         .expect("writing the scratch file failed");
         assert_eq!(
@@ -345,6 +356,7 @@ mod tests {
             Ok(Settings {
                 currency: Currency::Eur,
                 music: Some(false),
+                game_music: Some(false),
                 effects: false,
             })
         );

@@ -574,10 +574,9 @@ impl Widgets {
     fn main_menu() -> gtk::gio::Menu {
         let menu = gtk::gio::Menu::new();
         menu.append(Some("How to Play"), Some("win.how-to-play"));
-        // The stateful actions render as check items: ticked while
-        // the music or the effects play.
-        menu.append(Some("Music"), Some("win.toggle-music"));
-        menu.append(Some("Effects"), Some("win.toggle-effects"));
+        // The sound switches live in the Settings panel the action
+        // opens (see `window.rs::open_settings_panel`).
+        menu.append(Some("Settings"), Some("win.settings"));
         menu.append(Some("Project repository"), Some("win.project-repository"));
         menu.append(Some("About Millionaire Quiz"), Some("app.about"));
         menu.append(Some("Quit"), Some("app.quit"));
