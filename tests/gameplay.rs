@@ -147,11 +147,6 @@ fn gameplay_scenarios() {
     run_scenario(&app, "last_correct_answer_wins", last_correct_answer_wins);
     run_scenario(
         &app,
-        "correct_answers_and_wins_play_the_celebration",
-        correct_answers_and_wins_play_the_celebration,
-    );
-    run_scenario(
-        &app,
         "wrong_answers_play_the_lose_trumpet",
         wrong_answers_play_the_lose_trumpet,
     );
@@ -159,6 +154,11 @@ fn gameplay_scenarios() {
         &app,
         "the_red_clock_plays_the_time_warning",
         the_red_clock_plays_the_time_warning,
+    );
+    run_scenario(
+        &app,
+        "correct_answers_and_wins_play_the_celebration",
+        correct_answers_and_wins_play_the_celebration,
     );
     run_scenario(
         &app,
@@ -179,6 +179,11 @@ fn gameplay_scenarios() {
         &app,
         "the_settings_panel_pauses_the_clock",
         the_settings_panel_pauses_the_clock,
+    );
+    run_scenario(
+        &app,
+        "the_settings_panel_switches_drive_the_preferences",
+        the_settings_panel_switches_drive_the_preferences,
     );
     run_scenario(
         &app,
@@ -2072,6 +2077,11 @@ fn correct_answers_and_wins_play_the_celebration(app: &adw::Application) {
         );
     }
 
+    // Let the confetti animate for a beat: its tick and draw paths
+    // only run while the window is presented.
+    window.present();
+    let _ = wait_until(Instant::now() + Duration::from_millis(700), || false);
+
     // Play Again stops the celebration for the next game.
     widgets.won.play_again.emit_clicked();
     assert!(
@@ -2083,6 +2093,11 @@ fn correct_answers_and_wins_play_the_celebration(app: &adw::Application) {
         0,
         "the confetti pieces survived the restart"
     );
+
+    // The window was presented for the confetti tick; close it so
+    // the next scenario's presented window cannot be occluded by
+    // this one.
+    window.close();
 }
 
 /// The lose trumpet: a wrong answer plays the sting when the verdict
@@ -2093,7 +2108,9 @@ fn wrong_answers_play_the_lose_trumpet(app: &adw::Application) {
     let widgets = window.widgets();
 
     let correct = window.state().borrow().game_questions()[0].correct_index();
-    let wrong = (0..4).find(|index| *index != correct).expect("four answers");
+    let wrong = (0..4)
+        .find(|index| *index != correct)
+        .expect("four answers");
     let before = widgets.wrong_answer_sound();
     window.reveal_verdict(wrong);
     assert_ne!(
@@ -2131,7 +2148,8 @@ fn the_red_clock_plays_the_time_warning(app: &adw::Application) {
     // The ticks only run on a presented window.
     window.present();
     assert!(
-        wait_until(Instant::now() + Duration::from_secs(5), || window.width() > 0),
+        wait_until(Instant::now() + Duration::from_secs(5), || window.width()
+            > 0),
         "window was not allocated"
     );
 
@@ -2140,7 +2158,9 @@ fn the_red_clock_plays_the_time_warning(app: &adw::Application) {
     // allow the full 10s.
     let before_warning = widgets.timeout_warning_sound();
     assert!(
-        wait_until(Instant::now() + Duration::from_secs(15), || widgets.timer.low()),
+        wait_until(Instant::now() + Duration::from_secs(15), || widgets
+            .timer
+            .low()),
         "the clock did not reach the red state"
     );
     assert_ne!(
@@ -2357,6 +2377,37 @@ fn the_settings_panel_pauses_the_clock(app: &adw::Application) {
     window.on_wrong_answer();
     window.set_settings_open(true);
     window.set_settings_open(false);
+}
+
+/// The Settings panel's switches drive the same saved preferences
+/// the menu used to: flipping a switch records its page.
+fn the_settings_panel_switches_drive_the_preferences(app: &adw::Application) {
+    let window = MillionaireQuizWindow::new(app);
+    let (menu_music, game_music, effects) = window.settings_switches();
+
+    // Opening the panel builds it and refreshes the switches from
+    // the saved state.
+    let _ = gtk::prelude::WidgetExt::activate_action(&window, "win.settings", None);
+    assert!(menu_music.is_active(), "the start screen's music starts on");
+    assert!(!game_music.is_active(), "the game's music starts off");
+    assert!(effects.is_active(), "the effects start on");
+
+    menu_music.set_active(false);
+    game_music.set_active(true);
+    effects.set_active(false);
+    assert_eq!(window.music_preference(), Some(false));
+    assert_eq!(window.game_music_preference(), Some(true));
+    assert!(!window.effects_enabled());
+    let saved = std::fs::read_to_string(settings_path()).expect("the settings file exists");
+    assert!(
+        saved.contains("music = false")
+            && saved.contains("game_music = true")
+            && saved.contains("effects = false"),
+        "the panel switches were not saved: {saved}"
+    );
+
+    // Restore the shared settings file for the next scenarios.
+    write_settings(GBP_SETTINGS);
 }
 
 /// A muted game skips the applause waits: the green flash still

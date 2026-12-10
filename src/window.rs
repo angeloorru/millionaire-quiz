@@ -349,20 +349,14 @@ impl MillionaireQuizWindow {
             let game_music = adw::SwitchRow::builder()
                 .title("Music during the game")
                 .build();
-            let effects = adw::SwitchRow::builder()
-                .title("Sound effects")
-                .build();
-            let group = adw::PreferencesGroup::builder()
-                .title("Sound")
-                .build();
+            let effects = adw::SwitchRow::builder().title("Sound effects").build();
+            let group = adw::PreferencesGroup::builder().title("Sound").build();
             group.add(&menu_music);
             group.add(&game_music);
             group.add(&effects);
             let page = adw::PreferencesPage::new();
             page.add(&group);
-            let dialog = adw::PreferencesDialog::builder()
-                .title("Settings")
-                .build();
+            let dialog = adw::PreferencesDialog::builder().title("Settings").build();
             dialog.add(&page);
             // Closing the panel resumes the frozen clock.
             let window_close = self.downgrade();
@@ -398,6 +392,20 @@ impl MillionaireQuizWindow {
                 effects,
             }
         })
+    }
+
+    /// The Settings panel's switches, for the tests: the dialog
+    /// itself cannot be driven headlessly, but flipping a switch
+    /// runs the same handler the user's click runs. Public
+    /// (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub fn settings_switches(&self) -> (adw::SwitchRow, adw::SwitchRow, adw::SwitchRow) {
+        let panel = self.settings_panel();
+        (
+            panel.menu_music.clone(),
+            panel.game_music.clone(),
+            panel.effects.clone(),
+        )
     }
 
     /// Like `set_music_enabled`, for the answer click, the lifeline

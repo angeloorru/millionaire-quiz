@@ -24,10 +24,10 @@ const RECYCLE_MARGIN: f64 = 60.0;
 /// cream.
 const COLORS: [gtk::gdk::RGBA; 6] = [
     gtk::gdk::RGBA::new(246.0 / 255.0, 211.0 / 255.0, 101.0 / 255.0, 1.0), // #f6d365
-    gtk::gdk::RGBA::new(212.0 / 255.0, 160.0 / 255.0, 23.0 / 255.0, 1.0), // #d4a017
-    gtk::gdk::RGBA::new(1.0, 233.0 / 255.0, 168.0 / 255.0, 1.0), // #ffe9a8
-    gtk::gdk::RGBA::new(74.0 / 255.0, 163.0 / 255.0, 232.0 / 255.0, 1.0), // #4aa3e8
-    gtk::gdk::RGBA::new(184.0 / 255.0, 226.0 / 255.0, 1.0, 1.0), // #b8e2ff
+    gtk::gdk::RGBA::new(212.0 / 255.0, 160.0 / 255.0, 23.0 / 255.0, 1.0),  // #d4a017
+    gtk::gdk::RGBA::new(1.0, 233.0 / 255.0, 168.0 / 255.0, 1.0),           // #ffe9a8
+    gtk::gdk::RGBA::new(74.0 / 255.0, 163.0 / 255.0, 232.0 / 255.0, 1.0),  // #4aa3e8
+    gtk::gdk::RGBA::new(184.0 / 255.0, 226.0 / 255.0, 1.0, 1.0),           // #b8e2ff
     gtk::gdk::RGBA::new(253.0 / 255.0, 246.0 / 255.0, 227.0 / 255.0, 1.0), // #fdf6e3
 ];
 
@@ -166,8 +166,7 @@ impl Confetti {
                 x: next_random(&imp.rng) as f64 / u32::MAX as f64,
                 y: -40.0 - next_random(&imp.rng) as f64 / u32::MAX as f64 * 200.0,
                 speed: 120.0 + next_random(&imp.rng) as f64 / u32::MAX as f64 * 140.0,
-                sway_phase: next_random(&imp.rng) as f64 / u32::MAX as f64
-                    * std::f64::consts::TAU,
+                sway_phase: next_random(&imp.rng) as f64 / u32::MAX as f64 * std::f64::consts::TAU,
                 angle: 0.0,
                 spin: (next_random(&imp.rng) as f64 / u32::MAX as f64 - 0.5) * 10.0,
                 size: 7.0 + next_random(&imp.rng) as f64 / u32::MAX as f64 * 6.0,
