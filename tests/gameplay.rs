@@ -467,7 +467,7 @@ fn the_board_controls_are_keyboard_focusable(app: &adw::Application) {
     let correct = window.state().borrow().game_questions()[0].correct_index();
     window.on_answer(correct);
     assert!(
-        wait_until(Instant::now() + Duration::from_secs(6), || {
+        wait_until(Instant::now() + Duration::from_secs(10), || {
             window.state().borrow().current_question() == 1 && first_answer_focused()
         }),
         "the next question did not focus its first answer"
@@ -825,7 +825,7 @@ fn welcome_screen_shows_before_start(app: &adw::Application) {
 }
 
 /// The full answer flow with the real timers: click an answer, wait
-/// through the 1500ms pulse and the 1000ms verdict delays, and check
+/// through the 1500ms pulse and the 2000ms applause delays, and check
 /// the game advanced on its own.
 fn answer_flow_runs_with_real_timers(app: &adw::Application) {
     let window = started_game(app);
@@ -839,7 +839,7 @@ fn answer_flow_runs_with_real_timers(app: &adw::Application) {
 
     let advanced = || window.state().borrow().current_question() == 1;
     assert!(
-        wait_until(Instant::now() + Duration::from_secs(6), advanced),
+        wait_until(Instant::now() + Duration::from_secs(10), advanced),
         "game did not advance to question 2 within the timer delays"
     );
 
@@ -1109,7 +1109,7 @@ fn a_verdict_pending_during_how_to_play_resolves_after_continue(app: &adw::Appli
 
     let advanced = || window.state().borrow().current_question() == 1;
     assert!(
-        wait_until(Instant::now() + Duration::from_secs(6), advanced),
+        wait_until(Instant::now() + Duration::from_secs(10), advanced),
         "the verdict did not resolve after Continue"
     );
     assert_eq!(
@@ -2007,6 +2007,15 @@ fn correct_answers_and_wins_play_the_celebration(app: &adw::Application) {
         );
     }
 
+    // The applause ends the moment the next question starts.
+    let playing_done = widgets.well_done_sound();
+    window.on_correct_answer();
+    assert_ne!(
+        playing_done,
+        widgets.well_done_sound(),
+        "the applause must stop with the next question"
+    );
+
     // End this game now: `lose` cancels the pending verdict timer, so
     // it cannot fire into the win below.
     window.on_wrong_answer();
@@ -2470,7 +2479,7 @@ fn walking_away_after_an_answered_question_is_safe(app: &adw::Application) {
     widgets.answer_buttons[correct].emit_clicked();
     let advanced = || window.state().borrow().current_question() == 1;
     assert!(
-        wait_until(Instant::now() + Duration::from_secs(6), advanced),
+        wait_until(Instant::now() + Duration::from_secs(10), advanced),
         "game did not advance within the timer delays"
     );
 

@@ -324,6 +324,9 @@ impl MillionaireQuizWindow {
 
     fn show_current_question(&self) {
         let widgets = self.widgets();
+        // The applause of the previous answer ends with it: the next
+        // question starts in silence apart from the music.
+        widgets.well_done_sound.stop();
         let state = self.state().borrow();
         let current = state.current_question();
         let question = &state.game_questions()[current];
@@ -386,6 +389,8 @@ impl MillionaireQuizWindow {
             return;
         }
         state.lock();
+        let correct = state.game_questions()[state.current_question()].correct_index() == index;
+        let last = state.is_last_question();
         drop(state);
 
         let widgets = self.widgets();
@@ -393,6 +398,12 @@ impl MillionaireQuizWindow {
         widgets.timer.stop();
         widgets.answer_buttons[index].add_css_class("btn-answer-pulse");
         widgets.answer_sound.play();
+        // The well-done applause fires the moment the verdict turns
+        // green: prepare its pipeline during the pulse wait so the
+        // first audible sample lands with the reveal.
+        if correct && !last {
+            widgets.well_done_sound.prepare();
+        }
 
         self.after(1500, move |window| window.reveal_verdict(index));
     }
@@ -409,11 +420,13 @@ impl MillionaireQuizWindow {
         if is_correct {
             button.add_css_class(CORRECT_CLASSES[index]);
             // The crowd cheer covers the final correct answer, so the
-            // well-done applause only plays mid-ladder.
+            // well-done applause only plays mid-ladder. The applause
+            // is four seconds long: the next question waits two, so
+            // the effect lands and the game keeps moving.
             if !state.is_last_question() {
                 widgets.well_done_sound.play();
             }
-            self.after(1000, |window| window.on_correct_answer());
+            self.after(2000, |window| window.on_correct_answer());
         } else {
             button.add_css_class(INCORRECT_CLASSES[index]);
             widgets.wrong_answer_sound.play();
