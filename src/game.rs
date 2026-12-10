@@ -421,12 +421,13 @@ impl MillionaireQuizWindow {
             button.add_css_class(CORRECT_CLASSES[index]);
             // The crowd cheer covers the final correct answer, so the
             // well-done applause only plays mid-ladder. The applause
-            // is four seconds long: the next question waits two, so
-            // the effect lands and the game keeps moving.
+            // clip is 2.2s with a fade-out baked into its tail: the
+            // next question waits it out and the stop lands on the
+            // clip's own silence.
             if !state.is_last_question() {
                 widgets.well_done_sound.play();
             }
-            self.after(2000, |window| window.on_correct_answer());
+            self.after(2200, |window| window.on_correct_answer());
         } else {
             button.add_css_class(INCORRECT_CLASSES[index]);
             widgets.wrong_answer_sound.play();

@@ -7,6 +7,7 @@ No attribution required; free for any use, including commercial.
 
 - wellDone.ogg          "Well Done" by qubodup (OpenGameArt)
                         https://opengameart.org/content/well-done
+                        (trimmed to 2.2s with a fade-out on the tail)
 - winCrowdCheering.ogg  "cheering and clapping crowd 1" by AlaskaRobotics (Freesound)
                         https://freesound.org/people/AlaskaRobotics/sounds/221568/
                         (converted to Ogg Vorbis for the game)

@@ -825,7 +825,7 @@ fn welcome_screen_shows_before_start(app: &adw::Application) {
 }
 
 /// The full answer flow with the real timers: click an answer, wait
-/// through the 1500ms pulse and the 2000ms applause delays, and check
+/// through the 1500ms pulse and the 2200ms applause delays, and check
 /// the game advanced on its own.
 fn answer_flow_runs_with_real_timers(app: &adw::Application) {
     let window = started_game(app);
