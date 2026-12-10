@@ -391,7 +391,7 @@ lifeline_call_answer = "I've seen eagle on coins."
 lifeline_audience_answer = "The audience has voted: A: 90% B: 6% C: 3% D: 1%"
 
 [[questions]]
-question = "Which of these is a solid food made from milk?"
+question = "Which of these is food made from milk?"
 answers = ["Cheddar", "Milk", "Water", "Oil"]
 correct_answer = "A"
 lifeline_fifty_fifty_hide = ["B", "C"]
