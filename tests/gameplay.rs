@@ -182,6 +182,11 @@ fn gameplay_scenarios() {
     );
     run_scenario(
         &app,
+        "a_muted_game_skips_the_applause_waits",
+        a_muted_game_skips_the_applause_waits,
+    );
+    run_scenario(
+        &app,
         "ladder_lists_the_fifteen_rungs_with_the_show_prizes",
         ladder_lists_the_fifteen_rungs_with_the_show_prizes,
     );
@@ -2352,6 +2357,29 @@ fn the_settings_panel_pauses_the_clock(app: &adw::Application) {
     window.on_wrong_answer();
     window.set_settings_open(true);
     window.set_settings_open(false);
+}
+
+/// A muted game skips the applause waits: the green flash still
+/// gets a short beat, then the game moves on (the unmuted waits
+/// would not fit the deadline).
+fn a_muted_game_skips_the_applause_waits(app: &adw::Application) {
+    write_settings("currency = \"GBP\"\neffects = false\n");
+    let window = started_game(app);
+    let widgets = window.widgets();
+    assert!(widgets.effects_muted(), "the effects must start muted");
+
+    let correct = window.state().borrow().game_questions()[0].correct_index();
+    widgets.answer_buttons[correct].emit_clicked();
+    let start = Instant::now();
+    assert!(
+        wait_until(start + Duration::from_secs(3), || {
+            window.state().borrow().current_question() == 1
+        }),
+        "the muted game did not advance within the short beat"
+    );
+
+    // Restore the shared settings file for the next scenarios.
+    write_settings(GBP_SETTINGS);
 }
 
 /// The game plays the full 15-rung show ladder, milestones included:

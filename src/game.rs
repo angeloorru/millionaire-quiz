@@ -448,14 +448,23 @@ impl MillionaireQuizWindow {
             // earns the full four-second applause; anything else the
             // 2.2s clip with its baked fade-out. The next question
             // waits the clip out, so the stop lands on silence.
+            //
+            // The waits only bind while the effects play: a muted
+            // game keeps a short beat instead, so the green flash
+            // still registers but the game moves on.
+            let (short_delay, full_delay) = if self.effects_enabled() {
+                (2200, 4000)
+            } else {
+                (800, 800)
+            };
             let delay = if state.is_last_question() {
-                2200
+                short_delay
             } else if state.game_questions()[state.current_question()].milestone {
                 widgets.well_done_full_sound.play();
-                4000
+                full_delay
             } else {
                 widgets.well_done_sound.play();
-                2200
+                short_delay
             };
             self.after(delay, |window| window.on_correct_answer());
         } else {
