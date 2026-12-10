@@ -16,7 +16,7 @@ env:
 jobs:
   test:
     name: Format, lint and test
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
 
@@ -29,7 +29,10 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Install GTK dependencies
+        # The runner image ships a Microsoft apt source that can break
+        # apt-get update; nothing here needs it, so drop it first.
         run: |
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* || true
           sudo apt-get update
           sudo apt-get install -y libgtk-4-dev libadwaita-1-dev xvfb dbus gdb
 
@@ -48,7 +51,7 @@ jobs:
 
   coverage:
     name: Test coverage
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
 
@@ -64,7 +67,10 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Install GTK dependencies
+        # The runner image ships a Microsoft apt source that can break
+        # apt-get update; nothing here needs it, so drop it first.
         run: |
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* || true
           sudo apt-get update
           sudo apt-get install -y libgtk-4-dev libadwaita-1-dev xvfb dbus
 

@@ -26,12 +26,15 @@ permissions:
 jobs:
   flatpak:
     name: Build flatpak bundle
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
 
       - name: Install flatpak and flatpak-builder
+        # The runner image ships a Microsoft apt source that can break
+        # apt-get update; nothing here needs it, so drop it first.
         run: |
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* || true
           sudo apt-get update
           sudo apt-get install -y flatpak flatpak-builder
 
@@ -74,7 +77,7 @@ jobs:
 
   pacman:
     name: Build pacman package
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     # The signing key lives in the release environment, whose required
     # reviewer must approve every run before the key is unlocked.
     environment: release
@@ -130,7 +133,7 @@ jobs:
   repo:
     name: Build and sign pacman repository
     needs: [pacman]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     environment: release
     env:
       GPG_SIGNING_KEY: ${{ secrets.GPG_SIGNING_KEY }}
@@ -147,7 +150,10 @@ jobs:
       # the same x86_64/ directory as the packages, the same layout
       # Arch's own mirrors use.
       - name: Build and sign repository database
+        # The runner image ships a Microsoft apt source that can break
+        # apt-get update; nothing here needs it, so drop it first.
         run: |
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* || true
           sudo apt-get update
           # repo-add from pacman-package-manager needs bsdtar.
           sudo apt-get install -y gnupg libarchive-tools pacman-package-manager
@@ -182,7 +188,7 @@ jobs:
   pages:
     name: Deploy pacman repository to Pages
     needs: [repo]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       pages: write
       id-token: write
@@ -202,7 +208,7 @@ jobs:
     name: Publish release
     if: startsWith(github.ref, 'refs/tags/')
     needs: [flatpak, pacman]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     # The default GITHUB_TOKEN cannot create releases without this.
     permissions:
       contents: write

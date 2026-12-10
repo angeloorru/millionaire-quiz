@@ -21,12 +21,15 @@ permissions:
 jobs:
   flatpak:
     name: Flatpak build and lint
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
 
       - name: Install flatpak and flatpak-builder
+        # The runner image ships a Microsoft apt source that can break
+        # apt-get update; nothing here needs it, so drop it first.
         run: |
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* || true
           sudo apt-get update
           sudo apt-get install -y flatpak flatpak-builder
 
