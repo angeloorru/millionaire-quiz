@@ -147,6 +147,51 @@ fn gameplay_scenarios() {
     run_scenario(&app, "last_correct_answer_wins", last_correct_answer_wins);
     run_scenario(
         &app,
+        "wrong_answers_play_the_lose_trumpet",
+        wrong_answers_play_the_lose_trumpet,
+    );
+    run_scenario(
+        &app,
+        "the_red_clock_plays_the_time_warning",
+        the_red_clock_plays_the_time_warning,
+    );
+    run_scenario(
+        &app,
+        "correct_answers_and_wins_play_the_celebration",
+        correct_answers_and_wins_play_the_celebration,
+    );
+    run_scenario(
+        &app,
+        "the_unsaved_music_preference_plays_the_welcome_only",
+        the_unsaved_music_preference_plays_the_welcome_only,
+    );
+    run_scenario(
+        &app,
+        "the_music_switches_persist_per_page",
+        the_music_switches_persist_per_page,
+    );
+    run_scenario(
+        &app,
+        "safe_havens_play_the_full_applause",
+        safe_havens_play_the_full_applause,
+    );
+    run_scenario(
+        &app,
+        "the_settings_panel_pauses_the_clock",
+        the_settings_panel_pauses_the_clock,
+    );
+    run_scenario(
+        &app,
+        "the_settings_panel_switches_drive_the_preferences",
+        the_settings_panel_switches_drive_the_preferences,
+    );
+    run_scenario(
+        &app,
+        "a_muted_game_skips_the_applause_waits",
+        a_muted_game_skips_the_applause_waits,
+    );
+    run_scenario(
+        &app,
         "ladder_lists_the_fifteen_rungs_with_the_show_prizes",
         ladder_lists_the_fifteen_rungs_with_the_show_prizes,
     );
@@ -442,7 +487,7 @@ fn the_board_controls_are_keyboard_focusable(app: &adw::Application) {
     let correct = window.state().borrow().game_questions()[0].correct_index();
     window.on_answer(correct);
     assert!(
-        wait_until(Instant::now() + Duration::from_secs(6), || {
+        wait_until(Instant::now() + Duration::from_secs(10), || {
             window.state().borrow().current_question() == 1 && first_answer_focused()
         }),
         "the next question did not focus its first answer"
@@ -800,7 +845,7 @@ fn welcome_screen_shows_before_start(app: &adw::Application) {
 }
 
 /// The full answer flow with the real timers: click an answer, wait
-/// through the 1500ms pulse and the 1000ms verdict delays, and check
+/// through the 1500ms pulse and the 2200ms applause delays, and check
 /// the game advanced on its own.
 fn answer_flow_runs_with_real_timers(app: &adw::Application) {
     let window = started_game(app);
@@ -814,7 +859,7 @@ fn answer_flow_runs_with_real_timers(app: &adw::Application) {
 
     let advanced = || window.state().borrow().current_question() == 1;
     assert!(
-        wait_until(Instant::now() + Duration::from_secs(6), advanced),
+        wait_until(Instant::now() + Duration::from_secs(10), advanced),
         "game did not advance to question 2 within the timer delays"
     );
 
@@ -886,6 +931,11 @@ fn activate_sets_up_the_game(app: &adw::Application) {
         "style.css",
         "sounds/click-a.ogg",
         "sounds/tap-b.ogg",
+        "sounds/wellDone.ogg",
+        "sounds/wellDone-full.ogg",
+        "sounds/winCrowdCheering.ogg",
+        "sounds/losetrumpet.ogg",
+        "sounds/timeout.ogg",
         "questions.toml",
     ] {
         let data = gtk::gio::resources_lookup_data(
@@ -1080,7 +1130,7 @@ fn a_verdict_pending_during_how_to_play_resolves_after_continue(app: &adw::Appli
 
     let advanced = || window.state().borrow().current_question() == 1;
     assert!(
-        wait_until(Instant::now() + Duration::from_secs(6), advanced),
+        wait_until(Instant::now() + Duration::from_secs(10), advanced),
         "the verdict did not resolve after Continue"
     );
     assert_eq!(
@@ -1462,11 +1512,12 @@ fn music_toggle_mutes_the_music_on_the_welcome_screen_and_in_the_game(app: &adw:
 }
 
 /// The burger menu's Effects toggle mutes the answer click, the
-/// lifeline tap and the button clicks - and only them: the music
-/// keeps playing. Like the Music toggle it works on the welcome
-/// screen and while a game runs, it is insensitive after the game
-/// ends, and unmuting must not replay a click that was swallowed
-/// while muted. The choice is saved for the next launch.
+/// lifeline tap, the button clicks, the well-done applause, the lose
+/// trumpet and the win cheer - and only them: the music keeps
+/// playing. Like the Music toggle it works on the welcome screen and
+/// while a game runs, it is insensitive after the game ends, and
+/// unmuting must not replay a click that was swallowed while muted.
+/// The choice is saved for the next launch.
 fn effects_toggle_mutes_only_the_effects(app: &adw::Application) {
     // On the welcome screen the toggle is live.
     let window = MillionaireQuizWindow::new(app);
@@ -1952,6 +2003,436 @@ fn last_correct_answer_wins(app: &adw::Application) {
     );
 }
 
+/// The celebration: a correct answer mid-ladder plays the well-done
+/// applause, and winning plays the crowd cheer and drops the confetti
+/// behind the won screen. The final correct answer skips the
+/// well-done clip, so the applause and the cheer never overlap.
+fn correct_answers_and_wins_play_the_celebration(app: &adw::Application) {
+    let window = started_game(app);
+    let widgets = window.widgets();
+
+    // A correct answer rebuilds the well-done stream: a fresh one on
+    // every play, like the other sounds.
+    let correct = window.state().borrow().game_questions()[0].correct_index();
+    let before = widgets.well_done_sound();
+    window.reveal_verdict(correct);
+    assert_ne!(
+        before,
+        widgets.well_done_sound(),
+        "a correct answer must play the well-done applause"
+    );
+    if !silent_run() {
+        assert!(
+            widgets.well_done_sound().is_playing(),
+            "the well-done applause did not play"
+        );
+    }
+
+    // The applause ends the moment the next question starts.
+    let playing_done = widgets.well_done_sound();
+    window.on_correct_answer();
+    assert_ne!(
+        playing_done,
+        widgets.well_done_sound(),
+        "the applause must stop with the next question"
+    );
+
+    // End this game now: `lose` cancels the pending verdict timer, so
+    // it cannot fire into the win below.
+    window.on_wrong_answer();
+    widgets.lost.play_again.emit_clicked();
+
+    // On the last question the cheer replaces the applause, and the
+    // confetti starts behind the won panel.
+    let correct_last = {
+        let mut state = window.state().borrow_mut();
+        state.set_current_question(GAME_QUESTION_COUNT - 1);
+        state.lock();
+        state.game_questions()[GAME_QUESTION_COUNT - 1].correct_index()
+    };
+    let before_win = widgets.win_sound();
+    let before_done = widgets.well_done_sound();
+    window.reveal_verdict(correct_last);
+    assert_eq!(
+        before_done,
+        widgets.well_done_sound(),
+        "the final answer must skip the well-done applause"
+    );
+    window.on_correct_answer();
+    assert_eq!(window.state().borrow().phase(), Phase::Won);
+    assert_ne!(
+        before_win,
+        widgets.win_sound(),
+        "winning must play the crowd cheer"
+    );
+    assert!(widgets.confetti.running(), "the confetti did not start");
+    assert!(
+        widgets.confetti.piece_count() > 0,
+        "the confetti has no pieces in the air"
+    );
+    if !silent_run() {
+        assert!(
+            widgets.win_sound().is_playing(),
+            "the crowd cheer did not play"
+        );
+    }
+
+    // Let the confetti animate for a beat: its tick and draw paths
+    // only run while the window is presented.
+    window.present();
+    let _ = wait_until(Instant::now() + Duration::from_millis(700), || false);
+
+    // Play Again stops the celebration for the next game.
+    widgets.won.play_again.emit_clicked();
+    assert!(
+        !widgets.confetti.running(),
+        "the confetti kept falling after the restart"
+    );
+    assert_eq!(
+        widgets.confetti.piece_count(),
+        0,
+        "the confetti pieces survived the restart"
+    );
+
+    // The window was presented for the confetti tick; close it so
+    // the next scenario's presented window cannot be occluded by
+    // this one.
+    window.close();
+}
+
+/// The lose trumpet: a wrong answer plays the sting when the verdict
+/// lands, and a timeout shares it, since running out of time counts
+/// as a wrong answer.
+fn wrong_answers_play_the_lose_trumpet(app: &adw::Application) {
+    let window = started_game(app);
+    let widgets = window.widgets();
+
+    let correct = window.state().borrow().game_questions()[0].correct_index();
+    let wrong = (0..4)
+        .find(|index| *index != correct)
+        .expect("four answers");
+    let before = widgets.wrong_answer_sound();
+    window.reveal_verdict(wrong);
+    assert_ne!(
+        before,
+        widgets.wrong_answer_sound(),
+        "a wrong answer must play the lose trumpet"
+    );
+    if !silent_run() {
+        assert!(
+            widgets.wrong_answer_sound().is_playing(),
+            "the lose trumpet did not play"
+        );
+    }
+
+    // End the game now: the pending verdict timer must not fire into
+    // the timeout below.
+    window.on_wrong_answer();
+    widgets.lost.play_again.emit_clicked();
+
+    let before_timeout = widgets.wrong_answer_sound();
+    window.on_timeout();
+    assert_ne!(
+        before_timeout,
+        widgets.wrong_answer_sound(),
+        "a timeout must play the lose trumpet"
+    );
+}
+
+/// The red clock: entering the last third of the countdown plays the
+/// time-warning track, answering stops it, and when the clock runs
+/// out the warning stops and the lose trumpet follows it.
+fn the_red_clock_plays_the_time_warning(app: &adw::Application) {
+    let window = started_game(app);
+    let widgets = window.widgets();
+    // The ticks only run on a presented window.
+    window.present();
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), || window.width()
+            > 0),
+        "window was not allocated"
+    );
+
+    // The 15s clock turns red with 5s left, and it has been running
+    // since Start was pressed (before the window was presented), so
+    // allow the full 10s.
+    let before_warning = widgets.timeout_warning_sound();
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(15), || widgets
+            .timer
+            .low()),
+        "the clock did not reach the red state"
+    );
+    assert_ne!(
+        before_warning,
+        widgets.timeout_warning_sound(),
+        "the red clock must play the time warning"
+    );
+
+    // Answering locks the game and stops the warning.
+    let red_warning = widgets.timeout_warning_sound();
+    let correct = window.state().borrow().game_questions()[0].correct_index();
+    widgets.answer_buttons[correct].emit_clicked();
+    assert_ne!(
+        red_warning,
+        widgets.timeout_warning_sound(),
+        "answering must stop the time warning"
+    );
+
+    // End this game cleanly: the pending verdict timers cancel.
+    window.on_wrong_answer();
+    widgets.lost.play_again.emit_clicked();
+
+    // When the clock hits zero the lose trumpet follows. The timer's
+    // tick calls `on_timeout` at zero; driving it directly keeps the
+    // scenario off a second 15s frame-clock wait, which throttles
+    // when the window is occluded. (The warning stopping with the
+    // clock is the same `stop` path the answer above just pinned.)
+    let before_trumpet = widgets.wrong_answer_sound();
+    window.on_timeout();
+    assert_eq!(
+        window.state().borrow().phase(),
+        Phase::Lost,
+        "the timeout did not end the game"
+    );
+    assert_ne!(
+        before_trumpet,
+        widgets.wrong_answer_sound(),
+        "the timeout must play the lose trumpet"
+    );
+}
+
+/// The never-picked music preference: the welcome screen plays the
+/// music, starting a game mutes it, returning to the welcome screen
+/// brings it back, and the menu entry mirrors the page. Picking a
+/// preference records it and ends the welcome-only default.
+fn the_unsaved_music_preference_plays_the_welcome_only(app: &adw::Application) {
+    let window = MillionaireQuizWindow::new(app);
+    let widgets = window.widgets();
+    let toggle = window.music_toggle();
+    let toggle_state = || {
+        toggle
+            .state()
+            .expect("the action has a state")
+            .get::<bool>()
+            .expect("a boolean state")
+    };
+
+    assert!(!widgets.music_muted(), "the welcome music starts on");
+    assert!(toggle_state(), "the welcome toggle reads on");
+
+    widgets.btn_start.emit_clicked();
+    assert!(
+        widgets.music_muted(),
+        "the game must start with the music off"
+    );
+    assert!(!toggle_state(), "the in-game toggle reads off");
+
+    // From a finished game, the welcome screen brings the music back.
+    window.on_wrong_answer();
+    let _ = gtk::prelude::WidgetExt::activate_action(&window, "win.how-to-play", None);
+    assert!(!widgets.music_muted(), "the welcome music did not return");
+    assert!(toggle_state(), "the welcome toggle did not return");
+
+    // Picking a preference in the game records it for the game's
+    // page.
+    widgets.btn_start.emit_clicked();
+    toggle.change_state(&true.to_variant());
+    assert!(
+        !widgets.music_muted(),
+        "the in-game toggle did not start the music"
+    );
+    let saved = std::fs::read_to_string(settings_path()).expect("the settings file exists");
+    assert!(
+        saved.contains("game_music = true"),
+        "the in-game music choice was not saved: {saved}"
+    );
+
+    // Restore the shared settings file for the next scenarios.
+    write_settings(GBP_SETTINGS);
+}
+
+/// The start screen's and the game's music switches are separate
+/// saved preferences: music on the start screen and off in the game
+/// survives a relaunch, each page keeps its own choice, and a page
+/// only reacts to its own switch.
+fn the_music_switches_persist_per_page(app: &adw::Application) {
+    let window = MillionaireQuizWindow::new(app);
+    let widgets = window.widgets();
+
+    // Start screen on, game off, picked on each page.
+    window.music_toggle().change_state(&true.to_variant());
+    widgets.btn_start.emit_clicked();
+    window.music_toggle().change_state(&false.to_variant());
+    assert!(widgets.music_muted(), "the game did not mute");
+    let saved = std::fs::read_to_string(settings_path()).expect("the settings file exists");
+    assert!(
+        saved.contains("music = true") && saved.contains("game_music = false"),
+        "the page choices were not saved: {saved}"
+    );
+
+    // A relaunch keeps the page split: the start screen plays, the
+    // game stays muted.
+    let relaunched = MillionaireQuizWindow::new(app);
+    assert!(
+        !relaunched.widgets().music_muted(),
+        "the start screen's music did not come back"
+    );
+    relaunched.widgets().btn_start.emit_clicked();
+    assert!(
+        relaunched.widgets().music_muted(),
+        "the game did not keep its mute"
+    );
+
+    // Restore the shared settings file for the next scenarios.
+    write_settings(GBP_SETTINGS);
+}
+
+/// A cleared safe haven earns the full applause: the milestone
+/// questions play the original four-second clip instead of the short
+/// one, and the next question stops it like any other applause.
+fn safe_havens_play_the_full_applause(app: &adw::Application) {
+    let window = started_game(app);
+    let widgets = window.widgets();
+
+    let haven = {
+        let state = window.state().borrow();
+        state
+            .game_questions()
+            .iter()
+            .position(|question| question.milestone)
+            .expect("the bank has safe havens")
+    };
+    {
+        let mut state = window.state().borrow_mut();
+        state.set_current_question(haven);
+        state.lock();
+    }
+    let correct = window.state().borrow().game_questions()[haven].correct_index();
+
+    let short_before = widgets.well_done_sound();
+    let full_before = widgets.well_done_full_sound();
+    window.reveal_verdict(correct);
+    assert_ne!(
+        full_before,
+        widgets.well_done_full_sound(),
+        "a safe haven must play the full applause"
+    );
+    assert_eq!(
+        short_before,
+        widgets.well_done_sound(),
+        "the haven must skip the short applause"
+    );
+    if !silent_run() {
+        assert!(
+            widgets.well_done_full_sound().is_playing(),
+            "the full applause did not play"
+        );
+    }
+
+    // The next question stops the applause.
+    let playing_full = widgets.well_done_full_sound();
+    window.on_correct_answer();
+    assert_ne!(
+        playing_full,
+        widgets.well_done_full_sound(),
+        "the full applause must stop with the next question"
+    );
+
+    // End the game cleanly: the pending verdict timer cancels.
+    window.on_wrong_answer();
+}
+
+/// The Settings panel freezes the clock while it is open, like the
+/// How to Play suspension: the parked time survives the panel and
+/// the clock resumes when it closes.
+fn the_settings_panel_pauses_the_clock(app: &adw::Application) {
+    let window = started_game(app);
+    let widgets = window.widgets();
+
+    let before = widgets.timer.remaining().expect("the clock runs");
+    window.set_settings_open(true);
+    let parked = widgets
+        .timer
+        .remaining()
+        .expect("an open panel parks the clock");
+    assert!(
+        parked <= before,
+        "the clock advanced while the panel was open"
+    );
+    assert!(
+        widgets.timer.running(),
+        "the countdown is still active while parked"
+    );
+
+    window.set_settings_open(false);
+    let resumed = widgets.timer.remaining().expect("the clock resumes");
+    assert!(
+        resumed <= parked,
+        "the resumed clock jumped past the parked time"
+    );
+
+    // Outside the game the panel leaves the clock alone (no clock
+    // runs on the welcome screen).
+    window.on_wrong_answer();
+    window.set_settings_open(true);
+    window.set_settings_open(false);
+}
+
+/// The Settings panel's switches drive the same saved preferences
+/// the menu used to: flipping a switch records its page.
+fn the_settings_panel_switches_drive_the_preferences(app: &adw::Application) {
+    let window = MillionaireQuizWindow::new(app);
+    let (menu_music, game_music, effects) = window.settings_switches();
+
+    // Opening the panel builds it and refreshes the switches from
+    // the saved state.
+    let _ = gtk::prelude::WidgetExt::activate_action(&window, "win.settings", None);
+    assert!(menu_music.is_active(), "the start screen's music starts on");
+    assert!(!game_music.is_active(), "the game's music starts off");
+    assert!(effects.is_active(), "the effects start on");
+
+    menu_music.set_active(false);
+    game_music.set_active(true);
+    effects.set_active(false);
+    assert_eq!(window.music_preference(), Some(false));
+    assert_eq!(window.game_music_preference(), Some(true));
+    assert!(!window.effects_enabled());
+    let saved = std::fs::read_to_string(settings_path()).expect("the settings file exists");
+    assert!(
+        saved.contains("music = false")
+            && saved.contains("game_music = true")
+            && saved.contains("effects = false"),
+        "the panel switches were not saved: {saved}"
+    );
+
+    // Restore the shared settings file for the next scenarios.
+    write_settings(GBP_SETTINGS);
+}
+
+/// A muted game skips the applause waits: the green flash still
+/// gets a short beat, then the game moves on (the unmuted waits
+/// would not fit the deadline).
+fn a_muted_game_skips_the_applause_waits(app: &adw::Application) {
+    write_settings("currency = \"GBP\"\neffects = false\n");
+    let window = started_game(app);
+    let widgets = window.widgets();
+    assert!(widgets.effects_muted(), "the effects must start muted");
+
+    let correct = window.state().borrow().game_questions()[0].correct_index();
+    widgets.answer_buttons[correct].emit_clicked();
+    let start = Instant::now();
+    assert!(
+        wait_until(start + Duration::from_secs(3), || {
+            window.state().borrow().current_question() == 1
+        }),
+        "the muted game did not advance within the short beat"
+    );
+
+    // Restore the shared settings file for the next scenarios.
+    write_settings(GBP_SETTINGS);
+}
+
 /// The game plays the full 15-rung show ladder, milestones included:
 /// the ladder is the game's constant, so it reads the show's prizes
 /// top to bottom whatever order the questions play in.
@@ -2077,6 +2558,9 @@ fn walking_away_keeps_the_last_correct_prize(app: &adw::Application) {
         "the 50:50 tooltip is missing"
     );
 
+    // Walking away with winnings earns the full applause.
+    let trumpet_before = widgets.wrong_answer_sound();
+    let applause_before = widgets.well_done_full_sound();
     widgets.btn_walk_away.emit_clicked();
 
     assert_eq!(window.state().borrow().phase(), Phase::WalkedAway);
@@ -2087,6 +2571,16 @@ fn walking_away_keeps_the_last_correct_prize(app: &adw::Application) {
     assert_eq!(
         widgets.walked_away.message.text().as_str(),
         "You walk away with £200."
+    );
+    assert_ne!(
+        applause_before,
+        widgets.well_done_full_sound(),
+        "walking away with winnings must play the full applause"
+    );
+    assert_eq!(
+        trumpet_before,
+        widgets.wrong_answer_sound(),
+        "walking away with winnings must skip the lose trumpet"
     );
     assert!(
         window.state().borrow().is_locked(),
@@ -2119,13 +2613,28 @@ fn walking_away_keeps_the_last_correct_prize(app: &adw::Application) {
 /// Walking away before answering anything pays nothing.
 fn walking_away_on_the_first_question_pays_nothing(app: &adw::Application) {
     let window = started_game(app);
+    let widgets = window.widgets();
 
-    window.widgets().btn_walk_away.emit_clicked();
+    // Walking away empty-handed gets the lose trumpet, not the
+    // applause.
+    let trumpet_before = widgets.wrong_answer_sound();
+    let applause_before = widgets.well_done_full_sound();
+    widgets.btn_walk_away.emit_clicked();
 
     assert_eq!(window.state().borrow().phase(), Phase::WalkedAway);
     assert_eq!(
-        window.widgets().walked_away.message.text().as_str(),
+        widgets.walked_away.message.text().as_str(),
         "You walk away with £0."
+    );
+    assert_ne!(
+        trumpet_before,
+        widgets.wrong_answer_sound(),
+        "walking away with nothing must play the lose trumpet"
+    );
+    assert_eq!(
+        applause_before,
+        widgets.well_done_full_sound(),
+        "walking away with nothing must skip the applause"
     );
 }
 
@@ -2179,7 +2688,7 @@ fn walking_away_after_an_answered_question_is_safe(app: &adw::Application) {
     widgets.answer_buttons[correct].emit_clicked();
     let advanced = || window.state().borrow().current_question() == 1;
     assert!(
-        wait_until(Instant::now() + Duration::from_secs(6), advanced),
+        wait_until(Instant::now() + Duration::from_secs(10), advanced),
         "game did not advance within the timer delays"
     );
 
@@ -2267,6 +2776,9 @@ fn call_and_audience_lifelines_show_their_text(app: &adw::Application) {
 /// properly after EOS), and the stream state still reports `playing`,
 /// so the fix is only observable through the stream identity.
 fn each_play_builds_a_fresh_media_stream(app: &adw::Application) {
+    // The music section below needs the saved-on game preference, so
+    // a new game restarts the track.
+    write_settings("currency = \"GBP\"\nmusic = true\ngame_music = true\n");
     let window = started_game(app);
     let widgets = window.widgets();
 
@@ -2329,6 +2841,9 @@ fn each_play_builds_a_fresh_media_stream(app: &adw::Application) {
         widgets.music(),
         "starting a game did not restart the music"
     );
+
+    // Restore the shared settings file for the next scenarios.
+    write_settings(GBP_SETTINGS);
 }
 
 /// The money ladder highlights the rung of the current question and

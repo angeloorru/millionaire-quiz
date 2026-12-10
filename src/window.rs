@@ -16,7 +16,17 @@ pub use crate::board_layout::BoardLayout;
 pub use crate::game::{CORRECT_CLASSES, GameState, INCORRECT_CLASSES, Phase, time_limit};
 pub use crate::questions::answer_letter;
 pub use crate::settings::{Currency, Settings};
-pub use crate::widgets::{FeedbackKind, Widgets};
+pub use crate::widgets::{Confetti, FeedbackKind, Widgets};
+
+/// The Settings panel the burger menu opens: the sound switches as
+/// libadwaita rows, built on first open and refreshed from the saved
+/// state on every open.
+pub(crate) struct SettingsPanel {
+    dialog: adw::PreferencesDialog,
+    menu_music: adw::SwitchRow,
+    game_music: adw::SwitchRow,
+    effects: adw::SwitchRow,
+}
 
 mod imp {
     use super::*;
@@ -29,12 +39,19 @@ mod imp {
         /// settings file when the window is built and changed by the
         /// welcome screen's selector.
         pub currency: Cell<Currency>,
-        /// Whether the background music preference is on, loaded from
-        /// the settings file when the window is built.
-        pub music_enabled: Cell<bool>,
+        /// The saved start-screen music preference, loaded from the
+        /// settings file when the window is built. `None` means the
+        /// user never picked one: the start screen plays the music.
+        pub music_preference: Cell<Option<bool>>,
+        /// The saved in-game music preference. `None` (never picked)
+        /// keeps the game muted: the start screen's music ends when
+        /// the game begins.
+        pub game_music_preference: Cell<Option<bool>>,
         /// Whether the answer click, lifeline tap and button click
         /// preference is on.
         pub effects_enabled: Cell<bool>,
+        /// The Settings panel, built on the first open.
+        pub(crate) settings_panel: std::cell::OnceCell<SettingsPanel>,
         /// The window size the last font update was scheduled for.
         last_size: Cell<(i32, i32)>,
         /// The pending verdict timer (see `game.rs::after`), canceled
@@ -61,18 +78,26 @@ mod imp {
             // sounds from the moment the window is built.
             let settings = Settings::load();
             self.currency.set(settings.currency);
-            self.music_enabled.set(settings.music);
+            self.music_preference.set(settings.music);
+            self.game_music_preference.set(settings.game_music);
             self.effects_enabled.set(settings.effects);
             let widgets = Widgets::build(&obj);
             // A saved mute is applied before the first play, so a
-            // muted start never makes a sound.
-            if !settings.music {
-                widgets.music.set_muted(true);
+            // muted start never makes a sound. A never-picked
+            // start-screen preference stays audible: the window opens
+            // on the welcome screen, which plays it.
+            if let Some(music) = settings.music {
+                widgets.music.set_muted(!music);
             }
             if !settings.effects {
                 widgets.answer_sound.set_muted(true);
                 widgets.lifeline_sound.set_muted(true);
                 widgets.click_sound.set_muted(true);
+                widgets.well_done_sound.set_muted(true);
+                widgets.well_done_full_sound.set_muted(true);
+                widgets.win_sound.set_muted(true);
+                widgets.wrong_answer_sound.set_muted(true);
+                widgets.timeout_warning_sound.set_muted(true);
             }
             // The window opens on the welcome screen; the Start button
             // begins the game. The music starts right away.
@@ -166,16 +191,30 @@ impl MillionaireQuizWindow {
         });
         window.add_action(&repository);
 
-        // The burger menu's Music and Effects toggles: separate, so
-        // the background track and the click/tap sounds mute
-        // independently. The check items start from the saved
-        // preference, and both entries work on the welcome screen and
-        // while a game runs (see `set_phase`); on the end screens
-        // they are insensitive.
+        // The burger menu's Settings panel opens on this action. The
+        // sound toggles stay as window actions (the panel drives
+        // them, the tests read them): the music one follows the
+        // current page, the start screen's and the game's switches
+        // are separate saved preferences (see `set_phase`).
+        let settings_action = gtk::gio::SimpleAction::new("settings", None);
+        let settings_weak = window.downgrade();
+        settings_action.connect_activate(move |_, _| {
+            if let Some(window) = settings_weak.upgrade() {
+                window.open_settings_panel();
+            }
+        });
+        window.add_action(&settings_action);
+
+        // The Music and Effects toggle actions: separate, so the
+        // background track and the click/tap sounds mute
+        // independently. The Music entry follows the current page
+        // (start screen or game), and both work on the welcome
+        // screen and while a game runs (see `set_phase`); on the end
+        // screens they are insensitive.
         let toggle_music = Self::add_sound_toggle(
             &window,
             "toggle-music",
-            window.music_enabled(),
+            window.music_preference().unwrap_or(true),
             Self::set_music_enabled,
         );
         let toggle_effects = Self::add_sound_toggle(
@@ -248,22 +287,140 @@ impl MillionaireQuizWindow {
         self.save_settings();
     }
 
-    /// Turn the background music on or off and persist the choice.
-    /// A failed save only warns: the choice still applies for this
-    /// run.
+    /// Turn the background music on or off for the current page and
+    /// persist that page's choice. The start screen's and the game's
+    /// switches are separate saved preferences, so a page follows the
+    /// user's pick from then on. A failed save only warns: the choice
+    /// still applies for this run.
     pub(crate) fn set_music_enabled(&self, enabled: bool) {
-        self.imp().music_enabled.set(enabled);
-        self.widgets().music.set_muted(!enabled);
+        match self.state().borrow().phase() {
+            Phase::Welcome => self.set_menu_music(enabled),
+            Phase::Playing => self.set_game_music(enabled),
+            // The entry is insensitive on the end screens.
+            _ => {}
+        }
+    }
+
+    /// Set the start screen's music preference. While the welcome
+    /// screen is showing, the music follows right away.
+    fn set_menu_music(&self, enabled: bool) {
+        self.imp().music_preference.set(Some(enabled));
+        if self.state().borrow().phase() == Phase::Welcome {
+            self.widgets().music.set_muted(!enabled);
+            self.music_toggle().set_state(&enabled.to_variant());
+        }
         self.save_settings();
     }
 
+    /// Set the in-game music preference. While a game runs, the
+    /// music follows right away.
+    fn set_game_music(&self, enabled: bool) {
+        self.imp().game_music_preference.set(Some(enabled));
+        if self.state().borrow().phase() == Phase::Playing {
+            self.widgets().music.set_muted(!enabled);
+            self.music_toggle().set_state(&enabled.to_variant());
+        }
+        self.save_settings();
+    }
+
+    /// The burger menu's Settings entry: present the sound switch
+    /// panel, refreshed from the saved state. The game clock freezes
+    /// while the panel is open, like the How to Play suspension.
+    fn open_settings_panel(&self) {
+        self.set_settings_open(true);
+        let panel = self.settings_panel();
+        panel
+            .menu_music
+            .set_active(self.music_preference().unwrap_or(true));
+        panel
+            .game_music
+            .set_active(self.game_music_preference().unwrap_or(false));
+        panel.effects.set_active(self.effects_enabled());
+        panel.dialog.present(Some(self));
+    }
+
+    /// The Settings panel, built on first open: three switches
+    /// driving the same saved preferences the menu used to carry.
+    fn settings_panel(&self) -> &SettingsPanel {
+        self.imp().settings_panel.get_or_init(|| {
+            let menu_music = adw::SwitchRow::builder()
+                .title("Music on the start screen")
+                .build();
+            let game_music = adw::SwitchRow::builder()
+                .title("Music during the game")
+                .build();
+            let effects = adw::SwitchRow::builder().title("Sound effects").build();
+            let group = adw::PreferencesGroup::builder().title("Sound").build();
+            group.add(&menu_music);
+            group.add(&game_music);
+            group.add(&effects);
+            let page = adw::PreferencesPage::new();
+            page.add(&group);
+            let dialog = adw::PreferencesDialog::builder().title("Settings").build();
+            dialog.add(&page);
+            // Closing the panel resumes the frozen clock.
+            let window_close = self.downgrade();
+            dialog.connect_closed(move |_| {
+                if let Some(window) = window_close.upgrade() {
+                    window.set_settings_open(false);
+                }
+            });
+
+            let window_menu = self.downgrade();
+            menu_music.connect_active_notify(move |switch| {
+                if let Some(window) = window_menu.upgrade() {
+                    window.set_menu_music(switch.is_active());
+                }
+            });
+            let window_game = self.downgrade();
+            game_music.connect_active_notify(move |switch| {
+                if let Some(window) = window_game.upgrade() {
+                    window.set_game_music(switch.is_active());
+                }
+            });
+            let window_effects = self.downgrade();
+            effects.connect_active_notify(move |switch| {
+                if let Some(window) = window_effects.upgrade() {
+                    window.set_effects_enabled(switch.is_active());
+                }
+            });
+
+            SettingsPanel {
+                dialog,
+                menu_music,
+                game_music,
+                effects,
+            }
+        })
+    }
+
+    /// The Settings panel's switches, for the tests: the dialog
+    /// itself cannot be driven headlessly, but flipping a switch
+    /// runs the same handler the user's click runs. Public
+    /// (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub fn settings_switches(&self) -> (adw::SwitchRow, adw::SwitchRow, adw::SwitchRow) {
+        let panel = self.settings_panel();
+        (
+            panel.menu_music.clone(),
+            panel.game_music.clone(),
+            panel.effects.clone(),
+        )
+    }
+
     /// Like `set_music_enabled`, for the answer click, the lifeline
-    /// tap and the button clicks.
+    /// tap, the button clicks, the well-done applause (short and
+    /// full), the lose trumpet, the time warning and the win cheer.
     pub(crate) fn set_effects_enabled(&self, enabled: bool) {
         self.imp().effects_enabled.set(enabled);
         self.widgets().answer_sound.set_muted(!enabled);
         self.widgets().lifeline_sound.set_muted(!enabled);
         self.widgets().click_sound.set_muted(!enabled);
+        self.widgets().well_done_sound.set_muted(!enabled);
+        self.widgets().well_done_full_sound.set_muted(!enabled);
+        self.widgets().win_sound.set_muted(!enabled);
+        self.widgets().wrong_answer_sound.set_muted(!enabled);
+        self.widgets().timeout_warning_sound.set_muted(!enabled);
         self.save_settings();
     }
 
@@ -272,7 +429,8 @@ impl MillionaireQuizWindow {
     fn save_settings(&self) {
         let settings = Settings {
             currency: self.currency(),
-            music: self.imp().music_enabled.get(),
+            music: self.imp().music_preference.get(),
+            game_music: self.imp().game_music_preference.get(),
             effects: self.imp().effects_enabled.get(),
         };
         if let Err(error) = settings.save() {
@@ -413,11 +571,18 @@ impl MillionaireQuizWindow {
             .expect("the effects toggle is created in new()")
     }
 
-    /// Whether the saved background music preference is on. Public
-    /// (doc-hidden) for the tests.
+    /// The saved start-screen music preference: `None` until the user
+    /// picks one. Public (doc-hidden) for the tests.
     #[doc(hidden)]
-    pub fn music_enabled(&self) -> bool {
-        self.imp().music_enabled.get()
+    pub fn music_preference(&self) -> Option<bool> {
+        self.imp().music_preference.get()
+    }
+
+    /// The saved in-game music preference: `None` until the user
+    /// picks one. Public (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub fn game_music_preference(&self) -> Option<bool> {
+        self.imp().game_music_preference.get()
     }
 
     /// Whether the saved effects preference is on. Public (doc-hidden)

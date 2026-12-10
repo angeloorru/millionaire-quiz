@@ -165,6 +165,23 @@ impl MillionaireQuizWindow {
         }
     }
 
+    /// The Settings panel opened (`open`) or closed: the clock
+    /// freezes while the panel covers the game, like the How to Play
+    /// suspension. A no-op outside the playing phase, on the untimed
+    /// questions and while an answer is pending (the clock is stopped
+    /// then). Public (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub fn set_settings_open(&self, open: bool) {
+        if self.state().borrow().phase() != Phase::Playing {
+            return;
+        }
+        if open {
+            self.widgets().timer.pause();
+        } else {
+            self.widgets().timer.resume();
+        }
+    }
+
     /// Switch to `phase`: record it in the state and show its page.
     pub(crate) fn set_phase(&self, phase: Phase) {
         if phase == Phase::Playing {
@@ -187,6 +204,18 @@ impl MillionaireQuizWindow {
         let audible = phase == Phase::Playing || phase == Phase::Welcome;
         self.music_toggle().set_enabled(audible);
         self.effects_toggle().set_enabled(audible);
+        // The per-page music: the start screen and the game each
+        // carry their own saved switch (start screen on, game off
+        // until picked), and the menu entry mirrors the current page.
+        // The end screens keep whatever the game left playing.
+        if let Some(music) = match phase {
+            Phase::Welcome => Some(self.music_preference().unwrap_or(true)),
+            Phase::Playing => Some(self.game_music_preference().unwrap_or(false)),
+            _ => None,
+        } {
+            self.widgets().music.set_muted(!music);
+            self.music_toggle().set_state(&music.to_variant());
+        }
         self.widgets()
             .set_welcome_sensitive(phase != Phase::Playing);
         // Leaving the rules page (Start, Continue, an end screen)
@@ -268,8 +297,9 @@ impl MillionaireQuizWindow {
     }
 
     pub(crate) fn start_game(&self) {
-        // Clear the win screen's sparkle class from a previous game.
+        // Clear the win screen's celebration from a previous game.
         self.remove_css_class("bg-sparks");
+        self.widgets().confetti.stop();
         // A game abandoned through the How to Play menu leaves board
         // state behind: 50/50-hidden answers, lifeline text and a
         // pending verdict timer. The new game starts from a clean
@@ -279,9 +309,13 @@ impl MillionaireQuizWindow {
         self.reset_view();
 
         let widgets = self.widgets();
-        // Start and Play Again both begin here: the music restarts with
-        // the game.
-        widgets.music.play();
+        // Start and Play Again both begin here: a saved-on game music
+        // preference restarts the track with the game. A never-picked
+        // one keeps the start screen's music off during the game, so
+        // the start leaves the muting to `set_phase` below.
+        if self.game_music_preference() == Some(true) {
+            widgets.music.play();
+        }
         let selected = game_questions();
         widgets.set_ladder(&selected, self.currency());
 
@@ -307,6 +341,10 @@ impl MillionaireQuizWindow {
 
     fn show_current_question(&self) {
         let widgets = self.widgets();
+        // The applause of the previous answer ends with it: the next
+        // question starts in silence apart from the music.
+        widgets.well_done_sound.stop();
+        widgets.well_done_full_sound.stop();
         let state = self.state().borrow();
         let current = state.current_question();
         let question = &state.game_questions()[current];
@@ -369,6 +407,9 @@ impl MillionaireQuizWindow {
             return;
         }
         state.lock();
+        let correct = state.game_questions()[state.current_question()].correct_index() == index;
+        let last = state.is_last_question();
+        let milestone = state.game_questions()[state.current_question()].milestone;
         drop(state);
 
         let widgets = self.widgets();
@@ -376,6 +417,17 @@ impl MillionaireQuizWindow {
         widgets.timer.stop();
         widgets.answer_buttons[index].add_css_class("btn-answer-pulse");
         widgets.answer_sound.play();
+        // The applause fires the moment the verdict turns green:
+        // prepare its pipeline during the pulse wait so the first
+        // audible sample lands with the reveal. A safe haven earns
+        // the full applause.
+        if correct && !last {
+            if milestone {
+                widgets.well_done_full_sound.prepare();
+            } else {
+                widgets.well_done_sound.prepare();
+            }
+        }
 
         self.after(1500, move |window| window.reveal_verdict(index));
     }
@@ -391,9 +443,33 @@ impl MillionaireQuizWindow {
 
         if is_correct {
             button.add_css_class(CORRECT_CLASSES[index]);
-            self.after(1000, |window| window.on_correct_answer());
+            // The crowd cheer covers the final correct answer, so the
+            // applause only plays mid-ladder. A cleared safe haven
+            // earns the full four-second applause; anything else the
+            // 2.2s clip with its baked fade-out. The next question
+            // waits the clip out, so the stop lands on silence.
+            //
+            // The waits only bind while the effects play: a muted
+            // game keeps a short beat instead, so the green flash
+            // still registers but the game moves on.
+            let (short_delay, full_delay) = if self.effects_enabled() {
+                (2200, 4000)
+            } else {
+                (800, 800)
+            };
+            let delay = if state.is_last_question() {
+                short_delay
+            } else if state.game_questions()[state.current_question()].milestone {
+                widgets.well_done_full_sound.play();
+                full_delay
+            } else {
+                widgets.well_done_sound.play();
+                short_delay
+            };
+            self.after(delay, |window| window.on_correct_answer());
         } else {
             button.add_css_class(INCORRECT_CLASSES[index]);
+            widgets.wrong_answer_sound.play();
             self.after(1000, |window| window.on_wrong_answer());
         }
     }
@@ -459,6 +535,9 @@ impl MillionaireQuizWindow {
         drop(state);
 
         self.widgets().timer.stop();
+        // Running out of time counts as a wrong answer, so it gets
+        // the same sting.
+        self.widgets().wrong_answer_sound.play();
 
         let state = self.state().borrow();
         let prize = Self::kept_prize(state.game_questions(), state.current_question());
@@ -482,12 +561,21 @@ impl MillionaireQuizWindow {
                 .money_earned_if_answered
                 .clone(),
         };
+        let empty_handed = state.current_question() == 0;
         state.lock();
         drop(state);
 
-        self.widgets().timer.stop();
+        let widgets = self.widgets();
+        widgets.timer.stop();
         self.reset_view();
-        self.widgets().walked_away.message.set_text(
+        // Walking away with nothing gets the lose trumpet; walking
+        // away with winnings gets the full applause.
+        if empty_handed {
+            widgets.wrong_answer_sound.play();
+        } else {
+            widgets.well_done_full_sound.play();
+        }
+        widgets.walked_away.message.set_text(
             &self
                 .currency()
                 .swap(&format!("You walk away with {prize}.")),
@@ -499,6 +587,10 @@ impl MillionaireQuizWindow {
         self.add_css_class("bg-sparks");
 
         let widgets = self.widgets();
+        // The crowd cheer and the confetti behind the won panel,
+        // sized for the board's current scale.
+        widgets.win_sound.play();
+        widgets.confetti.start(widgets.font_scale());
         // The win message overlaps the lifeline answer area, so any
         // lingering phone/audience text must go.
         widgets.lbl_lifeline_answer.set_visible(false);

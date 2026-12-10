@@ -28,6 +28,9 @@ pub(crate) struct Sound {
     /// current stream and to every fresh one, so a restart cannot
     /// unmute.
     muted: Cell<bool>,
+    /// Whether the stream was prepared by `prepare` and is ready to
+    /// play instantly.
+    prepared: Cell<bool>,
     /// Whether the run is silent (`MILLIONAIRE_QUIZ_SILENT`, set by
     /// the tests). A silent run never builds a GStreamer pipeline:
     /// building one under CI's Xvfb (no audio device, software GL)
@@ -46,6 +49,7 @@ impl Sound {
             volume: if silent() { 0.0 } else { 1.0 },
             looping: false,
             muted: Cell::new(false),
+            prepared: Cell::new(false),
             silent: silent(),
         }
     }
@@ -58,8 +62,24 @@ impl Sound {
             volume: if silent() { 0.0 } else { 0.5 },
             looping: true,
             muted: Cell::new(false),
+            prepared: Cell::new(false),
             silent: silent(),
         }
+    }
+
+    /// Build the stream ahead of the moment it must be audible: a
+    /// `play` right after reuses it, cutting the media backend's
+    /// startup latency. A silent run never builds a pipeline, so
+    /// nothing happens there.
+    pub(crate) fn prepare(&self) {
+        if self.silent {
+            return;
+        }
+        let stream = gtk::MediaFile::for_resource(&format!("{RESOURCE_BASE}/{}", self.path));
+        stream.set_volume(self.volume);
+        stream.set_loop(self.looping);
+        *self.stream.borrow_mut() = stream;
+        self.prepared.set(true);
     }
 
     /// Play the sound from the start. A muted sound stays silent: the
@@ -77,14 +97,29 @@ impl Sound {
             // configured volume/loop - exposed through `Widgets`, not
             // through the stream.
             *stream = gtk::MediaFile::new();
+            self.prepared.set(false);
             return;
         }
-        *stream = gtk::MediaFile::for_resource(&format!("{RESOURCE_BASE}/{}", self.path));
-        stream.set_volume(self.volume);
-        stream.set_loop(self.looping);
+        // A prepared stream goes straight to playing; anything else
+        // is rebuilt, so a replayed stream never restarts an ended
+        // pipeline.
+        if !self.prepared.get() {
+            *stream = gtk::MediaFile::for_resource(&format!("{RESOURCE_BASE}/{}", self.path));
+            stream.set_volume(self.volume);
+            stream.set_loop(self.looping);
+        }
+        self.prepared.set(false);
         if !self.muted.get() {
             stream.play();
         }
+    }
+
+    /// Stop playback entirely: a fresh stream replaces the current
+    /// one, so a later play starts clean and the tests can pin the
+    /// stop by the stream identity in a silent run too.
+    pub(crate) fn stop(&self) {
+        *self.stream.borrow_mut() = gtk::MediaFile::new();
+        self.prepared.set(false);
     }
 
     /// Mute or unmute. Muting stops the stream entirely - the track

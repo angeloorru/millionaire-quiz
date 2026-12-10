@@ -1,0 +1,30 @@
+Sounds from third parties. Attribution is required only where a
+license calls for it; the CC0 files need none.
+
+CC0 1.0 Universal (public domain):
+https://creativecommons.org/publicdomain/zero/1.0/
+No attribution required; free for any use, including commercial.
+
+- wellDone.ogg          "Well Done" by qubodup (OpenGameArt)
+                        https://opengameart.org/content/well-done
+                        (trimmed to 2.2s with a fade-out on the tail)
+- wellDone-full.ogg     "Well Done" by qubodup (OpenGameArt)
+                        https://opengameart.org/content/well-done
+                        (the original, unmodified)
+- winCrowdCheering.ogg  "cheering and clapping crowd 1" by AlaskaRobotics (Freesound)
+                        https://freesound.org/people/AlaskaRobotics/sounds/221568/
+                        (converted to Ogg Vorbis for the game)
+
+Creative Commons Attribution 4.0:
+https://creativecommons.org/licenses/by/4.0/
+
+- millionaireQuiz.ogg   "Funky Boxstep" Kevin MacLeod (incompetech.com)
+                        https://incompetech.com/music/royalty-free/music.html
+                        Licensed under Creative Commons: By Attribution 4.0 License
+                        ISRC: USUAN2100011
+
+Creative Commons Attribution 3.0:
+https://creativecommons.org/licenses/by/3.0/
+
+- timeout.ogg           "Time is running out" by Erich Izdepski (OpenGameArt)
+                        https://opengameart.org/content/time-is-running-out

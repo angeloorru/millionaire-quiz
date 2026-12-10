@@ -1,6 +1,7 @@
 //! The persisted user settings: the display currency and the sound
 //! switches. Stored as TOML in the XDG config dir; a missing or
-//! invalid file falls back to dollars with both sounds on.
+//! invalid file falls back to dollars, the effects on, the start
+//! screen's music on and the game's music off.
 
 use gtk::glib;
 use serde::{Deserialize, Serialize};
@@ -75,35 +76,43 @@ impl Currency {
         swapped
     }
 }
-
 /// The persisted settings. Missing fields keep their defaults, so
 /// older files stay readable.
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub struct Settings {
     #[serde(default)]
     pub currency: Currency,
-    /// Whether the background music plays. A file written before the
-    /// switch existed starts with the music on.
-    #[serde(default = "enabled_by_default")]
-    pub music: bool,
+    /// Whether the start screen plays the music, once the user picks
+    /// a preference. `None` (never picked) keeps it on. A file
+    /// written by an older version carries a plain boolean, which
+    /// becomes the start screen's preference.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub music: Option<bool>,
+    /// Whether the game plays the music, once the user picks a
+    /// preference. `None` (never picked) keeps it off: the start
+    /// screen's music ends when the game begins.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub game_music: Option<bool>,
     /// Whether the answer click, lifeline tap and button clicks play.
     #[serde(default = "enabled_by_default")]
     pub effects: bool,
 }
 
-/// The fallback for the sound switches: older settings files without
-/// the keys start with both sounds on.
+/// The fallback for the effects switch: older settings files without
+/// the key start with the effects on.
 fn enabled_by_default() -> bool {
     true
 }
 
 impl Default for Settings {
-    /// The fallbacks for a missing or invalid file: dollars, both
-    /// sounds on.
+    /// The fallbacks for a missing or invalid file: dollars, the
+    /// effects on, the start screen's music on and the game's music
+    /// unpicked (off).
     fn default() -> Self {
         Settings {
             currency: Currency::default(),
-            music: true,
+            music: None,
+            game_music: None,
             effects: true,
         }
     }
@@ -245,7 +254,16 @@ mod tests {
     fn defaults_to_dollars() {
         assert_eq!(Currency::default(), Currency::Usd);
         assert_eq!(Settings::default().currency, Currency::Usd);
-        assert!(Settings::default().music, "the music starts on");
+        assert_eq!(
+            Settings::default().music,
+            None,
+            "the start screen's music starts unpicked"
+        );
+        assert_eq!(
+            Settings::default().game_music,
+            None,
+            "the game's music starts unpicked"
+        );
         assert!(Settings::default().effects, "the effects start on");
     }
 
@@ -254,7 +272,8 @@ mod tests {
         let path = scratch("round-trip");
         let settings = Settings {
             currency: Currency::Eur,
-            music: false,
+            music: Some(false),
+            game_music: Some(true),
             effects: true,
         };
         settings.save_to(&path).expect("saving the settings failed");
@@ -313,13 +332,13 @@ mod tests {
     }
 
     #[test]
-    fn a_settings_file_without_sound_switches_keeps_them_on() {
+    fn a_settings_file_without_sound_switches_keeps_the_defaults() {
         let path = scratch("sound-defaults");
         std::fs::write(&path, "currency = \"GBP\"").expect("writing the scratch file failed");
         let settings = Settings::load_from(&path).expect("loading the settings failed");
         assert!(
-            settings.music && settings.effects,
-            "an older file starts with both sounds on"
+            settings.music.is_none() && settings.game_music.is_none() && settings.effects,
+            "an older file keeps the music unpicked and the effects on"
         );
         let _ = std::fs::remove_file(&path);
     }
@@ -329,14 +348,15 @@ mod tests {
         let path = scratch("sound-off");
         std::fs::write(
             &path,
-            "currency = \"EUR\"\nmusic = false\neffects = false\n",
+            "currency = \"EUR\"\nmusic = false\ngame_music = false\neffects = false\n",
         )
         .expect("writing the scratch file failed");
         assert_eq!(
             Settings::load_from(&path),
             Ok(Settings {
                 currency: Currency::Eur,
-                music: false,
+                music: Some(false),
+                game_music: Some(false),
                 effects: false,
             })
         );

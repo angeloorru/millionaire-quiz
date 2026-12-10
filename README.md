@@ -316,7 +316,7 @@ Run a single suite at a time:
 
 `cargo test --test non_latin`
 
-`cargo test --test non_latin -- --ignored --nocapture`: Plays a max-length question per script (CJK, Arabic, Farsi,
+`cargo run --example non_latin_board_probe`: Plays a max-length question per script (CJK, Arabic, Farsi,
 accented Latin), prints whether the answer labels are clipped and the
 question box fits, and lists which scripts this machine has fonts for.
 Needs the system fonts, so it stays out of CI and the default run.
