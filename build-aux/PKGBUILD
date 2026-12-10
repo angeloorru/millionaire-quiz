@@ -38,6 +38,11 @@ package() {
     "$pkgdir/usr/share/metainfo/io.github.angeloorru.millionaire-quiz.metainfo.xml"
   install -Dm644 data/resources/img/logo.svg \
     "$pkgdir/usr/share/icons/hicolor/scalable/apps/io.github.angeloorru.millionaire-quiz.svg"
+  # Show the icon without qt6-svg; pre-rendered from logo.svg with rsvg-convert.
+  for size in 48 64 128 256; do
+    install -Dm644 "build-aux/icons/logo-${size}.png" \
+      "$pkgdir/usr/share/icons/hicolor/${size}x${size}/apps/io.github.angeloorru.millionaire-quiz.png"
+  done
   install -Dm644 LICENSE \
     "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 }
