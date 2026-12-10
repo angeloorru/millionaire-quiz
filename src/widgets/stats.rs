@@ -7,6 +7,29 @@
 use adw::prelude::*;
 
 use crate::stats::Stats;
+use crate::window::MillionaireQuizWindow;
+
+/// The Clear button's confirmation, built per click like the
+/// questions file dialog. The response cannot be driven headlessly;
+/// the tests call `window.confirm_clear_statistics` to run the
+/// construction.
+pub(crate) fn confirm_clear(window: &MillionaireQuizWindow) {
+    let dialog = adw::AlertDialog::builder()
+        .heading("Clear all statistics?")
+        .body("Games, streaks, ladder and lifeline counts are reset and cannot be restored.")
+        .build();
+    dialog.add_response("cancel", "Cancel");
+    dialog.add_response("clear", "Clear");
+    dialog.set_response_appearance("clear", adw::ResponseAppearance::Destructive);
+    let window_weak = window.downgrade();
+    dialog.choose(Some(window), gtk::gio::Cancellable::NONE, move |response| {
+        if response.as_str() == "clear"
+            && let Some(window) = window_weak.upgrade()
+        {
+            window.clear_statistics();
+        }
+    });
+}
 
 /// The pieces of the statistics page `Widgets::build` keeps.
 pub struct StatsPage {

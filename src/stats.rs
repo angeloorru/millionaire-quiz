@@ -47,6 +47,62 @@ pub struct Stats {
     pub tier_correct: BTreeMap<String, (u64, u64)>,
 }
 
+/// The three lifelines.
+#[derive(Clone, Copy)]
+pub(crate) enum Lifeline {
+    FiftyFifty,
+    Call,
+    Audience,
+}
+
+impl Stats {
+    /// Record one answered question's verdict.
+    pub(crate) fn answer_verdict(&mut self, correct: bool) {
+        self.answers_total += 1;
+        if correct {
+            self.answers_correct += 1;
+        }
+    }
+
+    /// Record a shown question: the highest ladder position reached.
+    pub(crate) fn question_shown(&mut self, number: u64) {
+        self.best_question = self.best_question.max(number);
+    }
+
+    /// Record a lifeline use.
+    pub(crate) fn lifeline_used(&mut self, lifeline: Lifeline) {
+        match lifeline {
+            Lifeline::FiftyFifty => self.lifeline_fifty_fifty += 1,
+            Lifeline::Call => self.lifeline_call += 1,
+            Lifeline::Audience => self.lifeline_audience += 1,
+        }
+    }
+
+    /// Record a finished game: a win extends the streak, anything
+    /// else resets it.
+    pub(crate) fn game_finished(&mut self, won: bool) {
+        self.games_played += 1;
+        if won {
+            self.games_won += 1;
+            self.current_streak += 1;
+            self.best_streak = self.best_streak.max(self.current_streak);
+        } else {
+            self.current_streak = 0;
+        }
+    }
+
+    /// Record a tiered answer's outcome. The tiers feature calls this
+    /// from the verdict; until then only the tests record tiers, so
+    /// the stats page's per-tier rows run.
+    pub(crate) fn tier_result(&mut self, tier: &str, correct: bool) {
+        let entry = self.tier_correct.entry(tier.to_owned()).or_insert((0, 0));
+        entry.1 += 1;
+        if correct {
+            entry.0 += 1;
+        }
+    }
+}
+
 /// The statistics, loaded lazily from the stats file and written back
 /// after each game. Like the bank, the GTK thread is the only user,
 /// so a plain mutex is enough.

@@ -16,17 +16,8 @@ pub use crate::board_layout::BoardLayout;
 pub use crate::game::{CORRECT_CLASSES, GameState, INCORRECT_CLASSES, Phase, time_limit};
 pub use crate::questions::answer_letter;
 pub use crate::settings::{Currency, Settings};
+pub(crate) use crate::widgets::settings_panel::SettingsPanel;
 pub use crate::widgets::{Confetti, FeedbackKind, Widgets};
-
-/// The Settings panel the burger menu opens: the sound switches as
-/// libadwaita rows, built on first open and refreshed from the saved
-/// state on every open.
-pub(crate) struct SettingsPanel {
-    dialog: adw::PreferencesDialog,
-    menu_music: adw::SwitchRow,
-    game_music: adw::SwitchRow,
-    effects: adw::SwitchRow,
-}
 
 mod imp {
     use super::*;
@@ -314,7 +305,7 @@ impl MillionaireQuizWindow {
 
     /// Set the start screen's music preference. While the welcome
     /// screen is showing, the music follows right away.
-    fn set_menu_music(&self, enabled: bool) {
+    pub(crate) fn set_menu_music(&self, enabled: bool) {
         self.imp().music_preference.set(Some(enabled));
         if self.state().borrow().phase() == Phase::Welcome {
             self.widgets().music.set_muted(!enabled);
@@ -325,7 +316,7 @@ impl MillionaireQuizWindow {
 
     /// Set the in-game music preference. While a game runs, the
     /// music follows right away.
-    fn set_game_music(&self, enabled: bool) {
+    pub(crate) fn set_game_music(&self, enabled: bool) {
         self.imp().game_music_preference.set(Some(enabled));
         if self.state().borrow().phase() == Phase::Playing {
             self.widgets().music.set_muted(!enabled);
@@ -334,30 +325,13 @@ impl MillionaireQuizWindow {
         self.save_settings();
     }
 
-    /// The burger menu's Settings entry: present the sound switch
-    /// panel, refreshed from the saved state. The game clock freezes
-    /// while the panel is open, like the How to Play suspension.
     /// The stats page's Clear button: confirm first, then reset. The
     /// dialog is built per click, like the questions file dialog.
     /// Public (doc-hidden) for the tests: the dialog's response
     /// cannot be driven headlessly, but building it must run.
     #[doc(hidden)]
     pub fn confirm_clear_statistics(&self) {
-        let dialog = adw::AlertDialog::builder()
-            .heading("Clear all statistics?")
-            .body("Games, streaks, ladder and lifeline counts are reset and cannot be restored.")
-            .build();
-        dialog.add_response("cancel", "Cancel");
-        dialog.add_response("clear", "Clear");
-        dialog.set_response_appearance("clear", adw::ResponseAppearance::Destructive);
-        let window = self.downgrade();
-        dialog.choose(Some(self), gtk::gio::Cancellable::NONE, move |response| {
-            if response.as_str() == "clear"
-                && let Some(window) = window.upgrade()
-            {
-                window.clear_statistics();
-            }
-        });
+        crate::widgets::stats::confirm_clear(self);
     }
 
     /// Reset the statistics and refresh the stats page. Public
@@ -375,15 +349,12 @@ impl MillionaireQuizWindow {
     /// the tests.
     #[doc(hidden)]
     pub fn record_tier_result(&self, tier: &str, correct: bool) {
-        crate::stats::update(|stats| {
-            let entry = stats.tier_correct.entry(tier.to_owned()).or_insert((0, 0));
-            entry.1 += 1;
-            if correct {
-                entry.0 += 1;
-            }
-        });
+        crate::stats::update(|stats| stats.tier_result(tier, correct));
     }
 
+    /// The burger menu's Settings entry: present the sound switch
+    /// panel, refreshed from the saved state. The game clock freezes
+    /// while the panel is open, like the How to Play suspension.
     fn open_settings_panel(&self) {
         self.set_settings_open(true);
         let panel = self.settings_panel();
@@ -400,56 +371,9 @@ impl MillionaireQuizWindow {
     /// The Settings panel, built on first open: three switches
     /// driving the same saved preferences the menu used to carry.
     fn settings_panel(&self) -> &SettingsPanel {
-        self.imp().settings_panel.get_or_init(|| {
-            let menu_music = adw::SwitchRow::builder()
-                .title("Music on the start screen")
-                .build();
-            let game_music = adw::SwitchRow::builder()
-                .title("Music during the game")
-                .build();
-            let effects = adw::SwitchRow::builder().title("Sound effects").build();
-            let group = adw::PreferencesGroup::builder().title("Sound").build();
-            group.add(&menu_music);
-            group.add(&game_music);
-            group.add(&effects);
-            let page = adw::PreferencesPage::new();
-            page.add(&group);
-            let dialog = adw::PreferencesDialog::builder().title("Settings").build();
-            dialog.add(&page);
-            // Closing the panel resumes the frozen clock.
-            let window_close = self.downgrade();
-            dialog.connect_closed(move |_| {
-                if let Some(window) = window_close.upgrade() {
-                    window.set_settings_open(false);
-                }
-            });
-
-            let window_menu = self.downgrade();
-            menu_music.connect_active_notify(move |switch| {
-                if let Some(window) = window_menu.upgrade() {
-                    window.set_menu_music(switch.is_active());
-                }
-            });
-            let window_game = self.downgrade();
-            game_music.connect_active_notify(move |switch| {
-                if let Some(window) = window_game.upgrade() {
-                    window.set_game_music(switch.is_active());
-                }
-            });
-            let window_effects = self.downgrade();
-            effects.connect_active_notify(move |switch| {
-                if let Some(window) = window_effects.upgrade() {
-                    window.set_effects_enabled(switch.is_active());
-                }
-            });
-
-            SettingsPanel {
-                dialog,
-                menu_music,
-                game_music,
-                effects,
-            }
-        })
+        self.imp()
+            .settings_panel
+            .get_or_init(|| SettingsPanel::build(self))
     }
 
     /// The Settings panel's switches, for the tests: the dialog

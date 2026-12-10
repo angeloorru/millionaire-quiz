@@ -8,6 +8,7 @@
 mod board;
 pub(crate) mod confetti;
 mod end_screen;
+pub(crate) mod settings_panel;
 pub(crate) mod stats;
 mod styles;
 mod welcome;

@@ -219,16 +219,7 @@ impl MillionaireQuizWindow {
             && matches!(phase, Phase::Won | Phase::Lost | Phase::WalkedAway)
         {
             let won = phase == Phase::Won;
-            crate::stats::update(|stats| {
-                stats.games_played += 1;
-                if won {
-                    stats.games_won += 1;
-                    stats.current_streak += 1;
-                    stats.best_streak = stats.best_streak.max(stats.current_streak);
-                } else {
-                    stats.current_streak = 0;
-                }
-            });
+            crate::stats::update(|stats| stats.game_finished(won));
             crate::stats::save_stats();
         }
         if phase == Phase::Playing {
@@ -394,9 +385,7 @@ impl MillionaireQuizWindow {
         widgets.well_done_full_sound.stop();
         let state = self.state().borrow();
         // Every shown question is a ladder position reached.
-        crate::stats::update(|stats| {
-            stats.best_question = stats.best_question.max(state.current_question() as u64 + 1);
-        });
+        crate::stats::update(|stats| stats.question_shown(state.current_question() as u64 + 1));
         let current = state.current_question();
         let question = &state.game_questions()[current];
 
@@ -494,12 +483,7 @@ impl MillionaireQuizWindow {
         // The verdict is the single point that counts an answer:
         // timeouts never reach it, and the tests drive
         // `on_correct_answer` directly to pin that.
-        crate::stats::update(|stats| {
-            stats.answers_total += 1;
-            if is_correct {
-                stats.answers_correct += 1;
-            }
-        });
+        crate::stats::update(|stats| stats.answer_verdict(is_correct));
 
         if is_correct {
             button.add_css_class(CORRECT_CLASSES[index]);
@@ -686,7 +670,7 @@ impl MillionaireQuizWindow {
         if !self.begin_lifeline() {
             return;
         }
-        crate::stats::update(|stats| stats.lifeline_call += 1);
+        crate::stats::update(|stats| stats.lifeline_used(crate::stats::Lifeline::Call));
 
         let state = self.state().borrow();
         let question = &state.game_questions()[state.current_question()];
@@ -701,7 +685,7 @@ impl MillionaireQuizWindow {
         if !self.begin_lifeline() {
             return;
         }
-        crate::stats::update(|stats| stats.lifeline_audience += 1);
+        crate::stats::update(|stats| stats.lifeline_used(crate::stats::Lifeline::Audience));
 
         let state = self.state().borrow();
         let question = &state.game_questions()[state.current_question()];
@@ -725,7 +709,7 @@ impl MillionaireQuizWindow {
         if !self.begin_lifeline() {
             return;
         }
-        crate::stats::update(|stats| stats.lifeline_fifty_fifty += 1);
+        crate::stats::update(|stats| stats.lifeline_used(crate::stats::Lifeline::FiftyFifty));
 
         let state = self.state().borrow();
         let question = &state.game_questions()[state.current_question()];
