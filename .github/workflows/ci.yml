@@ -1,10 +1,12 @@
 name: CI
 
-# Runs once per commit on pull requests, including those from forks:
-# the results gate the merge, and there is no push trigger to
-# duplicate them.
+# Runs on every pull request (forks included) and on main after each
+# merge. Feature-branch pushes are covered by the PR run, so nothing
+# runs twice for the same commit.
 on:
   pull_request:
+  push:
+    branches: [main]
 
 # Least privilege for GITHUB_TOKEN: these jobs only read the repo.
 permissions:
@@ -76,3 +78,24 @@ jobs:
 
       - name: Measure coverage (minimum 90% of lines)
         run: xvfb-run -a dbus-run-session -- cargo llvm-cov --fail-under-lines 90
+
+  # The release workflow fails loudly when pkgver and the manifest's
+  # tag pin drift apart; this job moves that check to PR time, before
+  # a broken release can burn a tag. It deliberately does not run
+  # makepkg: the full container build stays at tag time.
+  pkgbuild:
+    name: Validate PKGBUILD
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check PKGBUILD syntax and version pins
+        run: |
+          bash -n build-aux/PKGBUILD
+          pkgver=$(grep -E '^pkgver=' build-aux/PKGBUILD | cut -d= -f2)
+          tag=$(grep -E '^[[:space:]]*tag:' build-aux/io.github.angeloorru.millionaire-quiz.yml | awk '{print $2}')
+          test "v${pkgver}" = "${tag}" || {
+            echo "PKGBUILD pkgver=${pkgver} does not match manifest tag=${tag}"
+            echo "Bump pkgver in build-aux/PKGBUILD and tag: in the manifest in the same commit"
+            exit 1
+          }

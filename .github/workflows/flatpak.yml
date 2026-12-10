@@ -1,18 +1,13 @@
 name: Flatpak CI
 
-# The job downloads the GNOME SDK and runtime (~1 GB), so it only runs
-# on pull requests that touch packaging-relevant files, including
-# those from forks. There is no push trigger, so nothing runs twice.
-# Everything else is covered by the plain CI workflow, and the release
-# workflow builds from the tag itself.
+# Runs on every pull request (forks included) and on main after each
+# merge. It is the strictest build (offline, checksum-pinned crates),
+# so it is a required merge check, not an advisory one. The ~1 GB SDK
+# download is the price of that guarantee.
 on:
   pull_request:
-    paths:
-      - Cargo.toml
-      - Cargo.lock
-      - build-aux/**
-      - data/**
-      - .github/workflows/flatpak.yml
+  push:
+    branches: [main]
 
 # Least privilege for GITHUB_TOKEN: the job only reads the repo.
 permissions:
@@ -42,12 +37,12 @@ jobs:
           python3 build-aux/flatpak-cargo-generator.py Cargo.lock -o /tmp/cargo-sources.json
           diff -u build-aux/cargo-sources.json /tmp/cargo-sources.json
 
-      # Branch and PR builds cannot use the manifest's tag pin: the
-      # release tag only exists after the merge. Point the git source
-      # at the commit being built instead; main and tag builds keep the
-      # tag pin, which the release workflow checks for.
+      # The build always points the manifest at the commit being
+      # built: PR builds cannot use the tag pin (the release tag only
+      # exists after the merge), and main builds would go red between
+      # a tag-pin bump and the tag push. The release workflow checks
+      # the committed pin itself, so nothing is lost here.
       - name: Point manifest at the commit being built
-        if: github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/')
         run: |
           sed -i 's|tag: .*|commit: ${{ github.sha }}|' build-aux/io.github.angeloorru.millionaire-quiz.yml
 
