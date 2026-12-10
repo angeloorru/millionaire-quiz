@@ -177,6 +177,11 @@ fn gameplay_scenarios() {
     );
     run_scenario(
         &app,
+        "the_settings_panel_pauses_the_clock",
+        the_settings_panel_pauses_the_clock,
+    );
+    run_scenario(
+        &app,
         "ladder_lists_the_fifteen_rungs_with_the_show_prizes",
         ladder_lists_the_fifteen_rungs_with_the_show_prizes,
     );
@@ -2311,6 +2316,42 @@ fn safe_havens_play_the_full_applause(app: &adw::Application) {
 
     // End the game cleanly: the pending verdict timer cancels.
     window.on_wrong_answer();
+}
+
+/// The Settings panel freezes the clock while it is open, like the
+/// How to Play suspension: the parked time survives the panel and
+/// the clock resumes when it closes.
+fn the_settings_panel_pauses_the_clock(app: &adw::Application) {
+    let window = started_game(app);
+    let widgets = window.widgets();
+
+    let before = widgets.timer.remaining().expect("the clock runs");
+    window.set_settings_open(true);
+    let parked = widgets
+        .timer
+        .remaining()
+        .expect("an open panel parks the clock");
+    assert!(
+        parked <= before,
+        "the clock advanced while the panel was open"
+    );
+    assert!(
+        widgets.timer.running(),
+        "the countdown is still active while parked"
+    );
+
+    window.set_settings_open(false);
+    let resumed = widgets.timer.remaining().expect("the clock resumes");
+    assert!(
+        resumed <= parked,
+        "the resumed clock jumped past the parked time"
+    );
+
+    // Outside the game the panel leaves the clock alone (no clock
+    // runs on the welcome screen).
+    window.on_wrong_answer();
+    window.set_settings_open(true);
+    window.set_settings_open(false);
 }
 
 /// The game plays the full 15-rung show ladder, milestones included:

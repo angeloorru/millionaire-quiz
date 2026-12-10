@@ -277,15 +277,19 @@ impl Timer {
     }
 
     /// Freeze the countdown while the game is suspended: the
-    /// remaining time is parked and restored by `resume`.
+    /// remaining time is parked and restored by `resume`. A clock
+    /// that is already parked keeps its first parking: the How to
+    /// Play page and the Settings panel can both pause it, and the
+    /// first one owns the parked time.
     pub(crate) fn pause(&self) {
         let mut state = self.state.borrow_mut();
-        if state.running {
-            state.paused_remaining = state
-                .deadline
-                .map(|deadline| deadline.saturating_duration_since(Instant::now()));
+        if !state.running || state.paused_remaining.is_some() {
+            return;
         }
-        let was_low = state.running && state.low_shown;
+        state.paused_remaining = state
+            .deadline
+            .map(|deadline| deadline.saturating_duration_since(Instant::now()));
+        let was_low = state.low_shown;
         drop(state);
         // A suspended game freezes the clock: the warning pauses with
         // it and resumes on Continue.

@@ -324,8 +324,10 @@ impl MillionaireQuizWindow {
     }
 
     /// The burger menu's Settings entry: present the sound switch
-    /// panel, refreshed from the saved state.
+    /// panel, refreshed from the saved state. The game clock freezes
+    /// while the panel is open, like the How to Play suspension.
     fn open_settings_panel(&self) {
+        self.set_settings_open(true);
         let panel = self.settings_panel();
         panel
             .menu_music
@@ -362,6 +364,13 @@ impl MillionaireQuizWindow {
                 .title("Settings")
                 .build();
             dialog.add(&page);
+            // Closing the panel resumes the frozen clock.
+            let window_close = self.downgrade();
+            dialog.connect_closed(move |_| {
+                if let Some(window) = window_close.upgrade() {
+                    window.set_settings_open(false);
+                }
+            });
 
             let window_menu = self.downgrade();
             menu_music.connect_active_notify(move |switch| {

@@ -165,6 +165,23 @@ impl MillionaireQuizWindow {
         }
     }
 
+    /// The Settings panel opened (`open`) or closed: the clock
+    /// freezes while the panel covers the game, like the How to Play
+    /// suspension. A no-op outside the playing phase, on the untimed
+    /// questions and while an answer is pending (the clock is stopped
+    /// then). Public (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub fn set_settings_open(&self, open: bool) {
+        if self.state().borrow().phase() != Phase::Playing {
+            return;
+        }
+        if open {
+            self.widgets().timer.pause();
+        } else {
+            self.widgets().timer.resume();
+        }
+    }
+
     /// Switch to `phase`: record it in the state and show its page.
     pub(crate) fn set_phase(&self, phase: Phase) {
         if phase == Phase::Playing {
