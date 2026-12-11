@@ -355,6 +355,21 @@ impl Widgets {
         styles::uniform_scale(width, height, portrait)
     }
 
+    /// The content's minimum size: the header bar over the stack's
+    /// visible page. The window's measure override reports this as
+    /// the window minimum, so the window manager can never shrink the
+    /// window below what its content needs. The pages scale with the
+    /// window, so the minimum shrinks as the window does.
+    pub(crate) fn content_minimum(&self, orientation: gtk::Orientation) -> i32 {
+        let header = self.header.measure(orientation, -1).0;
+        let stack = self.stack.measure(orientation, -1).0;
+        if orientation == gtk::Orientation::Horizontal {
+            header.max(stack)
+        } else {
+            header + stack
+        }
+    }
+
     /// Reload the scaled styles for the given window size. The scale
     /// is uniform over both axes (see `uniform_scale`), so fonts,
     /// badges and shapes keep their proportions - and it switches to

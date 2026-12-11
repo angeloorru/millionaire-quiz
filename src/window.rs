@@ -101,30 +101,36 @@ mod imp {
     }
 
     impl WidgetImpl for MillionaireQuizWindow {
-        /// The window's natural size is the design size, so it opens
-        /// unscaled. The children scale with the allocation, so their
-        /// natural sizes (which grow with the scaled fonts) must not
-        /// feed back into the window's size negotiation - that would
-        /// make the window resize itself whenever the fonts are
-        /// rescaled or the question changes, zooming forever.
-        ///
-        /// The minimum is much smaller than the design size, though: a
-        /// window manager clamps a side snap to the minimum, and a
-        /// minimum at the design width makes a right snap keep the
-        /// design width while anchoring the window's left edge at the
-        /// half-monitor mark - pushing the window's right edge (and
-        /// the header bar's menu button) off the monitor. A smaller
-        /// minimum lets the snap resize the window, and the board
-        /// letterboxes the content.
+        /// The natural size stays at the design size, so the window
+        /// opens unscaled and the content's scaled measures cannot
+        /// feed back into the window's size negotiation (that
+        /// feedback made the window zoom in older builds). The
+        /// minimum follows the content's actual minimum: the header
+        /// bar over the visible page, which shrinks as the pages
+        /// scale down with the window - so the window manager can
+        /// never resize the window below what its content needs.
         fn measure(&self, orientation: gtk::Orientation, _for_size: i32) -> (i32, i32, i32, i32) {
-            let (minimum, natural) = if orientation == gtk::Orientation::Horizontal {
-                (480, 1298)
+            let design = if orientation == gtk::Orientation::Horizontal {
+                1298
             } else {
-                (320, 720)
+                720
             };
+            let minimum = self
+                .widgets
+                .get()
+                .map(|widgets| widgets.content_minimum(orientation))
+                .unwrap_or(0);
+            // GTK's measure contract: the natural must be at least the
+            // minimum. The natural stays the design size when the
+            // content allows it; when the content (the wrapping rules
+            // text at narrow widths) needs more, the natural follows.
+            let natural = design.max(minimum);
             (minimum, natural, -1, -1)
         }
 
+        /// Refresh the scaled styles for the new window size before
+        /// the children are allocated, so the text never measures
+        /// with stale styles.
         fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
             // Refresh the scaled styles for the new window size before
             // the children are allocated, so the text never measures

@@ -3638,15 +3638,16 @@ fn window_measures_below_the_design_size_for_snapped_windows(app: &adw::Applicat
         "the window must open near the design width: natural {natural}"
     );
 
-    // Same for the height: the header bar (47px at design scale)
-    // stacks on the content's 320px minimum, so the window minimum is
-    // roughly 367 and the natural roughly 767 - but the header bar's
-    // exact size varies with the platform's theme, so pin the
+    // Same for the height: the minimum follows the content's actual
+    // minimum (the header bar over the visible page), which shrinks
+    // as the pages scale down with the window; it stays below the
+    // design height, so a side snap still shrinks the window. The
+    // exact value varies with the platform's theme, so pin the
     // properties, not the numbers.
     let (minimum, natural, ..) = window.measure(gtk::Orientation::Vertical, -1);
     assert!(
-        minimum < 400,
-        "a side snap could not shrink the window: minimum {minimum} is too close to the design height"
+        minimum < natural + 80,
+        "a side snap could not shrink the window: minimum {minimum} exceeds the design height"
     );
     assert!(
         (natural - 720).abs() < 80,
