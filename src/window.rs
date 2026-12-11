@@ -43,8 +43,14 @@ mod imp {
         pub effects_enabled: Cell<bool>,
         /// The Settings panel, built on the first open.
         pub(crate) settings_panel: std::cell::OnceCell<SettingsPanel>,
-        /// The window size the last font update was scheduled for.
+        /// The window size the resized styles were last applied for.
         last_size: Cell<(i32, i32)>,
+        /// The size the last allocation delivered, picked up by the
+        /// frame clock's update phase (see `apply_pending_scale`).
+        pending_size: Cell<(i32, i32)>,
+        /// The frame-clock callback that applies the resized styles,
+        /// registered while a resize is outstanding.
+        scale_tick: RefCell<Option<gtk::TickCallbackId>>,
         /// The pending verdict timer (see `game.rs::after`), canceled
         /// when a game is abandoned or restarted.
         pub pending_timer: RefCell<Option<glib::SourceId>>,
@@ -128,21 +134,49 @@ mod imp {
             (minimum, natural, -1, -1)
         }
 
-        /// Refresh the scaled styles for the new window size before
-        /// the children are allocated, so the text never measures
-        /// with stale styles.
+        /// The resized styles must not change inside the allocation
+        /// pass: a style reload here invalidates the children's cached
+        /// measures, so the frame paints the new styles in the old
+        /// geometry - the flicker seen while the window is resized.
+        /// The size is only recorded here; the frame clock's update
+        /// phase applies the styles before the layout phase (see
+        /// `apply_pending_scale`), so every frame paints styles and
+        /// geometry computed together. Internal relayouts keep the
+        /// window size and must not trigger a new update.
         fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
-            // Refresh the scaled styles for the new window size before
-            // the children are allocated, so the text never measures
-            // with stale styles (which produced transient warnings and
-            // clipping). Internal relayouts keep the window size and
-            // must not trigger a new update.
-            if self.last_size.replace((width, height)) != (width, height)
-                && let Some(widgets) = self.widgets.get()
-            {
-                widgets.update_font_scale(width, height);
-            }
+            self.pending_size.set((width, height));
             self.parent_size_allocate(width, height, baseline);
+            if self.pending_size.get() != self.last_size.get() && self.scale_tick.borrow().is_none()
+            {
+                let window = self.obj().downgrade();
+                let tick = self.obj().add_tick_callback(move |_, _| match window.upgrade() {
+                    Some(window) => Self::apply_pending_scale(window.imp()),
+                    None => glib::ControlFlow::Break,
+                });
+                *self.scale_tick.borrow_mut() = Some(tick);
+            }
+        }
+    }
+    impl MillionaireQuizWindow {
+        /// The frame-clock update callback for the resized styles: runs
+        /// once per frame before the layout phase, applies the styles
+        /// for the last allocated size and unregisters itself once the
+        /// styles match the size, so the frame clock can idle between
+        /// resizes.
+        fn apply_pending_scale(&self) -> glib::ControlFlow {
+            let pending = self.pending_size.get();
+            if pending != self.last_size.get() {
+                self.last_size.set(pending);
+                if let Some(widgets) = self.widgets.get() {
+                    widgets.update_font_scale(pending.0, pending.1);
+                }
+                return glib::ControlFlow::Continue;
+            }
+            // The pending size is applied: forget the callback
+            // (returning Break unregisters it) so the frame clock can
+            // stop ticking until the next resize.
+            *self.scale_tick.borrow_mut() = None;
+            glib::ControlFlow::Break
         }
     }
     impl WindowImpl for MillionaireQuizWindow {}
