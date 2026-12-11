@@ -8,9 +8,7 @@
 
 mod common;
 
-use common::{
-    APPLICATION_ID, ScratchDir, TEST_APPLICATION_ID, init_gtk, mute_sounds, set_test_env,
-};
+use common::{APPLICATION_ID, ScratchDir, init_gtk, mute_sounds, set_test_env, test_app};
 use gtk::prelude::*;
 use millionaire_quiz::window::{MillionaireQuizWindow, Phase};
 
@@ -70,10 +68,7 @@ fn a_user_questions_file_overrides_the_packaged_set() {
     // Held for the whole test: the guard removes the scratch dir on
     // drop, so a failing assertion cannot leak stale files.
     let _scratch = init();
-    let app = adw::Application::builder()
-        .application_id(TEST_APPLICATION_ID)
-        .build();
-    let _ = app.register(gtk::gio::Cancellable::NONE);
+    let app = test_app();
 
     let window = MillionaireQuizWindow::new(&app);
     window.widgets().btn_start.emit_clicked();

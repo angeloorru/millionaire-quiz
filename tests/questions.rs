@@ -167,7 +167,7 @@ fn validation_rejects_each_bad_question() {
         ),
         (
             "empty answer",
-            mutate(|q| q.answers[1] = "".to_owned()),
+            mutate(|q| q.answers[1] = String::new()),
             "an answer is empty",
         ),
         (
@@ -217,7 +217,7 @@ fn validation_rejects_each_bad_question() {
         ),
         (
             "empty call answer",
-            mutate(|q| q.lifeline_call_answer = "".to_owned()),
+            mutate(|q| q.lifeline_call_answer = String::new()),
             "a lifeline answer is empty",
         ),
         (

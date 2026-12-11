@@ -359,7 +359,8 @@ pub fn format_audience_answer(text: &str) -> String {
 static BANK: Mutex<Option<Vec<Question>>> = Mutex::new(None);
 
 fn bank() -> MutexGuard<'static, Option<Vec<Question>>> {
-    BANK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    BANK.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 fn load_bank() -> Vec<Question> {

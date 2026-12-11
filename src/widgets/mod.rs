@@ -152,6 +152,21 @@ impl Widgets {
         &self.letter_labels
     }
 
+    /// Mute or unmute every effect sound in one place: the answer
+    /// click, the lifeline tap, the button clicks, the well-done
+    /// applause (short and full), the lose trumpet, the time warning
+    /// and the win cheer. The music is a separate switch.
+    pub(crate) fn set_effects_muted(&self, muted: bool) {
+        self.answer_sound.set_muted(muted);
+        self.lifeline_sound.set_muted(muted);
+        self.click_sound.set_muted(muted);
+        self.well_done_sound.set_muted(muted);
+        self.well_done_full_sound.set_muted(muted);
+        self.win_sound.set_muted(muted);
+        self.wrong_answer_sound.set_muted(muted);
+        self.timeout_warning_sound.set_muted(muted);
+    }
+
     /// The design size of the game area: 1298x673 design pixels, the
     /// shape the default window opens at (plus the header bar's height
     /// on top). All coordinates below use this coordinate space and

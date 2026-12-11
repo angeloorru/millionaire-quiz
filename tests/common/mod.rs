@@ -6,6 +6,7 @@
 
 #![allow(dead_code)]
 
+use gtk::prelude::*;
 use std::path::{Path, PathBuf};
 
 /// The application id the tests build windows under: the app's id with
@@ -15,6 +16,17 @@ pub const TEST_APPLICATION_ID: &str = "io.github.angeloorru.millionaire-quiz.tes
 
 /// The app's id, the XDG subdirectory the game reads and writes.
 pub const APPLICATION_ID: &str = "io.github.angeloorru.millionaire-quiz";
+
+/// A registered test application: startup is emitted so windows can
+/// be added without a warning. Every GTK test binary opens its
+/// scenarios with this.
+pub fn test_app() -> adw::Application {
+    let app = adw::Application::builder()
+        .application_id(TEST_APPLICATION_ID)
+        .build();
+    let _ = app.register(gtk::gio::Cancellable::NONE);
+    app
+}
 
 /// Set an environment variable for the whole test run. Edition 2024
 /// marks `std::env::set_var` unsafe (it is not thread-safe), but the

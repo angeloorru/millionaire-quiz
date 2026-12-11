@@ -111,7 +111,7 @@ static STATS: Mutex<Option<Stats>> = Mutex::new(None);
 pub(crate) fn stats() -> MutexGuard<'static, Option<Stats>> {
     STATS
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// The stats file: `~/.local/share/<application id>/stats.toml`, next

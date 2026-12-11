@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{ScratchDir, TEST_APPLICATION_ID, init_gtk, mute_sounds, set_test_env, settings_path};
+use common::{ScratchDir, init_gtk, mute_sounds, set_test_env, settings_path, test_app};
 use gtk::prelude::*;
 use millionaire_quiz::questions::{
     GAME_QUESTION_COUNT, embedded_questions, format_audience_answer,
@@ -73,11 +73,7 @@ fn gameplay_scenarios() {
     // Held for the whole test: the guard removes the scratch dir on
     // drop, so a failing run leaves nothing behind.
     let _scratch = init();
-    let app = adw::Application::builder()
-        .application_id(TEST_APPLICATION_ID)
-        .build();
-    // Emit startup so windows can be added without a warning.
-    let _ = app.register(gtk::gio::Cancellable::NONE);
+    let app = test_app();
 
     // The currency scenarios run first: they swap the settings file
     // the later scenarios rely on, so each one restores GBP before

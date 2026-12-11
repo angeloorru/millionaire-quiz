@@ -9,7 +9,7 @@
 
 mod common;
 
-use common::{ScratchDir, TEST_APPLICATION_ID, init_gtk, mute_sounds, set_test_env, settings_path};
+use common::{ScratchDir, init_gtk, mute_sounds, set_test_env, settings_path, test_app};
 use gtk::prelude::*;
 use millionaire_quiz::questions::format_audience_answer;
 use millionaire_quiz::window::{Currency, MillionaireQuizWindow, Phase};
@@ -70,10 +70,7 @@ lifeline_audience_answer = \"The audience votes for $2,000: A: 0% B: 100% C: 0% 
 #[test]
 fn question_data_is_shown_in_the_selected_currency() {
     let root = init();
-    let app = adw::Application::builder()
-        .application_id(TEST_APPLICATION_ID)
-        .build();
-    let _ = app.register(gtk::gio::Cancellable::NONE);
+    let app = test_app();
 
     // Euros, as saved: the file's £, € and $ all become €. The game
     // order is a shuffle, so every expectation comes from the game's

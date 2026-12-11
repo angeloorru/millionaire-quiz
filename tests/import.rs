@@ -12,7 +12,7 @@
 
 mod common;
 
-use common::{ScratchDir, TEST_APPLICATION_ID, init_gtk, mute_sounds, set_test_env};
+use common::{ScratchDir, init_gtk, mute_sounds, set_test_env, test_app};
 use gtk::prelude::*;
 use millionaire_quiz::window::MillionaireQuizWindow;
 use std::path::PathBuf;
@@ -129,10 +129,7 @@ fn scratch_file(root: &ScratchDir, name: &str, contents: &[u8]) -> PathBuf {
 #[test]
 fn import_scenarios() {
     let root = init();
-    let app = adw::Application::builder()
-        .application_id(TEST_APPLICATION_ID)
-        .build();
-    let _ = app.register(gtk::gio::Cancellable::NONE);
+    let app = test_app();
 
     // A fresh game plays the 15 packaged questions.
     let window = MillionaireQuizWindow::new(&app);

@@ -54,9 +54,9 @@ mod imp {
         /// The pending verdict timer (see `game.rs::after`), canceled
         /// when a game is abandoned or restarted.
         pub pending_timer: RefCell<Option<glib::SourceId>>,
-        /// The burger menu's Music toggle, created in `new()`.
+        /// The burger menu's Music toggle, created in `constructed()`.
         pub music_toggle: std::cell::OnceCell<gtk::gio::SimpleAction>,
-        /// The burger menu's Effects toggle, created in `new()`.
+        /// The burger menu's Effects toggle, created in `constructed()`.
         pub effects_toggle: std::cell::OnceCell<gtk::gio::SimpleAction>,
     }
 
@@ -86,16 +86,7 @@ mod imp {
             if let Some(music) = settings.music {
                 widgets.music.set_muted(!music);
             }
-            if !settings.effects {
-                widgets.answer_sound.set_muted(true);
-                widgets.lifeline_sound.set_muted(true);
-                widgets.click_sound.set_muted(true);
-                widgets.well_done_sound.set_muted(true);
-                widgets.well_done_full_sound.set_muted(true);
-                widgets.win_sound.set_muted(true);
-                widgets.wrong_answer_sound.set_muted(true);
-                widgets.timeout_warning_sound.set_muted(true);
-            }
+            widgets.set_effects_muted(!settings.effects);
             // The window opens on the welcome screen; the Start button
             // begins the game. The music starts right away.
             widgets.music.play();
@@ -461,14 +452,7 @@ impl MillionaireQuizWindow {
     /// full), the lose trumpet, the time warning and the win cheer.
     pub(crate) fn set_effects_enabled(&self, enabled: bool) {
         self.imp().effects_enabled.set(enabled);
-        self.widgets().answer_sound.set_muted(!enabled);
-        self.widgets().lifeline_sound.set_muted(!enabled);
-        self.widgets().click_sound.set_muted(!enabled);
-        self.widgets().well_done_sound.set_muted(!enabled);
-        self.widgets().well_done_full_sound.set_muted(!enabled);
-        self.widgets().win_sound.set_muted(!enabled);
-        self.widgets().wrong_answer_sound.set_muted(!enabled);
-        self.widgets().timeout_warning_sound.set_muted(!enabled);
+        self.widgets().set_effects_muted(!enabled);
         self.save_settings();
     }
 

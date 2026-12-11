@@ -29,7 +29,7 @@ static PLAYED: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 pub(crate) fn played() -> MutexGuard<'static, Option<HashSet<String>>> {
     PLAYED
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// The play history file: `~/.local/share/<application id>/play-history.toml`,

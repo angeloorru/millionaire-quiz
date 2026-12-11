@@ -564,11 +564,11 @@ impl MillionaireQuizWindow {
                 widgets.well_done_sound.play();
                 short_delay
             };
-            self.after(delay, |window| window.on_correct_answer());
+            self.after(delay, MillionaireQuizWindow::on_correct_answer);
         } else {
             button.add_css_class(INCORRECT_CLASSES[index]);
             widgets.wrong_answer_sound.play();
-            self.after(1000, |window| window.on_wrong_answer());
+            self.after(1000, MillionaireQuizWindow::on_wrong_answer);
         }
     }
 
