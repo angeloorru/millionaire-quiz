@@ -222,7 +222,11 @@ impl Timer {
     }
 
     /// Start (or restart) a `seconds` countdown and show the clock.
-    pub(crate) fn start(&self, seconds: u64) {
+    /// Public (doc-hidden) for the tests: the red-clock scenario
+    /// restarts the game's clock at a shorter duration so the red
+    /// state arrives without waiting out the full 15 seconds.
+    #[doc(hidden)]
+    pub fn start(&self, seconds: u64) {
         let mut state = self.state.borrow_mut();
         state.running = true;
         state.duration = seconds as f64;

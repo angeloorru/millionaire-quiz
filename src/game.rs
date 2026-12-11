@@ -303,8 +303,11 @@ impl MillionaireQuizWindow {
 
     /// Run `action` on the window after `ms` milliseconds. The source
     /// is recorded so an abandoned game can cancel it before it fires
-    /// into the next one (see `cancel_pending_timer`).
+    /// into the next one (see `cancel_pending_timer`). A fast test run
+    /// (see `set_fast_test`) shrinks the delay to 10ms: the chain is
+    /// still a real timeout source, only the wait changes.
     fn after(&self, ms: u64, action: impl FnOnce(&Self) + 'static) {
+        let ms = if crate::fast_test() { 10 } else { ms };
         let window = self.downgrade();
         let id = glib::timeout_add_local_once(Duration::from_millis(ms), move || {
             if let Some(window) = window.upgrade() {

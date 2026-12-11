@@ -65,6 +65,10 @@ fn init() {
         // The tests play the game's sounds; mute them so a test run is
         // silent. The streams still play, only at zero volume.
         set_test_env("MILLIONAIRE_QUIZ_SILENT", "1");
+        // Most scenarios only need the game to advance, so the verdict
+        // chain runs at 10ms a step. The scenarios that pin the real
+        // durations switch the flag off for their run.
+        millionaire_quiz::set_fast_test(true);
         gtk::init().expect("failed to initialize GTK");
         adw::init().expect("failed to initialize Adwaita");
         // The transient "Trying to measure" warnings are filtered by the
@@ -456,11 +460,17 @@ fn started_game(app: &adw::Application) -> MillionaireQuizWindow {
 }
 
 /// Pump the main context until `condition` holds or the deadline
-/// passes. Used to let the real 1500ms/1000ms game timers fire.
+/// passes. Used to let the real 1500ms/1000ms game timers fire. A
+/// periodic wakeup source keeps the blocking iteration bounded, so
+/// the wait sleeps between events instead of busy-spinning a core.
 fn wait_until(deadline: Instant, condition: impl Fn() -> bool) -> bool {
+    let wakeup = gtk::glib::timeout_add_local(Duration::from_millis(5), || {
+        gtk::glib::ControlFlow::Continue
+    });
     while Instant::now() < deadline && !condition() {
-        gtk::glib::MainContext::default().iteration(false);
+        gtk::glib::MainContext::default().iteration(true);
     }
+    wakeup.remove();
     condition()
 }
 
@@ -878,6 +888,9 @@ fn welcome_screen_shows_before_start(app: &adw::Application) {
 /// through the 1500ms pulse and the 2200ms applause delays, and check
 /// the game advanced on its own.
 fn answer_flow_runs_with_real_timers(app: &adw::Application) {
+    // This scenario pins the real durations: switch the fast delays
+    // off for its run.
+    millionaire_quiz::set_fast_test(false);
     let window = started_game(app);
     let widgets = window.widgets();
     let gq = window.state().borrow().game_questions().to_vec();
@@ -909,11 +922,16 @@ fn answer_flow_runs_with_real_timers(app: &adw::Application) {
         !widgets.answer_buttons[correct].has_css_class(CORRECT_CLASSES[correct]),
         "highlight not cleared after advancing"
     );
+
+    millionaire_quiz::set_fast_test(true);
 }
 
 /// A wrong answer reaches the lost screen through the real timer chain
 /// and Play Again starts a fresh game.
 fn wrong_answer_flow_runs_with_real_timers(app: &adw::Application) {
+    // This scenario pins the real durations: switch the fast delays
+    // off for its run.
+    millionaire_quiz::set_fast_test(false);
     let window = started_game(app);
     let widgets = window.widgets();
 
@@ -947,6 +965,8 @@ fn wrong_answer_flow_runs_with_real_timers(app: &adw::Application) {
         !widgets.answer_buttons[wrong].has_css_class(INCORRECT_CLASSES[wrong]),
         "highlight not cleared after restarting"
     );
+
+    millionaire_quiz::set_fast_test(true);
 }
 
 /// The library's setup entry point opens on the welcome screen; Start
@@ -1405,15 +1425,20 @@ fn the_clock_ticks_down_on_screen(app: &adw::Application) {
     );
 
     assert_eq!(widgets.timer.label().text().as_str(), "15");
-    wait_until(Instant::now() + Duration::from_millis(1600), || false);
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(3), || widgets
+            .timer
+            .label()
+            .text()
+            .as_str()
+            != "15"),
+        "the clock did not tick down on screen"
+    );
     let text = widgets.timer.label().text();
     let shown: u64 = text
         .parse()
         .expect("the clock label holds the seconds left");
-    assert!(
-        shown <= 14,
-        "the clock did not tick down on screen ({text})"
-    );
+    assert!(shown <= 14, "the clock did not tick down ({text})");
     assert!(
         widgets.timer.remaining().expect("the clock is running") < Duration::from_secs(15),
         "the countdown did not advance"
@@ -2183,12 +2208,14 @@ fn the_red_clock_plays_the_time_warning(app: &adw::Application) {
         "window was not allocated"
     );
 
-    // The 15s clock turns red with 5s left, and it has been running
-    // since Start was pressed (before the window was presented), so
-    // allow the full 10s.
+    // The clock turns red with a third of its time left. The game
+    // started the 15s clock; restart it at 6 seconds so the real
+    // tick-to-red path still runs but the red state arrives in about
+    // four seconds instead of ten.
+    widgets.timer.start(6);
     let before_warning = widgets.timeout_warning_sound();
     assert!(
-        wait_until(Instant::now() + Duration::from_secs(15), || widgets
+        wait_until(Instant::now() + Duration::from_secs(5), || widgets
             .timer
             .low()),
         "the clock did not reach the red state"
@@ -2230,6 +2257,11 @@ fn the_red_clock_plays_the_time_warning(app: &adw::Application) {
         widgets.wrong_answer_sound(),
         "the timeout must play the lose trumpet"
     );
+
+    // Close the presented window: a window left on screen can cover
+    // the windows later scenarios present, and an occluded window's
+    // frame clock throttles (its tick callbacks stop).
+    window.close();
 }
 
 /// The never-picked music preference: the welcome screen plays the
@@ -2741,6 +2773,10 @@ fn the_tier_rows_show_recorded_tiers(app: &adw::Application) {
 /// gets a short beat, then the game moves on (the unmuted waits
 /// would not fit the deadline).
 fn a_muted_game_skips_the_applause_waits(app: &adw::Application) {
+    // This scenario pins the real durations: the 3s deadline proves
+    // the muted 800ms beat advances well before the 1500+2200ms chain
+    // would, so the fast delays stay off for its run.
+    millionaire_quiz::set_fast_test(false);
     write_settings("currency = \"GBP\"\neffects = false\n");
     let window = started_game(app);
     let widgets = window.widgets();
@@ -2756,8 +2792,10 @@ fn a_muted_game_skips_the_applause_waits(app: &adw::Application) {
         "the muted game did not advance within the short beat"
     );
 
-    // Restore the shared settings file for the next scenarios.
+    // Restore the shared settings file and the fast delays for the
+    // next scenarios.
     write_settings(GBP_SETTINGS);
+    millionaire_quiz::set_fast_test(true);
 }
 
 /// The game plays the full 15-rung show ladder, milestones included:

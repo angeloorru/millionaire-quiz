@@ -32,6 +32,29 @@ pub(crate) const CONTACT_EMAIL: &str = "angelo.orru@ao-squared.co.uk";
 #[doc(hidden)]
 pub const RESOURCE_BASE: &str = "/io/github/angeloorru/millionaire-quiz";
 
+/// Whether the tests asked for short verdict-chain delays (see
+/// `set_fast_test`). Off by default, so the app and the tests that
+/// pin the real durations keep them.
+fn fast_test() -> bool {
+    FAST_TEST.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Shrink every verdict-chain delay to 10ms: the test suite turns
+/// this on, so scenarios that only need the game to advance do not
+/// wait out the real 1500ms/2200ms/1000ms chain. The chain itself
+/// stays real (a timeout source on the main context, in the same
+/// order); only the durations change. Scenarios that pin the real
+/// durations switch the flag off for their run. Public (doc-hidden)
+/// for the tests.
+#[doc(hidden)]
+pub fn set_fast_test(fast: bool) {
+    FAST_TEST.store(fast, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The shared fast-test switch. Process-wide, like the rest of the
+/// test knobs; the tests drive it from one thread.
+static FAST_TEST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// Run the game application. GTK picks the Wayland backend
 /// automatically when running in a Wayland session.
 pub fn run() -> glib::ExitCode {
