@@ -791,7 +791,10 @@ fn install_user_questions_at_writes_only_valid_files() {
     // A valid file is written exactly, atomically (no temp left).
     let count = install_user_questions_at(VALID_TOML, &path).expect("the valid file must install");
     assert_eq!(count, 2);
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), VALID_TOML);
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("the installed file must be readable"),
+        VALID_TOML
+    );
     assert!(
         !path.with_extension("tmp").exists(),
         "the temp file was left behind"
@@ -800,18 +803,21 @@ fn install_user_questions_at_writes_only_valid_files() {
     // A second install replaces the file.
     let replacement = VALID_TOML.replace("First question?", "Replaced question?");
     install_user_questions_at(&replacement, &path).expect("the replacement must install");
-    assert_eq!(std::fs::read_to_string(&path).unwrap(), replacement);
+    assert_eq!(
+        std::fs::read_to_string(&path).expect("the replaced file must be readable"),
+        replacement
+    );
 
     // A file where the parent is a file cannot install.
     let blocked = temp_file("blocked");
-    std::fs::write(&blocked, "").unwrap();
+    std::fs::write(&blocked, "").expect("the blocked scratch file must be writable");
     let errors = install_user_questions_at(VALID_TOML, &blocked.join("questions.toml"))
         .expect_err("a blocked parent must not install");
     assert!(errors[0].contains("could not create"));
 
     // A target that is a directory cannot be replaced; no temp left.
     let dir = temp_file("dir");
-    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::create_dir_all(&dir).expect("the scratch dir must be creatable");
     let errors = install_user_questions_at(VALID_TOML, &dir)
         .expect_err("a directory target must not install");
     assert!(errors[0].contains("could not replace"));
@@ -820,7 +826,10 @@ fn install_user_questions_at_writes_only_valid_files() {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        let mode = std::fs::metadata(&path)
+            .expect("the installed file must be inspectable")
+            .permissions()
+            .mode();
         assert_eq!(
             mode & 0o777,
             0o644,

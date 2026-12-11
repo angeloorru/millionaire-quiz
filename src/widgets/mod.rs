@@ -399,8 +399,7 @@ impl Widgets {
         // frame. The rounded font sizes used to flip-flop between
         // adjacent pixel values frame by frame, which read as a font
         // flicker while the window moved.
-        let new_scale =
-            (Self::uniform_scale(board_w, board_h, portrait) * 100.0).round() / 100.0;
+        let new_scale = (Self::uniform_scale(board_w, board_h, portrait) * 100.0).round() / 100.0;
         let mode_changed = portrait != self.portrait.get();
         if new_scale == self.font_scale.get() && !mode_changed {
             return;

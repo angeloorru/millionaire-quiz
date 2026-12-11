@@ -149,10 +149,12 @@ mod imp {
             if self.pending_size.get() != self.last_size.get() && self.scale_tick.borrow().is_none()
             {
                 let window = self.obj().downgrade();
-                let tick = self.obj().add_tick_callback(move |_, _| match window.upgrade() {
-                    Some(window) => Self::apply_pending_scale(window.imp()),
-                    None => glib::ControlFlow::Break,
-                });
+                let tick = self
+                    .obj()
+                    .add_tick_callback(move |_, _| match window.upgrade() {
+                        Some(window) => Self::apply_pending_scale(window.imp()),
+                        None => glib::ControlFlow::Break,
+                    });
                 *self.scale_tick.borrow_mut() = Some(tick);
             }
         }

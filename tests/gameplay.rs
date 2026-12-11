@@ -47,21 +47,28 @@ fn remove_settings() {
     std::fs::remove_file(settings_path()).ok();
 }
 
+/// The scratch dir the test run plays in: PID-scoped like the other
+/// test binaries, so a stale dir from a crashed run cannot feed the
+/// next one and concurrent runs do not collide.
+fn scratch_root() -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("millionaire-quiz-gameplay-{}", std::process::id()))
+}
+
 fn init() {
     static INIT: std::sync::Once = std::sync::Once::new();
     INIT.call_once(|| {
+        // Drop the fixed scratch dirs older versions of this file
+        // used: they were shared between runs, and stale files in
+        // them silently changed the question bank.
+        let _ = std::fs::remove_dir_all(std::env::temp_dir().join("millionaire-quiz-test-data"));
+        let _ = std::fs::remove_dir_all(std::env::temp_dir().join("millionaire-quiz-test-config"));
         // Point the user data dir at a scratch dir so the tests never
         // pick up a real user's questions file.
-        set_test_env(
-            "XDG_DATA_HOME",
-            std::env::temp_dir().join("millionaire-quiz-test-data"),
-        );
+        let root = scratch_root();
+        set_test_env("XDG_DATA_HOME", root.join("data"));
         // Same for the config dir: the tests read and write the
         // currency settings, and GTK reads its own settings.ini there.
-        set_test_env(
-            "XDG_CONFIG_HOME",
-            std::env::temp_dir().join("millionaire-quiz-test-config"),
-        );
+        set_test_env("XDG_CONFIG_HOME", root.join("config"));
         // The tests play the game's sounds; mute them so a test run is
         // silent. The streams still play, only at zero volume.
         set_test_env("MILLIONAIRE_QUIZ_SILENT", "1");
@@ -423,15 +430,67 @@ fn gameplay_scenarios() {
     run_scenario(&app, "build_app_wires_the_actions", |_| {
         build_app_wires_the_actions()
     });
+
+    // Report every failed scenario once, after the whole suite has
+    // run: the failures were caught and recorded by `run_scenario`, so
+    // one broken scenario cannot hide the rest.
+    let failures = SCENARIO_FAILURES.with(|failures| std::mem::take(&mut *failures.borrow_mut()));
+    assert!(
+        failures.is_empty(),
+        "{} scenario(s) failed:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+
+    // The scratch dirs are per-run: drop them so a later run starts
+    // clean.
+    let _ = std::fs::remove_dir_all(scratch_root());
+}
+
+// The failed scenarios, collected by `run_scenario` and reported by
+// the single assertion at the end of `gameplay_scenarios`. The whole
+// suite runs on one thread, so a `RefCell` behind a thread-local is
+// enough.
+thread_local! {
+    static SCENARIO_FAILURES: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// A panic payload as its message, when the payload carries one.
+/// The payload must arrive by value: `Box<dyn Any + Send>` forwards
+/// its `Any` impl to the boxed value, while a reference to the box
+/// downcasts as the box itself and loses the message.
+fn panic_message(payload: Box<dyn std::any::Any + Send>) -> String {
+    if let Some(message) = payload.downcast_ref::<&str>() {
+        (*message).to_owned()
+    } else if let Some(message) = payload.downcast_ref::<String>() {
+        message.clone()
+    } else {
+        "the scenario panicked without a message".to_owned()
+    }
 }
 
 /// Run one scenario, printing its name first: the whole suite is a
 /// single test, so without this a stalled scenario is invisible in the
 /// CI logs (libtest only names the test). The CI test steps run with
 /// `--nocapture` so these lines stream into the log.
+///
+/// A failing scenario is caught and recorded, and the shared state it
+/// may have left dirty (the settings file, the fast-test flag) is
+/// restored, so the later scenarios still run against known state. The
+/// failures panic once at the end of the suite, after every scenario
+/// has run.
 fn run_scenario(app: &adw::Application, name: &str, scenario: impl FnOnce(&adw::Application)) {
     println!("scenario: {name}");
-    scenario(app);
+    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| scenario(app)));
+    if let Err(payload) = outcome {
+        write_settings(GBP_SETTINGS);
+        millionaire_quiz::set_fast_test(true);
+        SCENARIO_FAILURES.with(|failures| {
+            failures
+                .borrow_mut()
+                .push(format!("{name}: {}", panic_message(payload)));
+        });
+    }
 }
 
 /// Whether the test run is silent (`MILLIONAIRE_QUIZ_SILENT`, set in
@@ -2529,7 +2588,11 @@ fn statistics_record_a_finished_game(app: &adw::Application) {
     open_statistics(&window);
     let stats_page = &widgets.stats;
     assert_eq!(
-        widgets.stack.visible_child_name().unwrap().as_str(),
+        widgets
+            .stack
+            .visible_child_name()
+            .expect("the stack has a visible child")
+            .as_str(),
         "stats"
     );
     assert_eq!(window.state().borrow().phase(), Phase::Lost);
@@ -2543,13 +2606,34 @@ fn statistics_record_a_finished_game(app: &adw::Application) {
     assert_eq!(stats_page.lbl_lifeline_call.text().as_str(), "1");
     assert_eq!(stats_page.lbl_lifeline_audience.text().as_str(), "0");
     assert!(!stats_page.tier_section.get_visible());
-    assert_eq!(stats_page.btn_start.label().unwrap().as_str(), "Start");
-    assert_eq!(widgets.btn_start.label().unwrap().as_str(), "Start");
+    assert_eq!(
+        stats_page
+            .btn_start
+            .label()
+            .expect("the Start button has a label")
+            .as_str(),
+        "Start"
+    );
+    assert_eq!(
+        widgets
+            .btn_start
+            .label()
+            .expect("the Start button has a label")
+            .as_str(),
+        "Start"
+    );
 
     // The stats Start begins a fresh game.
     stats_page.btn_start.emit_clicked();
     assert_eq!(window.state().borrow().phase(), Phase::Playing);
-    assert_eq!(widgets.stack.visible_child_name().unwrap().as_str(), "game");
+    assert_eq!(
+        widgets
+            .stack
+            .visible_child_name()
+            .expect("the stack has a visible child")
+            .as_str(),
+        "game"
+    );
 
     window.clear_statistics();
 }
@@ -2566,12 +2650,28 @@ fn statistics_suspend_a_running_game(app: &adw::Application) {
     open_statistics(&window);
     assert_eq!(window.state().borrow().phase(), Phase::Playing);
     assert_eq!(
-        widgets.stack.visible_child_name().unwrap().as_str(),
+        widgets
+            .stack
+            .visible_child_name()
+            .expect("the stack has a visible child")
+            .as_str(),
         "stats"
     );
-    assert_eq!(widgets.btn_start.label().unwrap().as_str(), "Continue");
     assert_eq!(
-        widgets.stats.btn_start.label().unwrap().as_str(),
+        widgets
+            .btn_start
+            .label()
+            .expect("the Start button has a label")
+            .as_str(),
+        "Continue"
+    );
+    assert_eq!(
+        widgets
+            .stats
+            .btn_start
+            .label()
+            .expect("the Start button has a label")
+            .as_str(),
         "Continue"
     );
 
@@ -2588,7 +2688,14 @@ fn statistics_suspend_a_running_game(app: &adw::Application) {
 
     widgets.stats.btn_start.emit_clicked();
     assert_eq!(window.state().borrow().phase(), Phase::Playing);
-    assert_eq!(widgets.stack.visible_child_name().unwrap().as_str(), "game");
+    assert_eq!(
+        widgets
+            .stack
+            .visible_child_name()
+            .expect("the stack has a visible child")
+            .as_str(),
+        "game"
+    );
     assert_eq!(window.state().borrow().current_question(), 1);
     std::thread::sleep(Duration::from_millis(200));
     assert!(
@@ -2930,7 +3037,11 @@ fn walking_away_keeps_the_last_correct_prize(app: &adw::Application) {
 
     assert_eq!(window.state().borrow().phase(), Phase::WalkedAway);
     assert_eq!(
-        widgets.stack.visible_child_name().unwrap().as_str(),
+        widgets
+            .stack
+            .visible_child_name()
+            .expect("the stack has a visible child")
+            .as_str(),
         "walked-away"
     );
     assert_eq!(
@@ -3390,6 +3501,10 @@ fn tall_window_switches_to_the_portrait_layout(app: &adw::Application) {
     // apply here (the mode follows the layout's decision).
     wait_until(Instant::now() + Duration::from_millis(300), || false);
     if !widgets.portrait_mode() {
+        // The window manager clamped the height to its work area, so
+        // the board never became clearly portrait: the checks below
+        // cannot run. Report the skip instead of passing silently.
+        println!("scenario note: the board did not reach portrait mode, checks skipped");
         window.close();
         return;
     }
@@ -3494,6 +3609,13 @@ fn the_board_keeps_its_design_geometry(app: &adw::Application) {
     // the design geometry exactly there (scaling is covered by the
     // resizing scenarios).
     if (window.font_scale() - 1.0).abs() >= 0.01 {
+        // A snapped or otherwise constrained window opened below the
+        // design size, so the exact geometry checks below cannot run.
+        // Report the skip instead of passing silently.
+        println!(
+            "scenario note: the window opened off the design scale ({:.3}), checks skipped",
+            window.font_scale()
+        );
         window.close();
         return;
     }
