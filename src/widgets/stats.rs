@@ -57,6 +57,10 @@ pub struct StatsPage {
     pub tier_section: gtk::Box,
     /// The per-tier rows grid, rebuilt by `refresh`.
     tier_rows: gtk::Grid,
+    /// The rows grid, whose spacings scale with the window.
+    grid: gtk::Grid,
+    /// The button row, whose spacing scales with the window.
+    buttons: gtk::Box,
 }
 
 /// A whole percent, rounded half up.
@@ -122,7 +126,7 @@ pub(crate) fn build_stats_page() -> StatsPage {
     let btn_clear = gtk::Button::with_label("Clear statistics");
     btn_clear.add_css_class("pill");
     btn_clear.add_css_class("destructive-action");
-    btn_clear.add_css_class("btn-stats-clear");
+    btn_clear.add_css_class("btn-plain");
     let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 24);
     buttons.set_halign(gtk::Align::Center);
     buttons.append(&btn_start);
@@ -147,6 +151,8 @@ pub(crate) fn build_stats_page() -> StatsPage {
     StatsPage {
         page,
         panel,
+        grid: grid.clone(),
+        buttons: buttons.clone(),
         btn_start,
         btn_clear,
         lbl_games_played,
@@ -164,6 +170,20 @@ pub(crate) fn build_stats_page() -> StatsPage {
 }
 
 impl StatsPage {
+    /// Scale the spacing values with the window, like the fonts and
+    /// the paddings: the unscaled spacing would outgrow the scaled
+    /// text at small window sizes and push content past the panel.
+    pub(crate) fn scale_spacing(&self, scale: f64) {
+        let round = |design: f64| (design * scale).round() as u32;
+        self.panel.set_spacing((18.0 * scale).round() as i32);
+        self.grid.set_row_spacing(round(10.0));
+        self.grid.set_column_spacing(round(48.0));
+        self.tier_rows.set_row_spacing(round(6.0));
+        self.tier_rows.set_column_spacing(round(48.0));
+        self.tier_section.set_spacing(round(6.0) as i32);
+        self.buttons.set_spacing(round(24.0) as i32);
+    }
+
     /// Refresh every row from `stats`, including the per-tier
     /// section's rows and visibility.
     pub(crate) fn refresh(&self, stats: &Stats) {

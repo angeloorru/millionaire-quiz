@@ -81,7 +81,9 @@ pub(crate) fn scaled_fonts_css(scale: f64, portrait: bool) -> String {
          .stats-value {{ font-size: {stats_value}px; }}\n\
          .stats-tier-title {{ font-size: {stats_tier_title}px; }}\n\
          .btn-gold label {{ font-size: {btn_gold}px; }}\n\
-         .btn-stats-clear label {{ font-size: {stats_clear}px; }}\n\
+         .btn-plain label {{ font-size: {btn_plain}px; }}\n\
+         .btn-plain {{ padding: {btn_plain_padding_y}px {btn_plain_padding_x}px; \n\
+         min-height: {btn_plain_min_height}px; }}\n\
          .screen-page {{ margin: {page_margin_y}px {page_margin_x}px; }}\n\
          .screen-panel {{ padding: {panel_padding_y}px {panel_padding_x}px; }}\n\
          .btn-gold {{ padding: {btn_gold_padding_y}px {btn_gold_padding_x}px; \
@@ -122,7 +124,10 @@ pub(crate) fn scaled_fonts_css(scale: f64, portrait: bool) -> String {
         stats_name = px(18.0),
         stats_value = px(20.0),
         stats_tier_title = px(16.0),
-        stats_clear = px(16.0),
+        btn_plain = px(16.0),
+        btn_plain_padding_y = px(8.0),
+        btn_plain_padding_x = px(24.0),
+        btn_plain_min_height = px(44.0),
         btn_gold = px(22.0),
         page_margin_y = px(16.0),
         page_margin_x = px(24.0),

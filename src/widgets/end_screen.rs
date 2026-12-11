@@ -15,6 +15,10 @@ pub struct EndScreen {
     pub message: gtk::Label,
     pub play_again: gtk::Button,
     pub quit: gtk::Button,
+    /// The panel and the button row, whose spacings scale with the
+    /// window.
+    panel: gtk::Box,
+    buttons: gtk::Box,
 }
 
 /// The walked-away screen's initial message in the canonical
@@ -36,6 +40,7 @@ pub(crate) fn build_end_page(message: &str) -> EndScreen {
     play_again.add_css_class("pill");
     let quit = gtk::Button::with_label("Quit");
     quit.add_css_class("pill");
+    quit.add_css_class("btn-plain");
 
     let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 24);
     buttons.set_halign(gtk::Align::Center);
@@ -61,5 +66,16 @@ pub(crate) fn build_end_page(message: &str) -> EndScreen {
         message: label,
         play_again,
         quit,
+        panel: panel.clone(),
+        buttons: buttons.clone(),
+    }
+}
+
+impl EndScreen {
+    /// Scale the spacing values with the window, like the fonts and
+    /// the paddings.
+    pub(crate) fn scale_spacing(&self, scale: f64) {
+        self.panel.set_spacing((32.0 * scale).round() as i32);
+        self.buttons.set_spacing((24.0 * scale).round() as i32);
     }
 }

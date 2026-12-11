@@ -412,9 +412,10 @@ impl Widgets {
         self.welcome_logo.set_pixel_size(logo_size);
         self.welcome_panel
             .set_spacing((18.0 * new_scale).round() as i32);
-        self.stats
-            .panel
-            .set_spacing((18.0 * new_scale).round() as i32);
+        self.stats.scale_spacing(new_scale);
+        self.won.scale_spacing(new_scale);
+        self.lost.scale_spacing(new_scale);
+        self.walked_away.scale_spacing(new_scale);
     }
 
     /// The answer letter badges for the active layout. Landscape shows
