@@ -117,6 +117,11 @@ impl Timer {
         widget.set_child(Some(&area));
         widget.add_overlay(&label);
         widget.set_visible(false);
+        // The countdown's meaning, for assistive technology: the
+        // label itself carries the seconds.
+        widget.update_property(&[gtk::accessible::Property::Description(
+            "Time remaining to answer the question",
+        )]);
 
         let state: SharedState = Rc::new(RefCell::new(State::default()));
         let timeout_handler: Rc<RefCell<Option<TimeoutHandler>>> = Rc::new(RefCell::new(None));

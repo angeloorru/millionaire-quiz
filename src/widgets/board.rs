@@ -136,9 +136,12 @@ pub(crate) fn build_board(
     let lbl_fifty_fifty = gtk::Label::new(Some("50:50"));
     lbl_fifty_fifty.add_css_class("lbl-lifeline-50-50");
     btn_fifty_fifty.set_child(Some(&lbl_fifty_fifty));
-    // The tooltip doubles as the screen reader's description: the
-    // label only names the lifeline, the tooltip says what it does.
+    // The tooltip is the mouse hint; the accessible description is
+    // what a screen reader announces alongside the "50:50" label.
     btn_fifty_fifty.set_tooltip_text(Some("Remove two wrong answers"));
+    btn_fifty_fifty.update_property(&[gtk::accessible::Property::Description(
+        "Remove two wrong answers",
+    )]);
     place(
         board,
         layout,
@@ -160,9 +163,10 @@ pub(crate) fn build_board(
     let icon_audience = lifeline_icon("icon-audience.png");
     let btn_call = lifeline_button("btn-lifeline-call");
     btn_call.set_child(Some(&icon_call));
-    // An icon button: the tooltip is its mouse hint and its screen
-    // reader description.
+    // An icon button: the tooltip is its mouse hint, the accessible
+    // label is what a screen reader announces.
     btn_call.set_tooltip_text(Some("Phone a friend"));
+    btn_call.update_property(&[gtk::accessible::Property::Label("Phone a friend")]);
     place(
         board,
         layout,
@@ -184,6 +188,7 @@ pub(crate) fn build_board(
     btn_audience.set_child(Some(&icon_audience));
     // Like the call button: an icon with its meaning in the tooltip.
     btn_audience.set_tooltip_text(Some("Ask the audience"));
+    btn_audience.update_property(&[gtk::accessible::Property::Label("Ask the audience")]);
     place(
         board,
         layout,
@@ -211,6 +216,7 @@ pub(crate) fn build_board(
     let btn_walk_away = lifeline_button("btn-lifeline-walk-away");
     btn_walk_away.set_child(Some(&icon_walk_away));
     btn_walk_away.set_tooltip_text(Some("Walk Away"));
+    btn_walk_away.update_property(&[gtk::accessible::Property::Label("Walk Away")]);
     place(
         board,
         layout,

@@ -216,6 +216,9 @@ impl MillionaireQuizWindow {
         }
         widgets.refresh_statistics();
         widgets.stack.set_visible_child_name("stats");
+        // The stats page's primary control: Start (or Continue, back
+        // from a suspended game).
+        let _ = widgets.stats.btn_start.grab_focus();
     }
 
     /// Switch to `phase`: record it in the state and show its page.
@@ -290,7 +293,11 @@ impl MillionaireQuizWindow {
             Phase::WalkedAway => {
                 let _ = self.widgets().walked_away.play_again.grab_focus();
             }
-            Phase::Welcome => {}
+            // The welcome page's primary control: keyboard users land
+            // on Start (or Continue, back from a finished game).
+            Phase::Welcome => {
+                let _ = self.widgets().btn_start.grab_focus();
+            }
         }
     }
 
@@ -412,6 +419,20 @@ impl MillionaireQuizWindow {
             .set_text(&currency.swap(&question.question));
         for (label, answer) in widgets.answer_labels.iter().zip(&question.answers) {
             label.set_text(&currency.swap(answer));
+        }
+        // The buttons announce their letter and answer to assistive
+        // technology: the composite child (letter badge plus label)
+        // has no single readable name of its own.
+        for (button, (letter, answer)) in widgets
+            .answer_buttons
+            .iter()
+            .zip(widgets.letter_labels().iter().zip(&question.answers))
+        {
+            button.update_property(&[gtk::accessible::Property::Label(&format!(
+                "{}: {}",
+                letter.text(),
+                currency.swap(answer)
+            ))]);
         }
 
         // Highlight the current rung of the money ladder.

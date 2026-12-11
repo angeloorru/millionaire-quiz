@@ -102,6 +102,16 @@ mod imp {
             // constructed() runs exactly once per instance, so the
             // sets below cannot fail; a panic here would be pointless.
             self.widgets.set(widgets).ok();
+            // On launch, keyboard focus lands on Start, the welcome
+            // page's primary control. The grab only works once the
+            // window is mapped, so it hooks the map signal; only the
+            // welcome screen takes it, a mapped game board keeps its
+            // first-answer focus.
+            obj.connect_map(|window| {
+                if window.state().borrow().phase() == Phase::Welcome {
+                    let _ = window.widgets().btn_start.grab_focus();
+                }
+            });
             // The window actions live here too, so every construction
             // path gets them: a window built any way other than `new`
             // still behaves.

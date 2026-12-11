@@ -146,6 +146,12 @@ impl Widgets {
         &self.font_provider
     }
 
+    /// The answer letter badges, paired with the answers when the
+    /// buttons announce themselves (see `game.rs`).
+    pub(crate) fn letter_labels(&self) -> &[gtk::Label; 4] {
+        &self.letter_labels
+    }
+
     /// The design size of the game area: 1298x673 design pixels, the
     /// shape the default window opens at (plus the header bar's height
     /// on top). All coordinates below use this coordinate space and
@@ -341,6 +347,12 @@ impl Widgets {
             } else {
                 button.remove_css_class("current");
             }
+            // The selection is CSS state otherwise invisible to
+            // assistive technology: the chosen currency reports
+            // itself as selected.
+            button.update_state(&[gtk::accessible::State::Selected(Some(
+                candidate == currency,
+            ))]);
         }
     }
 
@@ -490,6 +502,9 @@ impl Widgets {
         let menu_button = gtk::MenuButton::new();
         menu_button.set_icon_name("open-menu-symbolic");
         menu_button.set_tooltip_text(Some("Main menu"));
+        // The tooltip is the mouse hint; the accessible label is what
+        // a screen reader announces.
+        menu_button.update_property(&[gtk::accessible::Property::Label("Main menu")]);
         menu_button.set_menu_model(Some(&Self::main_menu()));
         // MenuButton is not focusable by default: without this the
         // keyboard skips the burger menu entirely.
