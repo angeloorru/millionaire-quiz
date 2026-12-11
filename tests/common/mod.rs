@@ -27,9 +27,13 @@ pub fn set_test_env<K: AsRef<std::ffi::OsStr>, V: AsRef<std::ffi::OsStr>>(name: 
 }
 
 /// Mute the sounds for the test run: the streams still play, at zero
-/// volume.
+/// volume. A run that sets `MILLIONAIRE_QUIZ_TEST_AUDIO` keeps the
+/// sound on instead, so the audio-behaviour assertions can execute on
+/// a machine with audio; CI never sets the variable and stays silent.
 pub fn mute_sounds() {
-    set_test_env("MILLIONAIRE_QUIZ_SILENT", "1");
+    if std::env::var_os("MILLIONAIRE_QUIZ_TEST_AUDIO").is_none() {
+        set_test_env("MILLIONAIRE_QUIZ_SILENT", "1");
+    }
 }
 
 /// Initialize GTK and Adwaita, once per process.

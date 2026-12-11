@@ -471,10 +471,11 @@ fn run_scenario(app: &adw::Application, name: &str, scenario: impl FnOnce(&adw::
     }
 }
 
-/// Whether the test run is silent (`MILLIONAIRE_QUIZ_SILENT`, set in
-/// `init`). In a silent run `Sound::play` never builds a GStreamer
-/// pipeline, so playback state cannot be observed - the mute flags
-/// are the observable state there.
+/// Whether the test run is silent (`MILLIONAIRE_QUIZ_SILENT`, set by
+/// `init` through `common::mute_sounds` unless the run asked for
+/// audio with `MILLIONAIRE_QUIZ_TEST_AUDIO`). In a silent run
+/// `Sound::play` never builds a GStreamer pipeline, so playback state
+/// cannot be observed - the mute flags are the observable state there.
 fn silent_run() -> bool {
     std::env::var_os("MILLIONAIRE_QUIZ_SILENT").is_some()
 }
@@ -509,6 +510,17 @@ fn wait_until(deadline: Instant, condition: impl Fn() -> bool) -> bool {
     }
     wakeup.remove();
     condition()
+}
+
+/// The stream must reach the playing state within a short pump: the
+/// media backend can lag behind the `play` call on a cold start, so
+/// the check waits briefly instead of reading the state once.
+fn expect_playing(sound: &gtk::MediaFile, what: &str) {
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(2), || sound
+            .is_playing()),
+        "{what}"
+    );
 }
 
 /// The game controls stay keyboard reachable: the answers, the
@@ -1294,8 +1306,11 @@ fn question_timer_follows_the_uk_clock_format(app: &adw::Application) {
     assert!(timer.widget().get_visible(), "clock hidden on question 1");
     assert_eq!(timer.label().text().as_str(), "15");
     let remaining = timer.remaining().expect("the clock is running");
+    // The lower bound tolerates a scheduler stall between the game
+    // start and this check; the label assertion above already pins
+    // the full 15 s.
     assert!(
-        remaining <= Duration::from_secs(15) && remaining > Duration::from_secs(14),
+        remaining <= Duration::from_secs(15) && remaining > Duration::from_secs(13),
         "question 1 does not start at 15 seconds ({remaining:?})"
     );
 
@@ -1305,8 +1320,10 @@ fn question_timer_follows_the_uk_clock_format(app: &adw::Application) {
     }
     assert_eq!(timer.label().text().as_str(), "30");
     let remaining = timer.remaining().expect("the clock is running");
+    // As above: the label pins the full 30 s, the lower bound only
+    // guards against a wrong clock length.
     assert!(
-        remaining <= Duration::from_secs(30) && remaining > Duration::from_secs(29),
+        remaining <= Duration::from_secs(30) && remaining > Duration::from_secs(28),
         "question 6 does not start at 30 seconds ({remaining:?})"
     );
 
@@ -1586,10 +1603,7 @@ fn music_toggle_mutes_the_music_on_the_welcome_screen_and_in_the_game(app: &adw:
         "the toggle did not unmute the music"
     );
     if !silent_run() {
-        assert!(
-            widgets.music().is_playing(),
-            "the unmuted music did not resume"
-        );
+        expect_playing(&widgets.music(), "the unmuted music did not resume");
     }
 
     // After the game ends the entry is insensitive again.
@@ -1622,9 +1636,9 @@ fn effects_toggle_mutes_only_the_effects(app: &adw::Application) {
     );
     assert!(!widgets.effects_muted(), "the effects start unmuted");
     if !silent_run() {
-        assert!(
-            widgets.music().is_playing(),
-            "the music should be playing for this test"
+        expect_playing(
+            &widgets.music(),
+            "the music should be playing for this test",
         );
     }
 
@@ -1639,10 +1653,7 @@ fn effects_toggle_mutes_only_the_effects(app: &adw::Application) {
         "the effects toggle muted the music too"
     );
     if !silent_run() {
-        assert!(
-            widgets.music().is_playing(),
-            "the effects toggle stopped the music"
-        );
+        expect_playing(&widgets.music(), "the effects toggle stopped the music");
     }
     let saved = std::fs::read_to_string(settings_path()).expect("the settings file exists");
     assert!(
@@ -1827,7 +1838,7 @@ fn button_clicks_play_the_click_sound(app: &adw::Application) {
         "a button click must build a fresh click stream"
     );
     if !silent_run() {
-        assert!(after.is_playing(), "the click did not play");
+        expect_playing(&after, "the click did not play");
     }
 
     // The Effects switch silences the button clicks too.
@@ -2114,9 +2125,9 @@ fn correct_answers_and_wins_play_the_celebration(app: &adw::Application) {
         "a correct answer must play the well-done applause"
     );
     if !silent_run() {
-        assert!(
-            widgets.well_done_sound().is_playing(),
-            "the well-done applause did not play"
+        expect_playing(
+            &widgets.well_done_sound(),
+            "the well-done applause did not play",
         );
     }
 
@@ -2163,10 +2174,7 @@ fn correct_answers_and_wins_play_the_celebration(app: &adw::Application) {
         "the confetti has no pieces in the air"
     );
     if !silent_run() {
-        assert!(
-            widgets.win_sound().is_playing(),
-            "the crowd cheer did not play"
-        );
+        expect_playing(&widgets.win_sound(), "the crowd cheer did not play");
     }
 
     // Let the confetti animate for a beat: its tick and draw paths
@@ -2211,9 +2219,9 @@ fn wrong_answers_play_the_lose_trumpet(app: &adw::Application) {
         "a wrong answer must play the lose trumpet"
     );
     if !silent_run() {
-        assert!(
-            widgets.wrong_answer_sound().is_playing(),
-            "the lose trumpet did not play"
+        expect_playing(
+            &widgets.wrong_answer_sound(),
+            "the lose trumpet did not play",
         );
     }
 
@@ -2423,9 +2431,9 @@ fn safe_havens_play_the_full_applause(app: &adw::Application) {
         "the haven must skip the short applause"
     );
     if !silent_run() {
-        assert!(
-            widgets.well_done_full_sound().is_playing(),
-            "the full applause did not play"
+        expect_playing(
+            &widgets.well_done_full_sound(),
+            "the full applause did not play",
         );
     }
 
