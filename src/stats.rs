@@ -153,7 +153,11 @@ pub(crate) fn load_stats() -> Stats {
     match load_stats_from(&path) {
         Ok(stats) => stats,
         Err(error) => {
-            eprintln!("Ignoring the statistics {}: {error}", path.display());
+            glib::g_warning!(
+                crate::APPLICATION_ID,
+                "Ignoring the statistics {}: {error}",
+                path.display()
+            );
             Stats::default()
         }
     }
@@ -189,7 +193,10 @@ pub(crate) fn save_stats() {
         return;
     };
     if let Err(error) = save_stats_to(&stats_path(), stats) {
-        eprintln!("Could not save the statistics: {error}");
+        glib::g_warning!(
+            crate::APPLICATION_ID,
+            "Could not save the statistics: {error}"
+        );
     }
 }
 

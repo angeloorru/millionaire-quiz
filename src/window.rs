@@ -482,7 +482,10 @@ impl MillionaireQuizWindow {
             effects: self.imp().effects_enabled.get(),
         };
         if let Err(error) = settings.save() {
-            eprintln!("Could not save the settings: {error}");
+            glib::g_warning!(
+                crate::APPLICATION_ID,
+                "Could not save the settings: {error}"
+            );
         }
     }
 

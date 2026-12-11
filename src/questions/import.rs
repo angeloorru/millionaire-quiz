@@ -78,7 +78,8 @@ pub(crate) fn user_file_questions() -> Option<Vec<Question>> {
     match load_questions_from_path(&path) {
         Ok(questions) => Some(questions),
         Err(error) if path.exists() => {
-            eprintln!(
+            glib::g_warning!(
+                crate::APPLICATION_ID,
                 "Ignoring invalid questions file {}: {error}",
                 path.display()
             );

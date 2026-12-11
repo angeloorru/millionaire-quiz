@@ -73,7 +73,11 @@ pub(crate) fn load_play_history() -> HashSet<String> {
     match load_play_history_from(&path) {
         Ok(played) => played,
         Err(error) => {
-            eprintln!("Ignoring the play history {}: {error}", path.display());
+            glib::g_warning!(
+                crate::APPLICATION_ID,
+                "Ignoring the play history {}: {error}",
+                path.display()
+            );
             HashSet::new()
         }
     }
@@ -83,6 +87,9 @@ pub(crate) fn load_play_history() -> HashSet<String> {
 /// game - the guarantee then only covers the current session.
 pub(crate) fn save_play_history(played: &HashSet<String>) {
     if let Err(error) = save_play_history_to(&play_history_path(), played) {
-        eprintln!("Could not save the play history: {error}");
+        glib::g_warning!(
+            crate::APPLICATION_ID,
+            "Could not save the play history: {error}"
+        );
     }
 }

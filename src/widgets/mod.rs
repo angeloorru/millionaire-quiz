@@ -496,7 +496,8 @@ impl Widgets {
         // AdwApplicationWindow does not support GtkWindow titlebars, so the
         // header bar is a plain child of a vertical box that holds the game
         // layout. The Help menu (top right) is a MenuButton with a menu
-        // model: How to Play, About and Quit.
+        // model: How to Play, Statistics, Settings, the repository link
+        // and About.
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let header = gtk::HeaderBar::new();
         let menu_button = gtk::MenuButton::new();
@@ -655,7 +656,8 @@ impl Widgets {
     }
 
     /// The Help menu model: the entries activate app and window actions
-    /// (see `lib.rs` and `window.rs`).
+    /// (see `lib.rs` and `window.rs`). No Quit entry: the HIG keeps
+    /// quitting to Ctrl+Q and closing the window.
     fn main_menu() -> gtk::gio::Menu {
         let menu = gtk::gio::Menu::new();
         menu.append(Some("How to Play"), Some("win.how-to-play"));
@@ -665,7 +667,6 @@ impl Widgets {
         menu.append(Some("Settings"), Some("win.settings"));
         menu.append(Some("Project repository"), Some("win.project-repository"));
         menu.append(Some("About Millionaire Quiz"), Some("app.about"));
-        menu.append(Some("Quit"), Some("app.quit"));
         menu
     }
 
