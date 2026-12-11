@@ -2,7 +2,13 @@
 //! the seconds left in the middle. The clock advances on frame ticks,
 //! so it only runs while the board is on screen: suspending the game
 //! (How to Play) freezes it, and `pause`/`resume` park the remaining
-//! time across the suspension.
+//! time across the suspension. A long gap between ticks (a minimized
+//! window stops its frame clock) shifts the deadline by the gap, so
+//! the freeze a hidden board shows is real, not just painted.
+//!
+//! The tick callback is attached while a countdown runs and removed
+//! when it stops, so an idle board does not keep its frame clock
+//! ticking.
 
 use gtk::glib;
 use gtk::prelude::*;
@@ -21,6 +27,10 @@ const DISC: (f64, f64, f64, f64) = (11.0 / 255.0, 19.0 / 255.0, 48.0 / 255.0, 0.
 /// The fraction of the countdown left that switches to the low (red,
 /// pulsing) state.
 const LOW_FRACTION: f64 = 1.0 / 3.0;
+/// A gap between ticks longer than this means the frame clock was
+/// paused (a minimized or hidden window): the deadline is shifted by
+/// the gap, so the countdown freezes instead of silently running out.
+const SUSPEND_GAP: Duration = Duration::from_millis(500);
 
 /// The countdown state shared between the tick callback and the draw
 /// function.
@@ -30,6 +40,10 @@ type TimeoutHandler = Box<dyn Fn() + 'static>;
 /// The callback fired when the countdown enters (`true`) or leaves
 /// (`false`) the low red state.
 type LowHandler = Box<dyn Fn(bool) + 'static>;
+/// The per-frame tick callback: `Fn` (not `FnMut`), because
+/// `add_tick_callback` requires it and the body only mutates through
+/// `RefCell`/`Rc`.
+type TickCallback = dyn Fn(&gtk::DrawingArea, &gtk::gdk::FrameClock) -> glib::ControlFlow + 'static;
 
 /// The mutable countdown state, shared between the tick callback and
 /// the draw function.
@@ -44,6 +58,9 @@ struct State {
     /// The time left when the game was suspended: the clock does not
     /// advance while the board is hidden (see `pause`/`resume`).
     paused_remaining: Option<Duration>,
+    /// When the last tick ran: drives the suspension-gap shift (see
+    /// `SUSPEND_GAP`). `None` until the first tick of a countdown.
+    last_tick: Option<Instant>,
     /// The seconds shown on the label, updated on whole-second
     /// changes.
     shown: u64,
@@ -60,6 +77,9 @@ struct State {
 pub struct Timer {
     widget: gtk::Overlay,
     label: gtk::Label,
+    /// The drawing area the tick attaches to, kept so `start` and
+    /// `stop` can attach and remove the tick callback.
+    area: gtk::DrawingArea,
     state: SharedState,
     /// The callback fired when the countdown hits zero, set once at
     /// build time.
@@ -67,9 +87,15 @@ pub struct Timer {
     /// The callback fired when the countdown enters or leaves the
     /// low red state, set once at build time.
     low_handler: Rc<RefCell<Option<LowHandler>>>,
-    /// Kept alive like a `SourceId`: the tick callback id is
-    /// non-owning and dies with the widget.
-    _tick: gtk::TickCallbackId,
+    /// The tick callback, attached in `start` and removed in `stop`,
+    /// so the frame clock only ticks while a countdown runs. An `Rc`
+    /// so `start` can hand GTK an owning clone: the callback must be
+    /// `'static`.
+    tick_callback: Rc<TickCallback>,
+    /// The registered tick, `Some` while the countdown runs. Shared
+    /// with the tick callback itself, which clears it when the
+    /// countdown hits zero and the callback removes itself.
+    tick: Rc<RefCell<Option<gtk::TickCallbackId>>>,
 }
 
 impl Timer {
@@ -107,23 +133,38 @@ impl Timer {
         let tick_widget = widget.downgrade();
         let tick_handler = timeout_handler.clone();
         let tick_low_handler = low_handler.clone();
-        let tick = area.add_tick_callback(move |area, _clock| {
+        let tick_slot = Rc::new(RefCell::new(None));
+        let tick_slot_for_callback = tick_slot.clone();
+        let tick_callback: Rc<TickCallback> = Rc::new(move |area, _clock| {
             let mut state = tick_state.borrow_mut();
             // Suspended: the board is off screen and the deadline is
             // parked (see `pause`).
             if !state.running || state.paused_remaining.is_some() {
                 return glib::ControlFlow::Continue;
             }
+            let now = Instant::now();
+            // A long gap between ticks means the frame clock was
+            // paused (a minimized or hidden window): shift the
+            // deadline by the gap, so the freeze the board shows is
+            // real instead of silently running the clock out.
+            if let (Some(last_tick), Some(deadline)) = (state.last_tick, state.deadline.as_mut()) {
+                let gap = now.saturating_duration_since(last_tick);
+                if gap > SUSPEND_GAP {
+                    *deadline += gap;
+                }
+            }
+            state.last_tick = Some(now);
             let Some(deadline) = state.deadline else {
                 return glib::ControlFlow::Continue;
             };
-            let remaining = deadline.saturating_duration_since(Instant::now());
+            let remaining = deadline.saturating_duration_since(now);
             if remaining.is_zero() {
                 // The clock hit zero: hide it and fire the timeout
                 // once.
                 state.running = false;
                 state.deadline = None;
                 state.paused_remaining = None;
+                state.last_tick = None;
                 drop(state);
                 if let Some(widget) = tick_widget.upgrade() {
                     widget.set_visible(false);
@@ -131,7 +172,11 @@ impl Timer {
                 if let Some(handler) = tick_handler.borrow().as_ref() {
                     handler();
                 }
-                return glib::ControlFlow::Continue;
+                // The countdown is over: the callback removes itself
+                // (Break unregisters it) and forgets its id, so a
+                // later `stop` never removes a dead callback.
+                *tick_slot_for_callback.borrow_mut() = None;
+                return glib::ControlFlow::Break;
             }
             let seconds = remaining.as_secs_f64().ceil() as u64;
             if seconds != state.shown {
@@ -183,10 +228,12 @@ impl Timer {
         Self {
             widget,
             label,
+            area,
             state,
             timeout_handler,
             low_handler,
-            _tick: tick,
+            tick_callback,
+            tick: tick_slot,
         }
     }
 
@@ -232,6 +279,7 @@ impl Timer {
         state.duration = seconds as f64;
         state.deadline = Some(Instant::now() + Duration::from_secs(seconds));
         state.paused_remaining = None;
+        state.last_tick = None;
         state.shown = seconds;
         let was_low = state.low_shown;
         state.low_shown = false;
@@ -247,6 +295,15 @@ impl Timer {
         if was_low {
             self.fire_low(false);
         }
+        // The tick is attached for the countdown's lifetime only, so
+        // an idle board does not keep its frame clock ticking.
+        if self.tick.borrow().is_none() {
+            let callback = self.tick_callback.clone();
+            let tick = self
+                .area
+                .add_tick_callback(move |area, clock| callback(area, clock));
+            *self.tick.borrow_mut() = Some(tick);
+        }
     }
 
     /// Stop the countdown and hide the clock.
@@ -255,6 +312,7 @@ impl Timer {
         state.running = false;
         state.deadline = None;
         state.paused_remaining = None;
+        state.last_tick = None;
         let was_low = state.low_shown;
         state.low_shown = false;
         state.low_dim_shown = false;
@@ -264,6 +322,10 @@ impl Timer {
         // silences the warning.
         if was_low {
             self.fire_low(false);
+        }
+        // No countdown, no ticking: the frame clock can idle.
+        if let Some(tick) = self.tick.borrow_mut().take() {
+            tick.remove();
         }
     }
 
@@ -293,6 +355,7 @@ impl Timer {
         state.paused_remaining = state
             .deadline
             .map(|deadline| deadline.saturating_duration_since(Instant::now()));
+        state.last_tick = None;
         let was_low = state.low_shown;
         drop(state);
         // A suspended game freezes the clock: the warning pauses with
@@ -311,6 +374,7 @@ impl Timer {
             && let Some(remaining) = state.paused_remaining.take()
         {
             state.deadline = Some(Instant::now() + remaining);
+            state.last_tick = None;
             was_low = state.low_shown;
         }
         drop(state);

@@ -99,10 +99,29 @@ mod imp {
             // The window opens on the welcome screen; the Start button
             // begins the game. The music starts right away.
             widgets.music.play();
-            assert!(
-                self.widgets.set(widgets).is_ok(),
-                "widgets are built only once in constructed()"
-            );
+            // constructed() runs exactly once per instance, so the
+            // sets below cannot fail; a panic here would be pointless.
+            self.widgets.set(widgets).ok();
+            // The window actions live here too, so every construction
+            // path gets them: a window built any way other than `new`
+            // still behaves.
+            obj.install_actions();
+            self.music_toggle
+                .set(super::MillionaireQuizWindow::add_sound_toggle(
+                    &obj,
+                    "toggle-music",
+                    self.music_preference.get().unwrap_or(true),
+                    super::MillionaireQuizWindow::set_music_enabled,
+                ))
+                .ok();
+            self.effects_toggle
+                .set(super::MillionaireQuizWindow::add_sound_toggle(
+                    &obj,
+                    "toggle-effects",
+                    self.effects_enabled.get(),
+                    super::MillionaireQuizWindow::set_effects_enabled,
+                ))
+                .ok();
         }
     }
 
@@ -181,7 +200,21 @@ mod imp {
             glib::ControlFlow::Break
         }
     }
-    impl WindowImpl for MillionaireQuizWindow {}
+    impl WindowImpl for MillionaireQuizWindow {
+        fn close_request(&self) -> glib::Propagation {
+            // The scaled-font provider is registered display-wide: a
+            // closed window must not keep its scale-specific CSS
+            // affecting later windows (the tests build many). The
+            // app's window close quits, so there is no reopen to
+            // restyle.
+            if let (Some(widgets), Some(display)) =
+                (self.widgets.get(), gtk::gdk::Display::default())
+            {
+                gtk::style_context_remove_provider_for_display(&display, widgets.font_provider());
+            }
+            self.parent_close_request()
+        }
+    }
     impl ApplicationWindowImpl for MillionaireQuizWindow {}
     impl AdwApplicationWindowImpl for MillionaireQuizWindow {}
 }
@@ -196,33 +229,43 @@ glib::wrapper! {
 
 impl MillionaireQuizWindow {
     pub fn new(app: &adw::Application) -> Self {
-        let window: Self = glib::Object::builder().property("application", app).build();
+        glib::Object::builder().property("application", app).build()
+    }
 
+    /// Wire the window's Help menu actions. Called from
+    /// `constructed()`, so every construction path gets them. The
+    /// Music and Effects toggles are also built in `constructed()`
+    /// (see `add_sound_toggle`): separate actions, so the background
+    /// track and the click/tap sounds mute independently. The Music
+    /// entry follows the current page (start screen or game), and
+    /// both work on the welcome screen and while a game runs (see
+    /// `set_phase`); on the end screens they are insensitive.
+    fn install_actions(&self) {
         // The Help menu's "How to Play" entry shows the rules page.
         // Mid-game the running game is suspended and Continue brings
         // it back; see `game.rs::show_how_to_play`.
         let how_to_play = gtk::gio::SimpleAction::new("how-to-play", None);
-        let window_weak = window.downgrade();
+        let window_weak = self.downgrade();
         how_to_play.connect_activate(move |_, _| {
             if let Some(window) = window_weak.upgrade() {
                 window.show_how_to_play();
             }
         });
-        window.add_action(&how_to_play);
+        self.add_action(&how_to_play);
 
         // The burger menu's "Project repository" entry opens the
         // repository in the default browser. Under Flatpak the URI
         // launch goes through the OpenURI portal, so it works
         // sandboxed.
         let repository = gtk::gio::SimpleAction::new("project-repository", None);
-        let repository_weak = window.downgrade();
+        let repository_weak = self.downgrade();
         repository.connect_activate(move |_, _| {
             if let Some(window) = repository_weak.upgrade() {
                 let launcher = gtk::UriLauncher::new(REPOSITORY_URL);
                 launcher.launch(Some(&window), gtk::gio::Cancellable::NONE, |_| {});
             }
         });
-        window.add_action(&repository);
+        self.add_action(&repository);
 
         // The burger menu's Settings panel opens on this action. The
         // sound toggles stay as window actions (the panel drives
@@ -232,51 +275,22 @@ impl MillionaireQuizWindow {
         // The burger menu's Statistics entry shows the stats page
         // (see `game.rs::show_statistics`).
         let statistics = gtk::gio::SimpleAction::new("statistics", None);
-        let statistics_weak = window.downgrade();
+        let statistics_weak = self.downgrade();
         statistics.connect_activate(move |_, _| {
             if let Some(window) = statistics_weak.upgrade() {
                 window.show_statistics();
             }
         });
-        window.add_action(&statistics);
+        self.add_action(&statistics);
 
         let settings_action = gtk::gio::SimpleAction::new("settings", None);
-        let settings_weak = window.downgrade();
+        let settings_weak = self.downgrade();
         settings_action.connect_activate(move |_, _| {
             if let Some(window) = settings_weak.upgrade() {
                 window.open_settings_panel();
             }
         });
-        window.add_action(&settings_action);
-
-        // The Music and Effects toggle actions: separate, so the
-        // background track and the click/tap sounds mute
-        // independently. The Music entry follows the current page
-        // (start screen or game), and both work on the welcome
-        // screen and while a game runs (see `set_phase`); on the end
-        // screens they are insensitive.
-        let toggle_music = Self::add_sound_toggle(
-            &window,
-            "toggle-music",
-            window.music_preference().unwrap_or(true),
-            Self::set_music_enabled,
-        );
-        let toggle_effects = Self::add_sound_toggle(
-            &window,
-            "toggle-effects",
-            window.effects_enabled(),
-            Self::set_effects_enabled,
-        );
-        assert!(
-            window.imp().music_toggle.set(toggle_music).is_ok(),
-            "the music toggle is created only once in new()"
-        );
-        assert!(
-            window.imp().effects_toggle.set(toggle_effects).is_ok(),
-            "the effects toggle is created only once in new()"
-        );
-
-        window
+        self.add_action(&settings_action);
     }
 
     /// A stateful toggle action for the burger menu's sound entries:
@@ -583,7 +597,7 @@ impl MillionaireQuizWindow {
         self.imp()
             .music_toggle
             .get()
-            .expect("the music toggle is created in new()")
+            .expect("the music toggle is created in constructed()")
     }
 
     /// The burger menu's Effects toggle action.
@@ -592,7 +606,7 @@ impl MillionaireQuizWindow {
         self.imp()
             .effects_toggle
             .get()
-            .expect("the effects toggle is created in new()")
+            .expect("the effects toggle is created in constructed()")
     }
 
     /// The saved start-screen music preference: `None` until the user

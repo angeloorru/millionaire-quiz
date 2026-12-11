@@ -140,6 +140,12 @@ pub struct Widgets {
 }
 
 impl Widgets {
+    /// The display-wide scaled-font provider, unregistered when the
+    /// window closes (see `MillionaireQuizWindow::close_request`).
+    pub(crate) fn font_provider(&self) -> &gtk::CssProvider {
+        &self.font_provider
+    }
+
     /// The design size of the game area: 1298x673 design pixels, the
     /// shape the default window opens at (plus the header bar's height
     /// on top). All coordinates below use this coordinate space and
@@ -567,7 +573,7 @@ impl Widgets {
             gtk::style_context_add_provider_for_display(
                 &display,
                 &font_provider,
-                gtk::STYLE_PROVIDER_PRIORITY_USER,
+                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
             );
         }
         // Design scale 1 until the board is allocated.

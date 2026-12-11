@@ -196,6 +196,6 @@ fn load_stylesheet() {
     gtk::style_context_add_provider_for_display(
         &gtk::gdk::Display::default().expect("could not connect to a display"),
         &provider,
-        gtk::STYLE_PROVIDER_PRIORITY_USER,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
     );
 }
