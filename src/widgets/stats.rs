@@ -122,6 +122,7 @@ pub(crate) fn build_stats_page() -> StatsPage {
     let btn_clear = gtk::Button::with_label("Clear statistics");
     btn_clear.add_css_class("pill");
     btn_clear.add_css_class("destructive-action");
+    btn_clear.add_css_class("btn-stats-clear");
     let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 24);
     buttons.set_halign(gtk::Align::Center);
     buttons.append(&btn_start);
@@ -136,6 +137,7 @@ pub(crate) fn build_stats_page() -> StatsPage {
 
     let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
     page.add_css_class("screen-page");
+    page.set_layout_manager(Some(super::ScalePageLayout::new()));
     page.set_hexpand(true);
     page.set_vexpand(true);
     page.set_valign(gtk::Align::Center);

@@ -49,6 +49,7 @@ pub(crate) fn build_end_page(message: &str) -> EndScreen {
 
     let page = gtk::Box::new(gtk::Orientation::Vertical, 0);
     page.add_css_class("screen-page");
+    page.set_layout_manager(Some(super::ScalePageLayout::new()));
     page.set_hexpand(true);
     page.set_vexpand(true);
     page.set_valign(gtk::Align::Center);

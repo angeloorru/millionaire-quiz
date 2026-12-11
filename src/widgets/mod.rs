@@ -8,6 +8,7 @@
 mod board;
 pub(crate) mod confetti;
 mod end_screen;
+mod scale_page;
 pub(crate) mod settings_panel;
 pub(crate) mod stats;
 mod styles;
@@ -19,6 +20,7 @@ use std::time::Duration;
 
 use board::BoardPieces;
 pub use confetti::Confetti;
+pub(crate) use scale_page::ScalePageLayout;
 use welcome::WelcomePage;
 
 use crate::board_layout::BoardLayout;
