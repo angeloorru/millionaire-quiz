@@ -504,10 +504,24 @@ impl MillionaireQuizWindow {
             move |result: Result<gtk::gio::File, glib::Error>| {
                 let _keep_alive = &dialog_ref;
                 let Ok(file) = result else { return };
-                if let Some(window) = window.upgrade() {
-                    // The outcome is shown in the feedback label.
-                    let _ = window.import_questions_file(&file);
-                }
+                let Some(window) = window.upgrade() else {
+                    return;
+                };
+                // The pick is asynchronous; the read is too, so a
+                // portal-backed or slow file cannot block the UI.
+                // The validation, install and font checks are
+                // in-memory and run once the read lands.
+                let dialog_ref = dialog_ref.clone();
+                let window = window.downgrade();
+                file.load_contents_async(gtk::gio::Cancellable::NONE, move |result| {
+                    let _keep_alive = &dialog_ref;
+                    let Some(window) = window.upgrade() else {
+                        return;
+                    };
+                    let outcome = Self::read_questions_result(result)
+                        .and_then(|text| window.install_questions_text(&text));
+                    window.show_import_outcome(&outcome);
+                });
             },
         );
     }
@@ -533,9 +547,23 @@ impl MillionaireQuizWindow {
     /// dialog itself cannot be driven headlessly.
     #[doc(hidden)]
     pub fn import_questions_file(&self, file: &gtk::gio::File) -> Result<usize, Vec<String>> {
-        let outcome = Self::read_questions_file(file)
-            .and_then(|text| crate::questions::install_user_questions(&text));
-        match &outcome {
+        let outcome =
+            Self::read_questions_file(file).and_then(|text| self.install_questions_text(&text));
+        self.show_import_outcome(&outcome);
+        outcome
+    }
+
+    /// Validate, install and reload the bank from the file's `text`.
+    /// Shared by the sync test path and the dialog's async read.
+    fn install_questions_text(&self, text: &str) -> Result<usize, Vec<String>> {
+        crate::questions::install_user_questions(text)
+    }
+
+    /// Show the import outcome in the welcome screen's feedback
+    /// label: a green success line, an amber font warning, or the
+    /// first two errors plus the count.
+    fn show_import_outcome(&self, outcome: &Result<usize, Vec<String>>) {
+        match outcome {
             Ok(count) => {
                 // The file is installed and playing, but the board can
                 // only draw the characters this system has fonts for:
@@ -575,18 +603,24 @@ impl MillionaireQuizWindow {
                 self.widgets().show_feedback(&text, FeedbackKind::Error);
             }
         }
-        outcome
+    }
+
+    /// The read result as the file's UTF-8 text, shared by the sync
+    /// test path and the dialog's async read.
+    fn read_questions_result(
+        result: Result<(glib::Slice<u8>, Option<glib::GString>), glib::Error>,
+    ) -> Result<String, Vec<String>> {
+        let (contents, _etag) =
+            result.map_err(|error| vec![format!("could not read the questions file: {error}")])?;
+        std::str::from_utf8(&contents)
+            .map(str::to_owned)
+            .map_err(|_| vec!["the questions file is not valid UTF-8".to_owned()])
     }
 
     /// The picked file's contents: read through gio (not a path), so
     /// Flatpak's document-portal files work.
     fn read_questions_file(file: &gtk::gio::File) -> Result<String, Vec<String>> {
-        let (contents, _etag) = file
-            .load_contents(gtk::gio::Cancellable::NONE)
-            .map_err(|error| vec![format!("could not read the questions file: {error}")])?;
-        std::str::from_utf8(&contents)
-            .map(str::to_owned)
-            .map_err(|_| vec!["the questions file is not valid UTF-8".to_owned()])
+        Self::read_questions_result(file.load_contents(gtk::gio::Cancellable::NONE))
     }
 
     /// The mutable game state (number of the current question, lock
