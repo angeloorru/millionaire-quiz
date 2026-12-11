@@ -57,8 +57,13 @@ pub struct Widgets {
     layout: BoardLayout,
     /// The provider that injects the font styles scaled to the board.
     font_provider: gtk::CssProvider,
-    /// The scale the current styles were generated for.
+    /// The scale the current styles were generated for, quantized to
+    /// whole-percent steps (see `update_font_scale`).
     font_scale: Cell<f64>,
+    /// The CSS the provider currently carries, so an identical
+    /// regenerated stylesheet can skip the reload and its full-tree
+    /// re-measure.
+    font_css: RefCell<Option<String>>,
     pub icon_call: gtk::Image,
     pub icon_audience: gtk::Image,
     pub icon_walk_away: gtk::Image,
@@ -388,16 +393,29 @@ impl Widgets {
         // The layout's sticky decision: the styles follow the same
         // orientation the board allocates with, hysteresis included.
         let portrait = self.layout.decide(board_w, board_h);
-        let new_scale = Self::uniform_scale(board_w, board_h, portrait);
+        // Quantized to whole-percent steps: the styles (and the text
+        // re-measure) only change when the scale crosses a step
+        // boundary, so a resize no longer re-applies them every
+        // frame. The rounded font sizes used to flip-flop between
+        // adjacent pixel values frame by frame, which read as a font
+        // flicker while the window moved.
+        let new_scale =
+            (Self::uniform_scale(board_w, board_h, portrait) * 100.0).round() / 100.0;
         let mode_changed = portrait != self.portrait.get();
-        if (new_scale - self.font_scale.get()).abs() < 0.001 && !mode_changed {
+        if new_scale == self.font_scale.get() && !mode_changed {
             return;
         }
         self.font_scale.set(new_scale);
         self.portrait.set(portrait);
         self.apply_letter_style(portrait);
-        self.font_provider
-            .load_from_data(&styles::scaled_fonts_css(new_scale, portrait));
+        let css = styles::scaled_fonts_css(new_scale, portrait);
+        // A whole-percent step does not always change a rounded font
+        // size: skip the reload (and the style invalidation it
+        // triggers) when the stylesheet is identical.
+        if self.font_css.borrow().as_deref() != Some(&css) {
+            self.font_provider.load_from_data(&css);
+            *self.font_css.borrow_mut() = Some(css);
+        }
         let icon_size = (34.0 * new_scale).round() as i32;
         self.icon_call.set_pixel_size(icon_size);
         self.icon_audience.set_pixel_size(icon_size);
@@ -554,7 +572,8 @@ impl Widgets {
             );
         }
         // Design scale 1 until the board is allocated.
-        font_provider.load_from_data(&styles::scaled_fonts_css(1.0, false));
+        let initial_css = styles::scaled_fonts_css(1.0, false);
+        font_provider.load_from_data(&initial_css);
 
         let widgets = Widgets {
             stack,
@@ -563,6 +582,7 @@ impl Widgets {
             layout,
             font_provider,
             font_scale: Cell::new(1.0),
+            font_css: RefCell::new(Some(initial_css)),
             icon_call,
             icon_audience,
             icon_walk_away,
