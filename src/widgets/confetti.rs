@@ -78,6 +78,14 @@ mod imp {
         const NAME: &'static str = "MillionaireQuizConfetti";
         type Type = super::Confetti;
         type ParentType = gtk::Widget;
+
+        fn class_init(klass: &mut Self::Class) {
+            // Decorative: the falling confetti carries no information,
+            // so assistive technology is told to skip it. GTK 4 roles
+            // are per-class (there is no per-instance role API), and
+            // the class hook is where a custom widget declares them.
+            klass.set_accessible_role(gtk::AccessibleRole::Presentation);
+        }
     }
 
     impl ObjectImpl for Confetti {}
