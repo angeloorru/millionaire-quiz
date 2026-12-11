@@ -117,16 +117,15 @@ right and a studio-glow background. The layout is responsive: it
 redistributes and scales (text included) with the window, up to full
 screen.
 
-A burger menu (top right) offers How to Play, Music, Effects, About and
-Quit. How to Play shows the rules without ending a running game:
-Continue returns to it exactly where it was left. The Music and Effects
-entries mute the background track and the click/lifeline sounds
-independently; the button clicks (Start, Play Again, Quit, currency,
-Import questions) follow the Effects switch. They work on the start
-screen and while a game runs (on the end screens they are
-insensitive). Both choices are saved on change
-and restored at the next launch, so a muted start stays quiet from the
-first moment.
+A burger menu (top right) offers How to Play, Statistics, Settings,
+Project repository and About. How to Play shows the rules without
+ending a running game: Continue returns to it exactly where it was
+left. The Settings panel carries three switches: the start screen's
+music, the in-game music and the click/lifeline sounds (effects); the
+button clicks (Start, Play Again, currency, Import questions) follow
+the effects switch. Each choice is saved on change and restored at the
+next launch, so a muted start stays quiet from the first moment.
+Quitting is Ctrl+Q or closing the window.
 
 Everything is reachable with the keyboard: Tab and the arrow keys move
 between the controls, and Space or Enter activates them. A new question
@@ -266,6 +265,16 @@ console the game was launched from (invisible when launched from a
 desktop entry; check the How to Play entry in the burger menu for the
 rules the game applies).
 
+## Statistics
+
+The burger menu's Statistics entry opens your record: games played,
+win rate, current and best streaks, the best ladder position reached,
+correct answers, and how often each lifeline was used. A game that
+ends by timeout or walk-away still counts as played. The numbers are
+saved next to the play history, so they survive restarts, and Clear
+resets them after a confirmation. Opening the page mid-game suspends
+the running game like How to Play: Continue returns to it.
+
 ## Currency
 
 The welcome screen has a small selector (£ / € / $) that picks the
@@ -283,11 +292,13 @@ you pick one, the game shows `$`. The preference file:
 
 The file is written on the first selection (mode 0600) and stores the
 currency as `GBP`, `EUR` or `USD` (the lowercase names and the symbols
-themselves are also accepted). It also stores the Music and Effects
-switches as `music = true` or `false` and likewise `effects`; a file
-without those keys starts with both sounds on. A missing or invalid
-file falls back to `$` with a warning and both sounds on, and a
-selection that cannot be saved still applies for the running game.
+themselves are also accepted). It also stores the sound switches:
+`music = true` or `false` for the start screen, `game_music` for the
+in-game music, and `effects` for the click and lifeline sounds. A file
+without those keys starts with the start-screen music on, the in-game
+music off and the effects on. A missing or invalid file falls back to
+`$` with a warning and the same sound defaults, and a selection that
+cannot be saved still applies for the running game.
 
 ## Tests and checks
 
@@ -300,7 +311,10 @@ for a headless run):
 
 The gameplay tests play the game's sounds and are muted by setting
 `MILLIONAIRE_QUIZ_SILENT=1` themselves. Set that variable yourself to
-run the game with the audio silenced.
+run the game with the audio silenced. The audio-behaviour assertions
+(the checks that sounds actually play) only run when
+`MILLIONAIRE_QUIZ_TEST_AUDIO=1` is set, on a machine with audio; CI
+never sets it and stays silent.
 
 Run a single suite at a time:
 
@@ -348,11 +362,12 @@ every push and pull request. See `.github/workflows/ci.yml`.
 - `src/lib.rs`: the game as a library (public API used by the binary and the tests)
 - `src/main.rs`: thin binary that runs the library
 - `src/window.rs`: the game window and the public API (widgets, game flow, layout and sounds are re-exported from here)
-- `src/widgets/`: the UI, built in code: the `Widgets` aggregate, the build orchestration and the signal wiring in `mod.rs`, the board pieces in `board.rs`, the welcome page in `welcome.rs`, the end screens in `end_screen.rs`, and the scaled style generation in `styles.rs`
+- `src/widgets/`: the UI, built in code: the `Widgets` aggregate, the build orchestration and the signal wiring in `mod.rs`, the board pieces in `board.rs`, the welcome page in `welcome.rs`, the end screens in `end_screen.rs`, the statistics page in `stats.rs`, the settings panel in `settings_panel.rs`, the confetti in `confetti.rs` and the scaled style generation in `styles.rs`
 - `src/game.rs`: the game state and flow (answers, verdicts, lifelines)
 - `src/board_layout.rs`: the custom layout manager that scales the board with the window
-- `src/timer.rs`: the answer clock: a draining gold ring with the seconds left, frozen while the game is suspended
-- `src/sound.rs`: the game sounds: one-shot answer, lifeline and button-click effects, the looping music, and the menu mutes
+- `src/timer.rs`: the answer clock: a draining gold ring with the seconds left, frozen while the board is hidden or the game is suspended
+- `src/sound.rs`: the game sounds: one-shot answer, lifeline and button-click effects, the looping music, and the panel mutes
+- `src/stats.rs`: the persisted game statistics (games played and won, streaks, best ladder, lifeline counts), saved as TOML next to the play history
 - `src/questions/`: the questions in `mod.rs` (the struct, the validation, the bank and the no-repeat draw), the cycle's persistence in `history.rs`, and the user file's reading, installing and font checks in `import.rs`; loaded from the user's data directory or the bundled TOML file compiled into the binary, with atomic installs and script checks against the system's fonts
 - `src/settings.rs`: the persisted user settings: the display currency and the sound switches, in the XDG config directory with atomic private writes
 - `build.rs`: compiles `data/resources.gresource.xml` into the GResource bundle embedded in the binary
