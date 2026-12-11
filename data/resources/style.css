@@ -85,10 +85,14 @@ window {
     color: #cfe0ff;
 }
 
-/* Welcome, won and lost screens: the page fills the window and dims
-   the studio backdrop, while the content sits on a navy panel. */
+/* Welcome, won and lost screens: the page fills the window and
+   dims the studio backdrop, while the content sits on a navy panel.
+   The page's dimming layer carries the same border radius as the
+   panel: at fractional display scales a straight-edged overlay
+   shows its corners past the panel's rounded corners. */
 .screen-page {
     background-color: rgba(5, 7, 26, 0.5);
+    border-radius: 16px;
 }
 
 /* The panel paddings are scaled with the window by the provider in
