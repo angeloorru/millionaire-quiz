@@ -11,42 +11,7 @@ use std::path::{Path, PathBuf};
 
 use crate::APPLICATION_ID;
 
-use super::{Question, parse_and_validate, parse_questions, reload_questions};
-
-/// The script a character outside basic ASCII belongs to, for the
-/// font-coverage report: the scripts a questions file is likely to use.
-/// `None` is not "no script": it covers the punctuation, spaces, marks
-/// and currency symbols that ship with (or belong to a neighbouring
-/// letter of) every font, which are never checked alone.
-fn script_name(ch: char) -> Option<&'static str> {
-    match ch {
-        '\u{00A0}'..='\u{024F}' => Some("Latin"),
-        '\u{0370}'..='\u{03FF}' => Some("Greek"),
-        '\u{0400}'..='\u{052F}' => Some("Cyrillic"),
-        '\u{0590}'..='\u{05FF}' => Some("Hebrew"),
-        '\u{0600}'..='\u{06FF}'
-        | '\u{0750}'..='\u{077F}'
-        | '\u{08A0}'..='\u{08FF}'
-        | '\u{FB50}'..='\u{FDFF}'
-        | '\u{FE70}'..='\u{FEFF}' => Some("Arabic"),
-        '\u{0900}'..='\u{097F}' => Some("Devanagari"),
-        '\u{0980}'..='\u{09FF}' => Some("Bengali"),
-        '\u{0B80}'..='\u{0BFF}' => Some("Tamil"),
-        '\u{0E00}'..='\u{0E7F}' => Some("Thai"),
-        '\u{3040}'..='\u{30FF}' | '\u{31F0}'..='\u{31FF}' | '\u{FF66}'..='\u{FF9D}' => {
-            Some("Japanese")
-        }
-        '\u{1100}'..='\u{11FF}' | '\u{3130}'..='\u{318F}' | '\u{AC00}'..='\u{D7AF}' => {
-            Some("Korean")
-        }
-        '\u{3000}'..='\u{303F}'
-        | '\u{3400}'..='\u{4DBF}'
-        | '\u{4E00}'..='\u{9FFF}'
-        | '\u{F900}'..='\u{FAFF}'
-        | '\u{20000}'..='\u{2FA1F}' => Some("Chinese"),
-        _ => None,
-    }
-}
+use super::{Question, parse_and_validate, parse_questions, reload_questions, script_name};
 
 /// The scripts among the question texts whose characters have no font
 /// on this system, shaped with the same Pango machinery the board
@@ -113,7 +78,8 @@ pub(crate) fn user_file_questions() -> Option<Vec<Question>> {
     match load_questions_from_path(&path) {
         Ok(questions) => Some(questions),
         Err(error) if path.exists() => {
-            eprintln!(
+            glib::g_warning!(
+                crate::APPLICATION_ID,
                 "Ignoring invalid questions file {}: {error}",
                 path.display()
             );

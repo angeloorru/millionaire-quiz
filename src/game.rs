@@ -102,6 +102,13 @@ impl GameState {
         &self.game_questions
     }
 
+    /// The current question, when the game has one: an empty or
+    /// out-of-range question list is a logic error the game must
+    /// survive, so the callers warn and bail instead of panicking.
+    pub fn current_question_data(&self) -> Option<&Question> {
+        self.game_questions.get(self.current_question)
+    }
+
     /// Replace the question set, when a new game starts.
     pub fn set_game_questions(&mut self, questions: Vec<Question>) {
         self.game_questions = questions;
@@ -124,7 +131,8 @@ impl GameState {
     }
 
     pub fn is_last_question(&self) -> bool {
-        self.current_question == self.game_questions.len() - 1
+        self.current_question < self.game_questions.len()
+            && self.current_question + 1 == self.game_questions.len()
     }
 
     /// Back to question 1, game unlocked.
@@ -182,8 +190,49 @@ impl MillionaireQuizWindow {
         }
     }
 
+    /// The Start button's shared behaviour (welcome and statistics
+    /// pages): mid-game it reads Continue and returns to the
+    /// suspended game; otherwise it begins a new game.
+    pub(crate) fn start_or_continue(&self) {
+        if self.state().borrow().phase() == Phase::Playing {
+            self.set_phase(Phase::Playing);
+        } else {
+            self.start_game();
+        }
+    }
+
+    /// The burger menu's Statistics entry: show the stats page with
+    /// fresh rows. Mid-game the game suspends like How to Play
+    /// (Continue returns to it); from anywhere else Start begins a
+    /// new game.
+    pub(crate) fn show_statistics(&self) {
+        let widgets = self.widgets();
+        let playing = self.state().borrow().phase() == Phase::Playing;
+        let label = if playing { "Continue" } else { "Start" };
+        widgets.btn_start.set_label(label);
+        widgets.stats.btn_start.set_label(label);
+        if playing {
+            widgets.timer.pause();
+        }
+        widgets.refresh_statistics();
+        widgets.stack.set_visible_child_name("stats");
+        // The stats page's primary control: Start (or Continue, back
+        // from a suspended game).
+        let _ = widgets.stats.btn_start.grab_focus();
+    }
+
     /// Switch to `phase`: record it in the state and show its page.
     pub(crate) fn set_phase(&self, phase: Phase) {
+        // A finished game commits its statistics exactly once: the
+        // terminal phases only count when they end a running game,
+        // so a repeated terminal call cannot double-count.
+        if self.state().borrow().phase() == Phase::Playing
+            && matches!(phase, Phase::Won | Phase::Lost | Phase::WalkedAway)
+        {
+            let won = phase == Phase::Won;
+            crate::stats::update(|stats| stats.game_finished(won));
+            crate::stats::save_stats();
+        }
         if phase == Phase::Playing {
             // Back from the suspended rules page: the clock resumes
             // where it froze (a no-op when it was not paused).
@@ -244,14 +293,20 @@ impl MillionaireQuizWindow {
             Phase::WalkedAway => {
                 let _ = self.widgets().walked_away.play_again.grab_focus();
             }
-            Phase::Welcome => {}
+            // The welcome page's primary control: keyboard users land
+            // on Start (or Continue, back from a finished game).
+            Phase::Welcome => {
+                let _ = self.widgets().btn_start.grab_focus();
+            }
         }
     }
 
     /// The prize a wrong answer pays: the highest cleared safe haven,
-    /// or £0 when none was reached.
+    /// or £0 when none was reached. A `failed` index past the list
+    /// counts every question as cleared, so the game survives a
+    /// corrupted state.
     fn kept_prize(game_questions: &[Question], failed: usize) -> String {
-        game_questions[..failed]
+        game_questions[..failed.min(game_questions.len())]
             .iter()
             .rev()
             .find(|question| question.milestone)
@@ -265,8 +320,11 @@ impl MillionaireQuizWindow {
 
     /// Run `action` on the window after `ms` milliseconds. The source
     /// is recorded so an abandoned game can cancel it before it fires
-    /// into the next one (see `cancel_pending_timer`).
+    /// into the next one (see `cancel_pending_timer`). A fast test run
+    /// (see `set_fast_test`) shrinks the delay to 10ms: the chain is
+    /// still a real timeout source, only the wait changes.
     fn after(&self, ms: u64, action: impl FnOnce(&Self) + 'static) {
+        let ms = if crate::fast_test() { 10 } else { ms };
         let window = self.downgrade();
         let id = glib::timeout_add_local_once(Duration::from_millis(ms), move || {
             if let Some(window) = window.upgrade() {
@@ -346,8 +404,14 @@ impl MillionaireQuizWindow {
         widgets.well_done_sound.stop();
         widgets.well_done_full_sound.stop();
         let state = self.state().borrow();
+        // Every shown question is a ladder position reached.
+        crate::stats::update(|stats| stats.question_shown(state.current_question() as u64 + 1));
         let current = state.current_question();
-        let question = &state.game_questions()[current];
+        let Some(question) = state.current_question_data() else {
+            drop(state);
+            glib::g_warning!(crate::APPLICATION_ID, "no question at rung {current}");
+            return;
+        };
 
         let currency = self.currency();
         widgets
@@ -355,6 +419,20 @@ impl MillionaireQuizWindow {
             .set_text(&currency.swap(&question.question));
         for (label, answer) in widgets.answer_labels.iter().zip(&question.answers) {
             label.set_text(&currency.swap(answer));
+        }
+        // The buttons announce their letter and answer to assistive
+        // technology: the composite child (letter badge plus label)
+        // has no single readable name of its own.
+        for (button, (letter, answer)) in widgets
+            .answer_buttons
+            .iter()
+            .zip(widgets.letter_labels().iter().zip(&question.answers))
+        {
+            button.update_property(&[gtk::accessible::Property::Label(&format!(
+                "{}: {}",
+                letter.text(),
+                currency.swap(answer)
+            ))]);
         }
 
         // Highlight the current rung of the money ladder.
@@ -407,9 +485,17 @@ impl MillionaireQuizWindow {
             return;
         }
         state.lock();
-        let correct = state.game_questions()[state.current_question()].correct_index() == index;
+        let Some(question) = state.current_question_data() else {
+            glib::g_warning!(
+                crate::APPLICATION_ID,
+                "an answer was locked without a current question"
+            );
+            state.unlock();
+            return;
+        };
+        let correct = question.correct_index() == index;
         let last = state.is_last_question();
-        let milestone = state.game_questions()[state.current_question()].milestone;
+        let milestone = question.milestone;
         drop(state);
 
         let widgets = self.widgets();
@@ -439,7 +525,19 @@ impl MillionaireQuizWindow {
         button.remove_css_class("btn-answer-pulse");
 
         let state = self.state().borrow();
-        let is_correct = state.game_questions()[state.current_question()].correct_index() == index;
+        let Some(question) = state.current_question_data() else {
+            drop(state);
+            glib::g_warning!(
+                crate::APPLICATION_ID,
+                "a verdict landed without a current question"
+            );
+            return;
+        };
+        let is_correct = question.correct_index() == index;
+        // The verdict is the single point that counts an answer:
+        // timeouts never reach it, and the tests drive
+        // `on_correct_answer` directly to pin that.
+        crate::stats::update(|stats| stats.answer_verdict(is_correct));
 
         if is_correct {
             button.add_css_class(CORRECT_CLASSES[index]);
@@ -459,18 +557,18 @@ impl MillionaireQuizWindow {
             };
             let delay = if state.is_last_question() {
                 short_delay
-            } else if state.game_questions()[state.current_question()].milestone {
+            } else if question.milestone {
                 widgets.well_done_full_sound.play();
                 full_delay
             } else {
                 widgets.well_done_sound.play();
                 short_delay
             };
-            self.after(delay, |window| window.on_correct_answer());
+            self.after(delay, MillionaireQuizWindow::on_correct_answer);
         } else {
             button.add_css_class(INCORRECT_CLASSES[index]);
             widgets.wrong_answer_sound.play();
-            self.after(1000, |window| window.on_wrong_answer());
+            self.after(1000, MillionaireQuizWindow::on_wrong_answer);
         }
     }
 
@@ -479,11 +577,18 @@ impl MillionaireQuizWindow {
         let widgets = self.widgets();
         let mut state = self.state().borrow_mut();
 
-        widgets.lbl_money.set_text(
-            &self
-                .currency()
-                .swap(&state.game_questions()[state.current_question()].money_earned_if_answered),
-        );
+        let Some(money) = state
+            .current_question_data()
+            .map(|question| question.money_earned_if_answered.clone())
+        else {
+            drop(state);
+            glib::g_warning!(
+                crate::APPLICATION_ID,
+                "the game advanced past its question list"
+            );
+            return;
+        };
+        widgets.lbl_money.set_text(&self.currency().swap(&money));
 
         if state.is_last_question() {
             drop(state);
@@ -557,9 +662,16 @@ impl MillionaireQuizWindow {
         }
         let prize = match state.current_question() {
             0 => "£0".to_owned(),
-            index => state.game_questions()[index - 1]
-                .money_earned_if_answered
-                .clone(),
+            index => match state.game_questions().get(index - 1) {
+                Some(question) => question.money_earned_if_answered.clone(),
+                None => {
+                    glib::g_warning!(
+                        crate::APPLICATION_ID,
+                        "walk-away landed past the question list"
+                    );
+                    return;
+                }
+            },
         };
         let empty_handed = state.current_question() == 0;
         state.lock();
@@ -597,11 +709,11 @@ impl MillionaireQuizWindow {
         // The prize is whatever the last question in the set pays out
         // custom question files may not end at £1 million.
         let state = self.state().borrow();
-        let prize = &state
+        let prize = state
             .game_questions()
             .last()
-            .expect("a game always has questions")
-            .money_earned_if_answered;
+            .map(|question| question.money_earned_if_answered.clone())
+            .unwrap_or_else(|| "£0".to_owned());
         widgets.won.message.set_text(&self.currency().swap(&format!(
             "Congratulations! You have won {prize}, don't spend it all at once."
         )));
@@ -626,9 +738,17 @@ impl MillionaireQuizWindow {
         if !self.begin_lifeline() {
             return;
         }
+        crate::stats::update(|stats| stats.lifeline_used(crate::stats::Lifeline::Call));
 
         let state = self.state().borrow();
-        let question = &state.game_questions()[state.current_question()];
+        let Some(question) = state.current_question_data() else {
+            drop(state);
+            glib::g_warning!(
+                crate::APPLICATION_ID,
+                "a lifeline fired without a current question"
+            );
+            return;
+        };
         self.show_lifeline_text(
             &self.widgets().btn_call,
             question.lifeline_call_answer.as_str(),
@@ -640,9 +760,17 @@ impl MillionaireQuizWindow {
         if !self.begin_lifeline() {
             return;
         }
+        crate::stats::update(|stats| stats.lifeline_used(crate::stats::Lifeline::Audience));
 
         let state = self.state().borrow();
-        let question = &state.game_questions()[state.current_question()];
+        let Some(question) = state.current_question_data() else {
+            drop(state);
+            glib::g_warning!(
+                crate::APPLICATION_ID,
+                "a lifeline fired without a current question"
+            );
+            return;
+        };
         // The file writes the entries on one line; the game breaks
         // them, so authors never need `\n`.
         let text = format_audience_answer(&question.lifeline_audience_answer);
@@ -663,9 +791,17 @@ impl MillionaireQuizWindow {
         if !self.begin_lifeline() {
             return;
         }
+        crate::stats::update(|stats| stats.lifeline_used(crate::stats::Lifeline::FiftyFifty));
 
         let state = self.state().borrow();
-        let question = &state.game_questions()[state.current_question()];
+        let Some(question) = state.current_question_data() else {
+            drop(state);
+            glib::g_warning!(
+                crate::APPLICATION_ID,
+                "a lifeline fired without a current question"
+            );
+            return;
+        };
         for hidden in question.lifeline_fifty_fifty_hide {
             self.answer_button(hidden).set_visible(false);
         }

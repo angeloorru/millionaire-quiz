@@ -49,7 +49,7 @@ jobs:
       # the per-scenario progress lines into the log, so a stalled
       # scenario can be identified.
       - name: Run tests
-        run: xvfb-run -a dbus-run-session -- cargo test
+        run: xvfb-run -a dbus-run-session -- cargo test -- --nocapture
 
   coverage:
     name: Test coverage

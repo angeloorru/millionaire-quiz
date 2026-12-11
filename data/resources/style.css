@@ -85,14 +85,20 @@ window {
     color: #cfe0ff;
 }
 
-/* Welcome, won and lost screens: the page fills the window and dims
-   the studio backdrop, while the content sits on a navy panel. */
+/* Welcome, won and lost screens: the page fills the window and
+   dims the studio backdrop, while the content sits on a navy panel.
+   The page's dimming layer carries the same border radius as the
+   panel: at fractional display scales a straight-edged overlay
+   shows its corners past the panel's rounded corners. The page
+   margins, the panel paddings and the fonts are scaled with the
+   window by the provider in `widgets.rs`; these are the design-scale
+   fallbacks. */
 .screen-page {
     background-color: rgba(5, 7, 26, 0.5);
+    border-radius: 16px;
+    margin: 16px 24px;
 }
 
-/* The panel paddings are scaled with the window by the provider in
-   `widgets.rs`; these are the design-scale fallbacks. */
 .screen-panel {
     background-image: linear-gradient(to bottom, #1c2a52, #0b1330);
     border: 1px solid #c9a33a;
@@ -118,6 +124,20 @@ window {
     font-weight: bold;
 }
 
+/* The statistics rows: dim names over gold values. */
+.stats-name {
+    color: #8fa8d8;
+}
+
+.stats-value {
+    color: #e8c34a;
+    font-weight: bold;
+}
+
+.stats-tier-title {
+    color: #cfe0ff;
+}
+
 /* The gold action buttons: Start and Play Again. The sizing scales
    with the window via the provider in `widgets.rs`. */
 .btn-gold {
@@ -130,6 +150,17 @@ window {
 .btn-gold label {
     font-weight: bold;
     color: #1c1c1c;
+}
+
+/* The plain secondary buttons (Quit, Clear statistics): the sizing
+   scales with the window via the provider in `widgets.rs`. */
+.btn-plain {
+    padding: 8px 24px;
+    min-height: 44px;
+}
+
+.btn-plain label {
+    font-size: 16px;
 }
 
 .btn-gold:hover {

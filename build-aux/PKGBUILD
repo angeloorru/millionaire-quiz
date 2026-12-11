@@ -4,7 +4,7 @@
 # container and attaches it to the GitHub release next to the
 # flatpak bundle.
 pkgname=millionaire-quiz
-pkgver=1.1.1
+pkgver=1.1.2
 pkgrel=1
 pkgdesc="Millionaire Quiz, a quiz game for GTK"
 arch=('x86_64' 'aarch64')

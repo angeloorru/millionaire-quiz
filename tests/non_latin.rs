@@ -14,10 +14,12 @@
 //! cargo run --example non_latin_board_probe
 //! ```
 
+mod common;
+
+use common::temp_file;
 use millionaire_quiz::questions::{
     Question, collect_questions_errors, format_audience_answer, load_questions_from_path,
 };
-use std::path::PathBuf;
 
 /// One realistic question per script: CJK, Arabic, Farsi and accented
 /// Latin (German, Italian, Spanish, Dutch), with lifelines written in
@@ -87,14 +89,6 @@ lifeline_fifty_fifty_hide = [\"B\", \"C\"]
 lifeline_call_answer = \"Ik ben vrij zeker dat het Brussel is.\"
 lifeline_audience_answer = \"Het publiek stemt: A: 96% B: 1% C: 1% D: 2%\"
 ";
-
-/// A temp file path unique to this process.
-fn temp_file(suffix: &str) -> PathBuf {
-    std::env::temp_dir().join(format!(
-        "millionaire-quiz-non-latin-{suffix}-{}",
-        std::process::id()
-    ))
-}
 
 /// A valid question whose texts can be swapped per test.
 fn question(text: &str) -> Question {
@@ -167,16 +161,22 @@ fn limits_count_unicode_characters_not_bytes() {
     // 406 accented chars = 812 bytes: the limit is on chars.
     assert!(question(&"ü".repeat(406)).validate().is_ok());
 
+    // The answer caps follow the script: CJK at 20, Arabic-script at
+    // 32 (the wider glyphs fill the button sooner; the probe in
+    // `examples/non_latin_board_probe.rs` measured the fit).
     let mut swapped = question("fit?");
-    swapped.answers[0] = "界".repeat(38);
+    swapped.answers[0] = "界".repeat(20);
     assert!(swapped.validate().is_ok());
-    swapped.answers[0] = "界".repeat(39);
+    swapped.answers[0] = "界".repeat(21);
     let error = swapped.validate().unwrap_err();
-    assert!(error.contains("38"), "the limit is named: {error}");
+    assert!(error.contains("20"), "the limit is named: {error}");
 
     let mut arabic = question("fit?");
-    arabic.answers[0] = "اللغة".repeat(7) + "الل"; // 38 chars
+    arabic.answers[0] = "اللغة".repeat(6) + "ال"; // 32 chars
     assert!(arabic.validate().is_ok());
+    arabic.answers[0] = "اللغة".repeat(6) + "الل"; // 33 chars
+    let error = arabic.validate().unwrap_err();
+    assert!(error.contains("32"), "the limit is named: {error}");
 }
 
 /// The audience-answer format is found inside non-Latin headers: the

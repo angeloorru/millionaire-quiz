@@ -8,6 +8,9 @@
 mod board;
 pub(crate) mod confetti;
 mod end_screen;
+mod scale_page;
+pub(crate) mod settings_panel;
+pub(crate) mod stats;
 mod styles;
 mod welcome;
 
@@ -17,6 +20,7 @@ use std::time::Duration;
 
 use board::BoardPieces;
 pub use confetti::Confetti;
+pub(crate) use scale_page::ScalePageLayout;
 use welcome::WelcomePage;
 
 use crate::board_layout::BoardLayout;
@@ -24,7 +28,7 @@ use crate::questions::Question;
 use crate::settings::Currency;
 use crate::sound::Sound;
 use crate::timer::Timer;
-use crate::window::{MillionaireQuizWindow, Phase};
+use crate::window::MillionaireQuizWindow;
 
 /// How an import result is styled on the welcome screen. Public
 /// (doc-hidden) for the tests and the import path in `window.rs`.
@@ -53,8 +57,13 @@ pub struct Widgets {
     layout: BoardLayout,
     /// The provider that injects the font styles scaled to the board.
     font_provider: gtk::CssProvider,
-    /// The scale the current styles were generated for.
+    /// The scale the current styles were generated for, quantized to
+    /// whole-percent steps (see `update_font_scale`).
     font_scale: Cell<f64>,
+    /// The CSS the provider currently carries, so an identical
+    /// regenerated stylesheet can skip the reload and its full-tree
+    /// re-measure.
+    font_css: RefCell<Option<String>>,
     pub icon_call: gtk::Image,
     pub icon_audience: gtk::Image,
     pub icon_walk_away: gtk::Image,
@@ -103,6 +112,8 @@ pub struct Widgets {
     pub won: end_screen::EndScreen,
     pub lost: end_screen::EndScreen,
     pub walked_away: end_screen::EndScreen,
+    /// The statistics page, refreshed on every open.
+    pub stats: stats::StatsPage,
     /// The confetti that falls behind the won screen's panel.
     pub confetti: Confetti,
     /// The click sound, rebuilt and replayed on each answer.
@@ -129,6 +140,33 @@ pub struct Widgets {
 }
 
 impl Widgets {
+    /// The display-wide scaled-font provider, unregistered when the
+    /// window closes (see `MillionaireQuizWindow::close_request`).
+    pub(crate) fn font_provider(&self) -> &gtk::CssProvider {
+        &self.font_provider
+    }
+
+    /// The answer letter badges, paired with the answers when the
+    /// buttons announce themselves (see `game.rs`).
+    pub(crate) fn letter_labels(&self) -> &[gtk::Label; 4] {
+        &self.letter_labels
+    }
+
+    /// Mute or unmute every effect sound in one place: the answer
+    /// click, the lifeline tap, the button clicks, the well-done
+    /// applause (short and full), the lose trumpet, the time warning
+    /// and the win cheer. The music is a separate switch.
+    pub(crate) fn set_effects_muted(&self, muted: bool) {
+        self.answer_sound.set_muted(muted);
+        self.lifeline_sound.set_muted(muted);
+        self.click_sound.set_muted(muted);
+        self.well_done_sound.set_muted(muted);
+        self.well_done_full_sound.set_muted(muted);
+        self.win_sound.set_muted(muted);
+        self.wrong_answer_sound.set_muted(muted);
+        self.timeout_warning_sound.set_muted(muted);
+    }
+
     /// The design size of the game area: 1298x673 design pixels, the
     /// shape the default window opens at (plus the header bar's height
     /// on top). All coordinates below use this coordinate space and
@@ -248,6 +286,12 @@ impl Widgets {
         self.music.is_muted()
     }
 
+    /// Refresh the statistics page's rows from the cached
+    /// statistics.
+    pub(crate) fn refresh_statistics(&self) {
+        self.stats.refresh(&crate::stats::snapshot());
+    }
+
     /// The configured music volume. Public (doc-hidden) for the tests:
     /// in a silent run the stream carries no properties (no pipeline
     /// is built), so the configuration is read from the `Sound`.
@@ -318,6 +362,12 @@ impl Widgets {
             } else {
                 button.remove_css_class("current");
             }
+            // The selection is CSS state otherwise invisible to
+            // assistive technology: the chosen currency reports
+            // itself as selected.
+            button.update_state(&[gtk::accessible::State::Selected(Some(
+                candidate == currency,
+            ))]);
         }
     }
 
@@ -345,6 +395,21 @@ impl Widgets {
         styles::uniform_scale(width, height, portrait)
     }
 
+    /// The content's minimum size: the header bar over the stack's
+    /// visible page. The window's measure override reports this as
+    /// the window minimum, so the window manager can never shrink the
+    /// window below what its content needs. The pages scale with the
+    /// window, so the minimum shrinks as the window does.
+    pub(crate) fn content_minimum(&self, orientation: gtk::Orientation) -> i32 {
+        let header = self.header.measure(orientation, -1).0;
+        let stack = self.stack.measure(orientation, -1).0;
+        if orientation == gtk::Orientation::Horizontal {
+            header.max(stack)
+        } else {
+            header + stack
+        }
+    }
+
     /// Reload the scaled styles for the given window size. The scale
     /// is uniform over both axes (see `uniform_scale`), so fonts,
     /// badges and shapes keep their proportions - and it switches to
@@ -361,16 +426,28 @@ impl Widgets {
         // The layout's sticky decision: the styles follow the same
         // orientation the board allocates with, hysteresis included.
         let portrait = self.layout.decide(board_w, board_h);
-        let new_scale = Self::uniform_scale(board_w, board_h, portrait);
+        // Quantized to whole-percent steps: the styles (and the text
+        // re-measure) only change when the scale crosses a step
+        // boundary, so a resize no longer re-applies them every
+        // frame. The rounded font sizes used to flip-flop between
+        // adjacent pixel values frame by frame, which read as a font
+        // flicker while the window moved.
+        let new_scale = (Self::uniform_scale(board_w, board_h, portrait) * 100.0).round() / 100.0;
         let mode_changed = portrait != self.portrait.get();
-        if (new_scale - self.font_scale.get()).abs() < 0.001 && !mode_changed {
+        if new_scale == self.font_scale.get() && !mode_changed {
             return;
         }
         self.font_scale.set(new_scale);
         self.portrait.set(portrait);
         self.apply_letter_style(portrait);
-        self.font_provider
-            .load_from_data(&styles::scaled_fonts_css(new_scale, portrait));
+        let css = styles::scaled_fonts_css(new_scale, portrait);
+        // A whole-percent step does not always change a rounded font
+        // size: skip the reload (and the style invalidation it
+        // triggers) when the stylesheet is identical.
+        if self.font_css.borrow().as_deref() != Some(&css) {
+            self.font_provider.load_from_data(&css);
+            *self.font_css.borrow_mut() = Some(css);
+        }
         let icon_size = (34.0 * new_scale).round() as i32;
         self.icon_call.set_pixel_size(icon_size);
         self.icon_audience.set_pixel_size(icon_size);
@@ -385,6 +462,10 @@ impl Widgets {
         self.welcome_logo.set_pixel_size(logo_size);
         self.welcome_panel
             .set_spacing((18.0 * new_scale).round() as i32);
+        self.stats.scale_spacing(new_scale);
+        self.won.scale_spacing(new_scale);
+        self.lost.scale_spacing(new_scale);
+        self.walked_away.scale_spacing(new_scale);
     }
 
     /// The answer letter badges for the active layout. Landscape shows
@@ -430,12 +511,16 @@ impl Widgets {
         // AdwApplicationWindow does not support GtkWindow titlebars, so the
         // header bar is a plain child of a vertical box that holds the game
         // layout. The Help menu (top right) is a MenuButton with a menu
-        // model: How to Play, About and Quit.
+        // model: How to Play, Statistics, Settings, the repository link
+        // and About.
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let header = gtk::HeaderBar::new();
         let menu_button = gtk::MenuButton::new();
         menu_button.set_icon_name("open-menu-symbolic");
         menu_button.set_tooltip_text(Some("Main menu"));
+        // The tooltip is the mouse hint; the accessible label is what
+        // a screen reader announces.
+        menu_button.update_property(&[gtk::accessible::Property::Label("Main menu")]);
         menu_button.set_menu_model(Some(&Self::main_menu()));
         // MenuButton is not focusable by default: without this the
         // keyboard skips the burger menu entirely.
@@ -490,6 +575,7 @@ impl Widgets {
         let won = end_screen::build_end_page("Congratulations!");
         let lost = end_screen::build_end_page("Game over.");
         let walked_away = end_screen::build_end_page(end_screen::WALKED_AWAY_TEXT);
+        let stats_page = stats::build_stats_page();
         // The confetti falls behind the won screen's panel: the
         // overlay's base fills the page, the panel overlays it.
         let confetti = Confetti::new();
@@ -505,6 +591,7 @@ impl Widgets {
         stack.add_named(&won_page, Some("won"));
         stack.add_named(&lost.page, Some("lost"));
         stack.add_named(&walked_away.page, Some("walked-away"));
+        stack.add_named(&stats_page.page, Some("stats"));
         stack.set_visible_child_name("welcome");
         content.append(&stack);
         window.set_content(Some(&content));
@@ -517,11 +604,12 @@ impl Widgets {
             gtk::style_context_add_provider_for_display(
                 &display,
                 &font_provider,
-                gtk::STYLE_PROVIDER_PRIORITY_USER,
+                gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
             );
         }
         // Design scale 1 until the board is allocated.
-        font_provider.load_from_data(&styles::scaled_fonts_css(1.0, false));
+        let initial_css = styles::scaled_fonts_css(1.0, false);
+        font_provider.load_from_data(&initial_css);
 
         let widgets = Widgets {
             stack,
@@ -530,6 +618,7 @@ impl Widgets {
             layout,
             font_provider,
             font_scale: Cell::new(1.0),
+            font_css: RefCell::new(Some(initial_css)),
             icon_call,
             icon_audience,
             icon_walk_away,
@@ -558,6 +647,7 @@ impl Widgets {
             won,
             lost,
             walked_away,
+            stats: stats_page,
             confetti,
             answer_sound: Sound::new("sounds/click-a.ogg"),
             lifeline_sound: Sound::new("sounds/tap-b.ogg"),
@@ -581,16 +671,17 @@ impl Widgets {
     }
 
     /// The Help menu model: the entries activate app and window actions
-    /// (see `lib.rs` and `window.rs`).
+    /// (see `lib.rs` and `window.rs`). No Quit entry: the HIG keeps
+    /// quitting to Ctrl+Q and closing the window.
     fn main_menu() -> gtk::gio::Menu {
         let menu = gtk::gio::Menu::new();
         menu.append(Some("How to Play"), Some("win.how-to-play"));
+        menu.append(Some("Statistics"), Some("win.statistics"));
         // The sound switches live in the Settings panel the action
         // opens (see `window.rs::open_settings_panel`).
         menu.append(Some("Settings"), Some("win.settings"));
         menu.append(Some("Project repository"), Some("win.project-repository"));
         menu.append(Some("About Millionaire Quiz"), Some("app.about"));
-        menu.append(Some("Quit"), Some("app.quit"));
         menu
     }
 
@@ -629,13 +720,23 @@ impl Widgets {
         self.btn_start.connect_clicked(move |_| {
             if let Some(window) = window_start.upgrade() {
                 window.widgets().click_sound.play();
-                // Mid-game the button reads Continue: return to the
-                // suspended game. Otherwise Start begins a new game.
-                if window.state().borrow().phase() == Phase::Playing {
-                    window.set_phase(Phase::Playing);
-                } else {
-                    window.start_game();
-                }
+                window.start_or_continue();
+            }
+        });
+
+        let window_stats_start = window.downgrade();
+        self.stats.btn_start.connect_clicked(move |_| {
+            if let Some(window) = window_stats_start.upgrade() {
+                window.widgets().click_sound.play();
+                window.start_or_continue();
+            }
+        });
+
+        let window_stats_clear = window.downgrade();
+        self.stats.btn_clear.connect_clicked(move |_| {
+            if let Some(window) = window_stats_clear.upgrade() {
+                window.widgets().click_sound.play();
+                window.confirm_clear_statistics();
             }
         });
 

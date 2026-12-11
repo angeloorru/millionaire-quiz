@@ -19,6 +19,7 @@ use crate::settings::Currency;
 pub(crate) use history::{load_play_history, play_history_path, played, save_play_history};
 pub use history::{load_play_history_from, save_play_history_to};
 pub(crate) use import::user_file_questions;
+pub(crate) use import::write_text_file;
 pub use import::{
     install_user_questions, install_user_questions_at, load_questions_from_path,
     missing_font_scripts, user_questions_path,
@@ -93,10 +94,74 @@ pub const MILESTONE_POSITIONS: [usize; 3] = [4, 9, 14];
 /// 58-character banana question, the worst case that still fits.
 const MAX_QUESTION_CHARS: usize = 406;
 
-/// The longest answer: the answer buttons do not wrap, so longer texts
-/// would clip. 38 characters - the length of "Answer one is
-/// deliberately long so you" - is the longest that sits comfortably.
+/// The longest Latin answer: the answer buttons do not wrap, so
+/// longer texts would clip. 38 characters - the length of "Answer one
+/// is deliberately long so you" - is the longest that sits
+/// comfortably.
 const MAX_ANSWER_CHARS: usize = 38;
+
+/// The longest answer in the CJK scripts, whose glyphs are about
+/// twice as wide as the Latin average: 20 characters fill the button
+/// (measured by `examples/non_latin_board_probe.rs`). Real words in
+/// these scripts are a handful of characters, so the limit never
+/// binds on genuine answers - it rejects phrases posing as one.
+const CJK_ANSWER_CHARS: usize = 20;
+
+/// The longest answer in the Arabic-script languages (Arabic, Farsi),
+/// whose joined glyphs run wider than Latin: 32 characters fit the
+/// button (Farsi is the widest; measured by the same probe).
+const ARABIC_ANSWER_CHARS: usize = 32;
+
+/// The script a character outside basic ASCII belongs to, for the
+/// per-script answer limits and the font-coverage report: the scripts
+/// a questions file is likely to use. `None` is not "no script": it
+/// covers the punctuation, spaces, marks and currency symbols that
+/// ship with (or belong to a neighbouring letter of) every font,
+/// which are never checked alone.
+pub(crate) fn script_name(ch: char) -> Option<&'static str> {
+    match ch {
+        '\u{00A0}'..='\u{024F}' => Some("Latin"),
+        '\u{0370}'..='\u{03FF}' => Some("Greek"),
+        '\u{0400}'..='\u{052F}' => Some("Cyrillic"),
+        '\u{0590}'..='\u{05FF}' => Some("Hebrew"),
+        '\u{0600}'..='\u{06FF}'
+        | '\u{0750}'..='\u{077F}'
+        | '\u{08A0}'..='\u{08FF}'
+        | '\u{FB50}'..='\u{FDFF}'
+        | '\u{FE70}'..='\u{FEFF}' => Some("Arabic"),
+        '\u{0900}'..='\u{097F}' => Some("Devanagari"),
+        '\u{0980}'..='\u{09FF}' => Some("Bengali"),
+        '\u{0B80}'..='\u{0BFF}' => Some("Tamil"),
+        '\u{0E00}'..='\u{0E7F}' => Some("Thai"),
+        '\u{3040}'..='\u{30FF}' | '\u{31F0}'..='\u{31FF}' | '\u{FF66}'..='\u{FF9D}' => {
+            Some("Japanese")
+        }
+        '\u{1100}'..='\u{11FF}' | '\u{3130}'..='\u{318F}' | '\u{AC00}'..='\u{D7AF}' => {
+            Some("Korean")
+        }
+        '\u{3000}'..='\u{303F}'
+        | '\u{3400}'..='\u{4DBF}'
+        | '\u{4E00}'..='\u{9FFF}'
+        | '\u{F900}'..='\u{FAFF}'
+        | '\u{20000}'..='\u{2FA1F}' => Some("Chinese"),
+        _ => None,
+    }
+}
+
+/// The answer length limit for `text`: the strictest of the scripts
+/// its characters belong to, so a mixed answer cannot overflow with
+/// its widest glyphs.
+fn answer_limit(text: &str) -> usize {
+    let mut limit = MAX_ANSWER_CHARS;
+    for ch in text.chars() {
+        limit = match script_name(ch) {
+            Some("Chinese") | Some("Japanese") => limit.min(CJK_ANSWER_CHARS),
+            Some("Arabic") => limit.min(ARABIC_ANSWER_CHARS),
+            _ => limit,
+        };
+    }
+    limit
+}
 
 /// The longest lifeline text: the lifeline box is compact (a couple
 /// of lines at the design size), so a wall of text would not fit the
@@ -135,9 +200,10 @@ impl Question {
             return Err("an answer is empty".to_owned());
         }
         for (index, answer) in self.answers.iter().enumerate() {
-            if answer.chars().count() > MAX_ANSWER_CHARS {
+            let limit = answer_limit(answer);
+            if answer.chars().count() > limit {
                 return Err(format!(
-                    "answer {} is longer than {MAX_ANSWER_CHARS} characters",
+                    "answer {} is longer than {limit} characters in its script",
                     answer_letter(index)
                 ));
             }
@@ -293,7 +359,8 @@ pub fn format_audience_answer(text: &str) -> String {
 static BANK: Mutex<Option<Vec<Question>>> = Mutex::new(None);
 
 fn bank() -> MutexGuard<'static, Option<Vec<Question>>> {
-    BANK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    BANK.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 fn load_bank() -> Vec<Question> {

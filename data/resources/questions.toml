@@ -594,11 +594,11 @@ lifeline_audience_answer = "The audience has voted: A: 11% B: 21% C: 59% D: 9%"
 
 [[questions]]
 question = "Which of these names is not in the title of a Shakespeare play?"
-answers = ["Hamlet", "Romeo", "Macbeth", "Darren"]
+answers = ["Hamlet", "Romeo", "Macbeth", "Macbeck"]
 correct_answer = "D"
 money_earned_if_answered = "£125,000"
 lifeline_fifty_fifty_hide = ["A", "B"]
-lifeline_call_answer = "I know that Hamlet and Romeo are but Darren looks like it could be the one that is not."
+lifeline_call_answer = "I know that Hamlet and Romeo are but Macbeck looks like it could be the one that is not."
 lifeline_audience_answer = "The audience has voted: A: 2% B: 7% C: 38% D: 53%"
 
 [[questions]]

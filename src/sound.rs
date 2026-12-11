@@ -134,15 +134,38 @@ impl Sound {
             // only state there is.
             return;
         }
-        let stream = self.stream.borrow();
         if muted {
-            stream.set_playing(false);
-        } else {
-            stream.set_volume(self.volume);
-            if self.looping {
-                stream.play();
+            // A stream that never carried a file has no backend to
+            // stop; touching it logs GStreamer criticals through the
+            // unprepared player.
+            if self.has_stream() {
+                self.stream.borrow().set_playing(false);
             }
+        } else if self.looping {
+            // The looping track resumes. A stream that never carried
+            // a file (a fresh window, a saved mute) gets a real
+            // pipeline first: volume or play on an empty MediaFile
+            // hits the unprepared backend and logs GStreamer
+            // criticals.
+            if !self.has_stream() {
+                let stream =
+                    gtk::MediaFile::for_resource(&format!("{RESOURCE_BASE}/{}", self.path));
+                stream.set_volume(self.volume);
+                stream.set_loop(self.looping);
+                *self.stream.borrow_mut() = stream;
+                self.prepared.set(false);
+            }
+            self.stream.borrow().play();
         }
+    }
+
+    /// Whether the current stream carries a real file. An empty
+    /// `MediaFile` (freshly built, not yet played) has no backend to
+    /// talk to: volume, play and stop on it log GStreamer criticals.
+    /// The `prepared` flag cannot tell: `play` clears it the moment a
+    /// stream starts, while the file stays.
+    fn has_stream(&self) -> bool {
+        self.stream.borrow().file().is_some()
     }
 
     /// Whether the sound is muted. The tests use this to pin the

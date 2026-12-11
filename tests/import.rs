@@ -10,47 +10,38 @@
 //! call `MillionaireQuizWindow::import_questions_file` directly with a
 //! `gio::File` - the exact code the dialog callback runs.
 
+mod common;
+
+use common::{ScratchDir, init_gtk, mute_sounds, set_test_env, test_app};
 use gtk::prelude::*;
 use millionaire_quiz::window::MillionaireQuizWindow;
-use std::path::{Path, PathBuf};
-
-/// Set an environment variable for the whole test run. Edition 2024
-/// marks `std::env::set_var` unsafe (it is not thread-safe), but the
-/// tests only call this from the `Once` in `init`, before GTK or any
-/// other thread starts.
-fn set_test_env<K: AsRef<std::ffi::OsStr>, V: AsRef<std::ffi::OsStr>>(name: K, value: V) {
-    // SAFETY: only called from `INIT.call_once` (see `init`), so no
-    // other thread has been created yet.
-    unsafe { std::env::set_var(name, value) }
-}
+use std::path::PathBuf;
 
 /// Point the data and config dirs at scratch dirs, then initialize
-/// GTK. Returns the scratch root so the test can clean it up.
-fn init() -> PathBuf {
+/// GTK. The scratch root is removed when the returned guard drops.
+fn init() -> ScratchDir {
     static INIT: std::sync::Once = std::sync::Once::new();
-    let root = std::env::temp_dir().join(format!("millionaire-quiz-import-{}", std::process::id()));
+    let root = ScratchDir::new("import");
     INIT.call_once(|| {
-        set_test_env("XDG_DATA_HOME", root.join("data"));
-        set_test_env("XDG_CONFIG_HOME", root.join("config"));
-        let config_dir = root
-            .join("config")
-            .join("io.github.angeloorru.millionaire-quiz");
-        std::fs::create_dir_all(&config_dir).expect("could not create the scratch config dir");
-        std::fs::write(config_dir.join("settings.toml"), "currency = \"GBP\"\n")
-            .expect("could not write the settings file");
+        set_test_env("XDG_DATA_HOME", root.path().join("data"));
+        set_test_env("XDG_CONFIG_HOME", root.path().join("config"));
+        std::fs::create_dir_all(root.config_dir())
+            .expect("could not create the scratch config dir");
+        std::fs::write(
+            root.config_dir().join("settings.toml"),
+            "currency = \"GBP\"\n",
+        )
+        .expect("could not write the settings file");
         // Mute the sounds like the other test binaries.
-        set_test_env("MILLIONAIRE_QUIZ_SILENT", "1");
-        gtk::init().expect("failed to initialize GTK");
-        adw::init().expect("failed to initialize Adwaita");
+        mute_sounds();
+        init_gtk();
     });
     root
 }
 
 /// The file the import installs: the game's data directory.
-fn installed_path(root: &Path) -> PathBuf {
-    root.join("data")
-        .join("io.github.angeloorru.millionaire-quiz")
-        .join("questions.toml")
+fn installed_path(root: &ScratchDir) -> PathBuf {
+    root.data_dir().join("questions.toml")
 }
 
 /// Two valid questions, written the way the rules ask: one-line
@@ -129,8 +120,8 @@ lifeline_audience_answer = \"ask the audience\"
 ";
 
 /// Write `contents` to a scratch file the import reads.
-fn scratch_file(root: &Path, name: &str, contents: &[u8]) -> PathBuf {
-    let path = root.join(name);
+fn scratch_file(root: &ScratchDir, name: &str, contents: &[u8]) -> PathBuf {
+    let path = root.path().join(name);
     std::fs::write(&path, contents).expect("could not write the scratch file");
     path
 }
@@ -138,10 +129,7 @@ fn scratch_file(root: &Path, name: &str, contents: &[u8]) -> PathBuf {
 #[test]
 fn import_scenarios() {
     let root = init();
-    let app = adw::Application::builder()
-        .application_id("io.github.angeloorru.millionaire-quiz.test")
-        .build();
-    let _ = app.register(gtk::gio::Cancellable::NONE);
+    let app = test_app();
 
     // A fresh game plays the 15 packaged questions.
     let window = MillionaireQuizWindow::new(&app);
@@ -303,7 +291,7 @@ fn import_scenarios() {
     );
 
     // 4. Unreadable picks report their own errors.
-    let missing = root.join("missing.toml");
+    let missing = root.path().join("missing.toml");
     let errors = fresh
         .import_questions_file(&gtk::gio::File::for_path(&missing))
         .expect_err("a missing file must not import");
@@ -333,6 +321,4 @@ fn import_scenarios() {
         2,
         "the bank reloaded despite the failed import"
     );
-
-    let _ = std::fs::remove_dir_all(&root);
 }

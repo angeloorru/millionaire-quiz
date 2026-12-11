@@ -138,7 +138,11 @@ impl Settings {
         match Self::load_from(&path) {
             Ok(settings) => settings,
             Err(error) => {
-                eprintln!("Ignoring the settings file {}: {error}", path.display());
+                glib::g_warning!(
+                    crate::APPLICATION_ID,
+                    "Ignoring the settings file {}: {error}",
+                    path.display()
+                );
                 Settings::default()
             }
         }

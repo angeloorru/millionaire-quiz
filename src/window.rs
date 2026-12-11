@@ -16,17 +16,8 @@ pub use crate::board_layout::BoardLayout;
 pub use crate::game::{CORRECT_CLASSES, GameState, INCORRECT_CLASSES, Phase, time_limit};
 pub use crate::questions::answer_letter;
 pub use crate::settings::{Currency, Settings};
+pub(crate) use crate::widgets::settings_panel::SettingsPanel;
 pub use crate::widgets::{Confetti, FeedbackKind, Widgets};
-
-/// The Settings panel the burger menu opens: the sound switches as
-/// libadwaita rows, built on first open and refreshed from the saved
-/// state on every open.
-pub(crate) struct SettingsPanel {
-    dialog: adw::PreferencesDialog,
-    menu_music: adw::SwitchRow,
-    game_music: adw::SwitchRow,
-    effects: adw::SwitchRow,
-}
 
 mod imp {
     use super::*;
@@ -52,14 +43,20 @@ mod imp {
         pub effects_enabled: Cell<bool>,
         /// The Settings panel, built on the first open.
         pub(crate) settings_panel: std::cell::OnceCell<SettingsPanel>,
-        /// The window size the last font update was scheduled for.
+        /// The window size the resized styles were last applied for.
         last_size: Cell<(i32, i32)>,
+        /// The size the last allocation delivered, picked up by the
+        /// frame clock's update phase (see `apply_pending_scale`).
+        pending_size: Cell<(i32, i32)>,
+        /// The frame-clock callback that applies the resized styles,
+        /// registered while a resize is outstanding.
+        scale_tick: RefCell<Option<gtk::TickCallbackId>>,
         /// The pending verdict timer (see `game.rs::after`), canceled
         /// when a game is abandoned or restarted.
         pub pending_timer: RefCell<Option<glib::SourceId>>,
-        /// The burger menu's Music toggle, created in `new()`.
+        /// The burger menu's Music toggle, created in `constructed()`.
         pub music_toggle: std::cell::OnceCell<gtk::gio::SimpleAction>,
-        /// The burger menu's Effects toggle, created in `new()`.
+        /// The burger menu's Effects toggle, created in `constructed()`.
         pub effects_toggle: std::cell::OnceCell<gtk::gio::SimpleAction>,
     }
 
@@ -89,66 +86,136 @@ mod imp {
             if let Some(music) = settings.music {
                 widgets.music.set_muted(!music);
             }
-            if !settings.effects {
-                widgets.answer_sound.set_muted(true);
-                widgets.lifeline_sound.set_muted(true);
-                widgets.click_sound.set_muted(true);
-                widgets.well_done_sound.set_muted(true);
-                widgets.well_done_full_sound.set_muted(true);
-                widgets.win_sound.set_muted(true);
-                widgets.wrong_answer_sound.set_muted(true);
-                widgets.timeout_warning_sound.set_muted(true);
-            }
+            widgets.set_effects_muted(!settings.effects);
             // The window opens on the welcome screen; the Start button
             // begins the game. The music starts right away.
             widgets.music.play();
-            assert!(
-                self.widgets.set(widgets).is_ok(),
-                "widgets are built only once in constructed()"
-            );
+            // constructed() runs exactly once per instance, so the
+            // sets below cannot fail; a panic here would be pointless.
+            self.widgets.set(widgets).ok();
+            // On launch, keyboard focus lands on Start, the welcome
+            // page's primary control. The grab only works once the
+            // window is mapped, so it hooks the map signal; only the
+            // welcome screen takes it, a mapped game board keeps its
+            // first-answer focus.
+            obj.connect_map(|window| {
+                if window.state().borrow().phase() == Phase::Welcome {
+                    let _ = window.widgets().btn_start.grab_focus();
+                }
+            });
+            // The window actions live here too, so every construction
+            // path gets them: a window built any way other than `new`
+            // still behaves.
+            obj.install_actions();
+            self.music_toggle
+                .set(super::MillionaireQuizWindow::add_sound_toggle(
+                    &obj,
+                    "toggle-music",
+                    self.music_preference.get().unwrap_or(true),
+                    super::MillionaireQuizWindow::set_music_enabled,
+                ))
+                .ok();
+            self.effects_toggle
+                .set(super::MillionaireQuizWindow::add_sound_toggle(
+                    &obj,
+                    "toggle-effects",
+                    self.effects_enabled.get(),
+                    super::MillionaireQuizWindow::set_effects_enabled,
+                ))
+                .ok();
         }
     }
 
     impl WidgetImpl for MillionaireQuizWindow {
-        /// The window's natural size is the design size, so it opens
-        /// unscaled. The children scale with the allocation, so their
-        /// natural sizes (which grow with the scaled fonts) must not
-        /// feed back into the window's size negotiation - that would
-        /// make the window resize itself whenever the fonts are
-        /// rescaled or the question changes, zooming forever.
-        ///
-        /// The minimum is much smaller than the design size, though: a
-        /// window manager clamps a side snap to the minimum, and a
-        /// minimum at the design width makes a right snap keep the
-        /// design width while anchoring the window's left edge at the
-        /// half-monitor mark - pushing the window's right edge (and
-        /// the header bar's menu button) off the monitor. A smaller
-        /// minimum lets the snap resize the window, and the board
-        /// letterboxes the content.
+        /// The natural size stays at the design size, so the window
+        /// opens unscaled and the content's scaled measures cannot
+        /// feed back into the window's size negotiation (that
+        /// feedback made the window zoom in older builds). The
+        /// minimum follows the content's actual minimum: the header
+        /// bar over the visible page, which shrinks as the pages
+        /// scale down with the window - so the window manager can
+        /// never resize the window below what its content needs.
         fn measure(&self, orientation: gtk::Orientation, _for_size: i32) -> (i32, i32, i32, i32) {
-            let (minimum, natural) = if orientation == gtk::Orientation::Horizontal {
-                (480, 1298)
+            let design = if orientation == gtk::Orientation::Horizontal {
+                1298
             } else {
-                (320, 720)
+                720
             };
+            let minimum = self
+                .widgets
+                .get()
+                .map(|widgets| widgets.content_minimum(orientation))
+                .unwrap_or(0);
+            // GTK's measure contract: the natural must be at least the
+            // minimum. The natural stays the design size when the
+            // content allows it; when the content (the wrapping rules
+            // text at narrow widths) needs more, the natural follows.
+            let natural = design.max(minimum);
             (minimum, natural, -1, -1)
         }
 
+        /// The resized styles must not change inside the allocation
+        /// pass: a style reload here invalidates the children's cached
+        /// measures, so the frame paints the new styles in the old
+        /// geometry - the flicker seen while the window is resized.
+        /// The size is only recorded here; the frame clock's update
+        /// phase applies the styles before the layout phase (see
+        /// `apply_pending_scale`), so every frame paints styles and
+        /// geometry computed together. Internal relayouts keep the
+        /// window size and must not trigger a new update.
         fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
-            // Refresh the scaled styles for the new window size before
-            // the children are allocated, so the text never measures
-            // with stale styles (which produced transient warnings and
-            // clipping). Internal relayouts keep the window size and
-            // must not trigger a new update.
-            if self.last_size.replace((width, height)) != (width, height)
-                && let Some(widgets) = self.widgets.get()
-            {
-                widgets.update_font_scale(width, height);
-            }
+            self.pending_size.set((width, height));
             self.parent_size_allocate(width, height, baseline);
+            if self.pending_size.get() != self.last_size.get() && self.scale_tick.borrow().is_none()
+            {
+                let window = self.obj().downgrade();
+                let tick = self
+                    .obj()
+                    .add_tick_callback(move |_, _| match window.upgrade() {
+                        Some(window) => Self::apply_pending_scale(window.imp()),
+                        None => glib::ControlFlow::Break,
+                    });
+                *self.scale_tick.borrow_mut() = Some(tick);
+            }
         }
     }
-    impl WindowImpl for MillionaireQuizWindow {}
+    impl MillionaireQuizWindow {
+        /// The frame-clock update callback for the resized styles: runs
+        /// once per frame before the layout phase, applies the styles
+        /// for the last allocated size and unregisters itself once the
+        /// styles match the size, so the frame clock can idle between
+        /// resizes.
+        fn apply_pending_scale(&self) -> glib::ControlFlow {
+            let pending = self.pending_size.get();
+            if pending != self.last_size.get() {
+                self.last_size.set(pending);
+                if let Some(widgets) = self.widgets.get() {
+                    widgets.update_font_scale(pending.0, pending.1);
+                }
+                return glib::ControlFlow::Continue;
+            }
+            // The pending size is applied: forget the callback
+            // (returning Break unregisters it) so the frame clock can
+            // stop ticking until the next resize.
+            *self.scale_tick.borrow_mut() = None;
+            glib::ControlFlow::Break
+        }
+    }
+    impl WindowImpl for MillionaireQuizWindow {
+        fn close_request(&self) -> glib::Propagation {
+            // The scaled-font provider is registered display-wide: a
+            // closed window must not keep its scale-specific CSS
+            // affecting later windows (the tests build many). The
+            // app's window close quits, so there is no reopen to
+            // restyle.
+            if let (Some(widgets), Some(display)) =
+                (self.widgets.get(), gtk::gdk::Display::default())
+            {
+                gtk::style_context_remove_provider_for_display(&display, widgets.font_provider());
+            }
+            self.parent_close_request()
+        }
+    }
     impl ApplicationWindowImpl for MillionaireQuizWindow {}
     impl AdwApplicationWindowImpl for MillionaireQuizWindow {}
 }
@@ -163,76 +230,68 @@ glib::wrapper! {
 
 impl MillionaireQuizWindow {
     pub fn new(app: &adw::Application) -> Self {
-        let window: Self = glib::Object::builder().property("application", app).build();
+        glib::Object::builder().property("application", app).build()
+    }
 
+    /// Wire the window's Help menu actions. Called from
+    /// `constructed()`, so every construction path gets them. The
+    /// Music and Effects toggles are also built in `constructed()`
+    /// (see `add_sound_toggle`): separate actions, so the background
+    /// track and the click/tap sounds mute independently. The Music
+    /// entry follows the current page (start screen or game), and
+    /// both work on the welcome screen and while a game runs (see
+    /// `set_phase`); on the end screens they are insensitive.
+    fn install_actions(&self) {
         // The Help menu's "How to Play" entry shows the rules page.
         // Mid-game the running game is suspended and Continue brings
         // it back; see `game.rs::show_how_to_play`.
         let how_to_play = gtk::gio::SimpleAction::new("how-to-play", None);
-        let window_weak = window.downgrade();
+        let window_weak = self.downgrade();
         how_to_play.connect_activate(move |_, _| {
             if let Some(window) = window_weak.upgrade() {
                 window.show_how_to_play();
             }
         });
-        window.add_action(&how_to_play);
+        self.add_action(&how_to_play);
 
         // The burger menu's "Project repository" entry opens the
         // repository in the default browser. Under Flatpak the URI
         // launch goes through the OpenURI portal, so it works
         // sandboxed.
         let repository = gtk::gio::SimpleAction::new("project-repository", None);
-        let repository_weak = window.downgrade();
+        let repository_weak = self.downgrade();
         repository.connect_activate(move |_, _| {
             if let Some(window) = repository_weak.upgrade() {
                 let launcher = gtk::UriLauncher::new(REPOSITORY_URL);
                 launcher.launch(Some(&window), gtk::gio::Cancellable::NONE, |_| {});
             }
         });
-        window.add_action(&repository);
+        self.add_action(&repository);
 
         // The burger menu's Settings panel opens on this action. The
         // sound toggles stay as window actions (the panel drives
         // them, the tests read them): the music one follows the
         // current page, the start screen's and the game's switches
         // are separate saved preferences (see `set_phase`).
+        // The burger menu's Statistics entry shows the stats page
+        // (see `game.rs::show_statistics`).
+        let statistics = gtk::gio::SimpleAction::new("statistics", None);
+        let statistics_weak = self.downgrade();
+        statistics.connect_activate(move |_, _| {
+            if let Some(window) = statistics_weak.upgrade() {
+                window.show_statistics();
+            }
+        });
+        self.add_action(&statistics);
+
         let settings_action = gtk::gio::SimpleAction::new("settings", None);
-        let settings_weak = window.downgrade();
+        let settings_weak = self.downgrade();
         settings_action.connect_activate(move |_, _| {
             if let Some(window) = settings_weak.upgrade() {
                 window.open_settings_panel();
             }
         });
-        window.add_action(&settings_action);
-
-        // The Music and Effects toggle actions: separate, so the
-        // background track and the click/tap sounds mute
-        // independently. The Music entry follows the current page
-        // (start screen or game), and both work on the welcome
-        // screen and while a game runs (see `set_phase`); on the end
-        // screens they are insensitive.
-        let toggle_music = Self::add_sound_toggle(
-            &window,
-            "toggle-music",
-            window.music_preference().unwrap_or(true),
-            Self::set_music_enabled,
-        );
-        let toggle_effects = Self::add_sound_toggle(
-            &window,
-            "toggle-effects",
-            window.effects_enabled(),
-            Self::set_effects_enabled,
-        );
-        assert!(
-            window.imp().music_toggle.set(toggle_music).is_ok(),
-            "the music toggle is created only once in new()"
-        );
-        assert!(
-            window.imp().effects_toggle.set(toggle_effects).is_ok(),
-            "the effects toggle is created only once in new()"
-        );
-
-        window
+        self.add_action(&settings_action);
     }
 
     /// A stateful toggle action for the burger menu's sound entries:
@@ -303,7 +362,7 @@ impl MillionaireQuizWindow {
 
     /// Set the start screen's music preference. While the welcome
     /// screen is showing, the music follows right away.
-    fn set_menu_music(&self, enabled: bool) {
+    pub(crate) fn set_menu_music(&self, enabled: bool) {
         self.imp().music_preference.set(Some(enabled));
         if self.state().borrow().phase() == Phase::Welcome {
             self.widgets().music.set_muted(!enabled);
@@ -314,13 +373,40 @@ impl MillionaireQuizWindow {
 
     /// Set the in-game music preference. While a game runs, the
     /// music follows right away.
-    fn set_game_music(&self, enabled: bool) {
+    pub(crate) fn set_game_music(&self, enabled: bool) {
         self.imp().game_music_preference.set(Some(enabled));
         if self.state().borrow().phase() == Phase::Playing {
             self.widgets().music.set_muted(!enabled);
             self.music_toggle().set_state(&enabled.to_variant());
         }
         self.save_settings();
+    }
+
+    /// The stats page's Clear button: confirm first, then reset. The
+    /// dialog is built per click, like the questions file dialog.
+    /// Public (doc-hidden) for the tests: the dialog's response
+    /// cannot be driven headlessly, but building it must run.
+    #[doc(hidden)]
+    pub fn confirm_clear_statistics(&self) {
+        crate::widgets::stats::confirm_clear(self);
+    }
+
+    /// Reset the statistics and refresh the stats page. Public
+    /// (doc-hidden) for the tests: the confirm dialog cannot be
+    /// driven headlessly.
+    #[doc(hidden)]
+    pub fn clear_statistics(&self) {
+        crate::stats::reset();
+        self.widgets().refresh_statistics();
+    }
+
+    /// Record a tiered answer's outcome. The tiers feature calls this
+    /// from the verdict; until then only the tests record tiers, so
+    /// the stats page's per-tier rows run. Public (doc-hidden) for
+    /// the tests.
+    #[doc(hidden)]
+    pub fn record_tier_result(&self, tier: &str, correct: bool) {
+        crate::stats::update(|stats| stats.tier_result(tier, correct));
     }
 
     /// The burger menu's Settings entry: present the sound switch
@@ -342,56 +428,9 @@ impl MillionaireQuizWindow {
     /// The Settings panel, built on first open: three switches
     /// driving the same saved preferences the menu used to carry.
     fn settings_panel(&self) -> &SettingsPanel {
-        self.imp().settings_panel.get_or_init(|| {
-            let menu_music = adw::SwitchRow::builder()
-                .title("Music on the start screen")
-                .build();
-            let game_music = adw::SwitchRow::builder()
-                .title("Music during the game")
-                .build();
-            let effects = adw::SwitchRow::builder().title("Sound effects").build();
-            let group = adw::PreferencesGroup::builder().title("Sound").build();
-            group.add(&menu_music);
-            group.add(&game_music);
-            group.add(&effects);
-            let page = adw::PreferencesPage::new();
-            page.add(&group);
-            let dialog = adw::PreferencesDialog::builder().title("Settings").build();
-            dialog.add(&page);
-            // Closing the panel resumes the frozen clock.
-            let window_close = self.downgrade();
-            dialog.connect_closed(move |_| {
-                if let Some(window) = window_close.upgrade() {
-                    window.set_settings_open(false);
-                }
-            });
-
-            let window_menu = self.downgrade();
-            menu_music.connect_active_notify(move |switch| {
-                if let Some(window) = window_menu.upgrade() {
-                    window.set_menu_music(switch.is_active());
-                }
-            });
-            let window_game = self.downgrade();
-            game_music.connect_active_notify(move |switch| {
-                if let Some(window) = window_game.upgrade() {
-                    window.set_game_music(switch.is_active());
-                }
-            });
-            let window_effects = self.downgrade();
-            effects.connect_active_notify(move |switch| {
-                if let Some(window) = window_effects.upgrade() {
-                    window.set_effects_enabled(switch.is_active());
-                }
-            });
-
-            SettingsPanel {
-                dialog,
-                menu_music,
-                game_music,
-                effects,
-            }
-        })
+        self.imp()
+            .settings_panel
+            .get_or_init(|| SettingsPanel::build(self))
     }
 
     /// The Settings panel's switches, for the tests: the dialog
@@ -413,14 +452,7 @@ impl MillionaireQuizWindow {
     /// full), the lose trumpet, the time warning and the win cheer.
     pub(crate) fn set_effects_enabled(&self, enabled: bool) {
         self.imp().effects_enabled.set(enabled);
-        self.widgets().answer_sound.set_muted(!enabled);
-        self.widgets().lifeline_sound.set_muted(!enabled);
-        self.widgets().click_sound.set_muted(!enabled);
-        self.widgets().well_done_sound.set_muted(!enabled);
-        self.widgets().well_done_full_sound.set_muted(!enabled);
-        self.widgets().win_sound.set_muted(!enabled);
-        self.widgets().wrong_answer_sound.set_muted(!enabled);
-        self.widgets().timeout_warning_sound.set_muted(!enabled);
+        self.widgets().set_effects_muted(!enabled);
         self.save_settings();
     }
 
@@ -434,7 +466,10 @@ impl MillionaireQuizWindow {
             effects: self.imp().effects_enabled.get(),
         };
         if let Err(error) = settings.save() {
-            eprintln!("Could not save the settings: {error}");
+            glib::g_warning!(
+                crate::APPLICATION_ID,
+                "Could not save the settings: {error}"
+            );
         }
     }
 
@@ -453,10 +488,24 @@ impl MillionaireQuizWindow {
             move |result: Result<gtk::gio::File, glib::Error>| {
                 let _keep_alive = &dialog_ref;
                 let Ok(file) = result else { return };
-                if let Some(window) = window.upgrade() {
-                    // The outcome is shown in the feedback label.
-                    let _ = window.import_questions_file(&file);
-                }
+                let Some(window) = window.upgrade() else {
+                    return;
+                };
+                // The pick is asynchronous; the read is too, so a
+                // portal-backed or slow file cannot block the UI.
+                // The validation, install and font checks are
+                // in-memory and run once the read lands.
+                let dialog_ref = dialog_ref.clone();
+                let window = window.downgrade();
+                file.load_contents_async(gtk::gio::Cancellable::NONE, move |result| {
+                    let _keep_alive = &dialog_ref;
+                    let Some(window) = window.upgrade() else {
+                        return;
+                    };
+                    let outcome = Self::read_questions_result(result)
+                        .and_then(|text| window.install_questions_text(&text));
+                    window.show_import_outcome(&outcome);
+                });
             },
         );
     }
@@ -482,9 +531,23 @@ impl MillionaireQuizWindow {
     /// dialog itself cannot be driven headlessly.
     #[doc(hidden)]
     pub fn import_questions_file(&self, file: &gtk::gio::File) -> Result<usize, Vec<String>> {
-        let outcome = Self::read_questions_file(file)
-            .and_then(|text| crate::questions::install_user_questions(&text));
-        match &outcome {
+        let outcome =
+            Self::read_questions_file(file).and_then(|text| self.install_questions_text(&text));
+        self.show_import_outcome(&outcome);
+        outcome
+    }
+
+    /// Validate, install and reload the bank from the file's `text`.
+    /// Shared by the sync test path and the dialog's async read.
+    fn install_questions_text(&self, text: &str) -> Result<usize, Vec<String>> {
+        crate::questions::install_user_questions(text)
+    }
+
+    /// Show the import outcome in the welcome screen's feedback
+    /// label: a green success line, an amber font warning, or the
+    /// first two errors plus the count.
+    fn show_import_outcome(&self, outcome: &Result<usize, Vec<String>>) {
+        match outcome {
             Ok(count) => {
                 // The file is installed and playing, but the board can
                 // only draw the characters this system has fonts for:
@@ -524,18 +587,24 @@ impl MillionaireQuizWindow {
                 self.widgets().show_feedback(&text, FeedbackKind::Error);
             }
         }
-        outcome
+    }
+
+    /// The read result as the file's UTF-8 text, shared by the sync
+    /// test path and the dialog's async read.
+    fn read_questions_result(
+        result: Result<(glib::Slice<u8>, Option<glib::GString>), glib::Error>,
+    ) -> Result<String, Vec<String>> {
+        let (contents, _etag) =
+            result.map_err(|error| vec![format!("could not read the questions file: {error}")])?;
+        std::str::from_utf8(&contents)
+            .map(str::to_owned)
+            .map_err(|_| vec!["the questions file is not valid UTF-8".to_owned()])
     }
 
     /// The picked file's contents: read through gio (not a path), so
     /// Flatpak's document-portal files work.
     fn read_questions_file(file: &gtk::gio::File) -> Result<String, Vec<String>> {
-        let (contents, _etag) = file
-            .load_contents(gtk::gio::Cancellable::NONE)
-            .map_err(|error| vec![format!("could not read the questions file: {error}")])?;
-        std::str::from_utf8(&contents)
-            .map(str::to_owned)
-            .map_err(|_| vec!["the questions file is not valid UTF-8".to_owned()])
+        Self::read_questions_result(file.load_contents(gtk::gio::Cancellable::NONE))
     }
 
     /// The mutable game state (number of the current question, lock
@@ -559,7 +628,7 @@ impl MillionaireQuizWindow {
         self.imp()
             .music_toggle
             .get()
-            .expect("the music toggle is created in new()")
+            .expect("the music toggle is created in constructed()")
     }
 
     /// The burger menu's Effects toggle action.
@@ -568,7 +637,7 @@ impl MillionaireQuizWindow {
         self.imp()
             .effects_toggle
             .get()
-            .expect("the effects toggle is created in new()")
+            .expect("the effects toggle is created in constructed()")
     }
 
     /// The saved start-screen music preference: `None` until the user
