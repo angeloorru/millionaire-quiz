@@ -3587,16 +3587,20 @@ fn the_board_keeps_its_design_geometry(app: &adw::Application) {
     );
     wait_until(Instant::now() + Duration::from_millis(300), || false);
 
-    // The default window opens at the design scale: the checks pin
+    // The default window opens at the design size: the checks pin
     // the design geometry exactly there (scaling is covered by the
-    // resizing scenarios).
-    if (window.font_scale() - 1.0).abs() >= 0.01 {
-        // A snapped or otherwise constrained window opened below the
-        // design size, so the exact geometry checks below cannot run.
-        // Report the skip instead of passing silently.
+    // resizing scenarios). Only a board at exactly the design size
+    // reproduces the design pixels: any other size scales, shifts
+    // or letterboxes the rounded coordinates.
+    let board = widgets.board.allocation();
+    if board.width() != 1298 || board.height() != 673 {
+        // A snapped or otherwise constrained window opened off the
+        // design size, so the exact geometry checks below cannot
+        // run. Report the skip instead of passing silently.
         println!(
-            "scenario note: the window opened off the design scale ({:.3}), checks skipped",
-            window.font_scale()
+            "scenario note: the window opened at {}x{}, off the design size, checks skipped",
+            board.width(),
+            board.height(),
         );
         window.close();
         return;
@@ -3682,6 +3686,22 @@ fn the_board_keeps_its_design_geometry(app: &adw::Application) {
     window.close();
 }
 
+/// The scale the board's layout manager placed the children at: the
+/// raw uniform scale for the board's current size and orientation.
+/// Exact-position expectations must use this scale, not
+/// `window.font_scale()`: the style scale is quantized to whole
+/// percent steps, so it can differ from the layout's scale by up to
+/// half a percent - enough to shift a rounded coordinate by a pixel
+/// on some window sizes.
+fn board_scale(widgets: &Widgets) -> f64 {
+    let board = widgets.board.allocation();
+    Widgets::uniform_scale(
+        board.width() as f64,
+        board.height() as f64,
+        widgets.portrait_mode(),
+    )
+}
+
 /// the top strip anchors to the top, the answers keep the bottom,
 /// and the ladder stretches between.
 fn a_taller_window_keeps_sections_at_their_edges(app: &adw::Application) {
@@ -3697,7 +3717,7 @@ fn a_taller_window_keeps_sections_at_their_edges(app: &adw::Application) {
     wait_until(Instant::now() + Duration::from_millis(300), || false);
 
     let widgets = window.widgets();
-    let scale = window.font_scale();
+    let scale = board_scale(widgets);
     let extra = (widgets.board.height() as f64 - 673.0 * scale).round() as i32;
 
     // The top strip stays at the design top (y 40).
@@ -3739,7 +3759,7 @@ fn a_tall_window_anchors_the_board_to_the_top(app: &adw::Application) {
     // The lifelines sit at their design y (40, scaled) regardless of
     // the letterbox: top-anchored, not centered.
     let widgets = window.widgets();
-    let scale = window.font_scale();
+    let scale = board_scale(widgets);
     assert_eq!(
         widgets.btn_fifty_fifty.allocation().y(),
         (40.0 * scale).round() as i32,
