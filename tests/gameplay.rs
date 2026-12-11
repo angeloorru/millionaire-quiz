@@ -1,6 +1,9 @@
 //! Integration tests for the gameplay, driving the game through its
 //! public API only - the way an external user of the library would.
 
+mod common;
+
+use common::{ScratchDir, TEST_APPLICATION_ID, init_gtk, mute_sounds, set_test_env, settings_path};
 use gtk::prelude::*;
 use millionaire_quiz::questions::{
     GAME_QUESTION_COUNT, embedded_questions, format_audience_answer,
@@ -10,25 +13,6 @@ use millionaire_quiz::window::{
     Widgets, answer_letter, time_limit,
 };
 use std::time::{Duration, Instant};
-
-/// Set an environment variable for the whole test run. Edition 2024
-/// marks `std::env::set_var` unsafe (it is not thread-safe), but the
-/// tests only call this from the `Once` in `init`, before GTK or any
-/// other thread starts.
-fn set_test_env<K: AsRef<std::ffi::OsStr>, V: AsRef<std::ffi::OsStr>>(name: K, value: V) {
-    // SAFETY: only called from `INIT.call_once` (see `init`), so no
-    // other thread has been created yet.
-    unsafe { std::env::set_var(name, value) }
-}
-
-/// The settings file the game reads: `$XDG_CONFIG_HOME/<application id>/settings.toml`.
-fn settings_path() -> std::path::PathBuf {
-    std::env::var_os("XDG_CONFIG_HOME")
-        .map(std::path::PathBuf::from)
-        .expect("init sets XDG_CONFIG_HOME")
-        .join("io.github.angeloorru.millionaire-quiz")
-        .join("settings.toml")
-}
 
 /// The settings for the bulk of the scenarios: the assertions pin the
 /// canonical £ texts, so the display currency must stay GBP.
@@ -47,15 +31,12 @@ fn remove_settings() {
     std::fs::remove_file(settings_path()).ok();
 }
 
-/// The scratch dir the test run plays in: PID-scoped like the other
-/// test binaries, so a stale dir from a crashed run cannot feed the
-/// next one and concurrent runs do not collide.
-fn scratch_root() -> std::path::PathBuf {
-    std::env::temp_dir().join(format!("millionaire-quiz-gameplay-{}", std::process::id()))
-}
-
-fn init() {
+/// Set up the scratch XDG dirs and GTK. The returned guard removes
+/// the scratch dir on drop, so even a failing run leaves nothing
+/// behind.
+fn init() -> ScratchDir {
     static INIT: std::sync::Once = std::sync::Once::new();
+    let root = ScratchDir::new("gameplay");
     INIT.call_once(|| {
         // Drop the fixed scratch dirs older versions of this file
         // used: they were shared between runs, and stale files in
@@ -64,25 +45,24 @@ fn init() {
         let _ = std::fs::remove_dir_all(std::env::temp_dir().join("millionaire-quiz-test-config"));
         // Point the user data dir at a scratch dir so the tests never
         // pick up a real user's questions file.
-        let root = scratch_root();
-        set_test_env("XDG_DATA_HOME", root.join("data"));
+        set_test_env("XDG_DATA_HOME", root.path().join("data"));
         // Same for the config dir: the tests read and write the
         // currency settings, and GTK reads its own settings.ini there.
-        set_test_env("XDG_CONFIG_HOME", root.join("config"));
+        set_test_env("XDG_CONFIG_HOME", root.path().join("config"));
         // The tests play the game's sounds; mute them so a test run is
         // silent. The streams still play, only at zero volume.
-        set_test_env("MILLIONAIRE_QUIZ_SILENT", "1");
+        mute_sounds();
         // Most scenarios only need the game to advance, so the verdict
         // chain runs at 10ms a step. The scenarios that pin the real
         // durations switch the flag off for their run.
         millionaire_quiz::set_fast_test(true);
-        gtk::init().expect("failed to initialize GTK");
-        adw::init().expect("failed to initialize Adwaita");
+        init_gtk();
         // The transient "Trying to measure" warnings are filtered by the
         // library (`quiet_transient_measure_warnings`), installed on the
         // first window build.
         write_settings(GBP_SETTINGS);
     });
+    root
 }
 
 /// All scenarios run inside a single test: GTK is not thread-safe,
@@ -90,9 +70,11 @@ fn init() {
 /// `cargo test` deterministic.
 #[test]
 fn gameplay_scenarios() {
-    init();
+    // Held for the whole test: the guard removes the scratch dir on
+    // drop, so a failing run leaves nothing behind.
+    let _scratch = init();
     let app = adw::Application::builder()
-        .application_id("io.github.angeloorru.millionaire-quiz.test")
+        .application_id(TEST_APPLICATION_ID)
         .build();
     // Emit startup so windows can be added without a warning.
     let _ = app.register(gtk::gio::Cancellable::NONE);
@@ -441,10 +423,6 @@ fn gameplay_scenarios() {
         failures.len(),
         failures.join("\n")
     );
-
-    // The scratch dirs are per-run: drop them so a later run starts
-    // clean.
-    let _ = std::fs::remove_dir_all(scratch_root());
 }
 
 // The failed scenarios, collected by `run_scenario` and reported by

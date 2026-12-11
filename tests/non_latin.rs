@@ -14,10 +14,12 @@
 //! cargo run --example non_latin_board_probe
 //! ```
 
+mod common;
+
+use common::temp_file;
 use millionaire_quiz::questions::{
     Question, collect_questions_errors, format_audience_answer, load_questions_from_path,
 };
-use std::path::PathBuf;
 
 /// One realistic question per script: CJK, Arabic, Farsi and accented
 /// Latin (German, Italian, Spanish, Dutch), with lifelines written in
@@ -87,14 +89,6 @@ lifeline_fifty_fifty_hide = [\"B\", \"C\"]
 lifeline_call_answer = \"Ik ben vrij zeker dat het Brussel is.\"
 lifeline_audience_answer = \"Het publiek stemt: A: 96% B: 1% C: 1% D: 2%\"
 ";
-
-/// A temp file path unique to this process.
-fn temp_file(suffix: &str) -> PathBuf {
-    std::env::temp_dir().join(format!(
-        "millionaire-quiz-non-latin-{suffix}-{}",
-        std::process::id()
-    ))
-}
 
 /// A valid question whose texts can be swapped per test.
 fn question(text: &str) -> Question {

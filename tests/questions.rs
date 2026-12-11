@@ -1,5 +1,8 @@
 //! Integration tests for the question data and the TOML loader.
 
+mod common;
+
+use common::temp_file;
 use millionaire_quiz::questions::{
     GAME_QUESTION_COUNT, LADDER_PRIZES, MILESTONE_POSITIONS, Question, assign_ladder,
     collect_questions_errors, draw_game_questions, embedded_questions, format_audience_answer,
@@ -7,12 +10,6 @@ use millionaire_quiz::questions::{
     save_play_history_to,
 };
 use std::path::{Path, PathBuf};
-
-/// A unique scratch path in the temp dir, so parallel tests never
-/// collide.
-fn temp_file(name: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("millionaire-quiz-{}-{name}", std::process::id()))
-}
 
 fn write_temp(name: &str, contents: &str) -> PathBuf {
     let path = temp_file(name);

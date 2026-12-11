@@ -7,59 +7,38 @@
 //! can reload it - these tests do not), so the questions and the
 //! settings must be in place before the first game starts.
 
+mod common;
+
+use common::{ScratchDir, TEST_APPLICATION_ID, init_gtk, mute_sounds, set_test_env, settings_path};
 use gtk::prelude::*;
 use millionaire_quiz::questions::format_audience_answer;
 use millionaire_quiz::window::{Currency, MillionaireQuizWindow, Phase};
-use std::path::{Path, PathBuf};
-
-/// Set an environment variable for the whole test run. Edition 2024
-/// marks `std::env::set_var` unsafe (it is not thread-safe), but the
-/// tests only call this from the `Once` in `init`, before GTK or any
-/// other thread starts.
-fn set_test_env<K: AsRef<std::ffi::OsStr>, V: AsRef<std::ffi::OsStr>>(name: K, value: V) {
-    // SAFETY: only called from `INIT.call_once` (see `init`), so no
-    // other thread has been created yet.
-    unsafe { std::env::set_var(name, value) }
-}
 
 /// Point the data and config dirs at scratch dirs holding a custom
 /// `questions.toml` with mixed currency symbols and a settings file
-/// selecting euros, then initialize GTK. Returns the scratch root so
-/// the test can clean it up.
-fn init() -> PathBuf {
+/// selecting euros, then initialize GTK. The scratch root is removed
+/// when the returned guard drops.
+fn init() -> ScratchDir {
     static INIT: std::sync::Once = std::sync::Once::new();
-    let root = std::env::temp_dir().join(format!(
-        "millionaire-quiz-localisation-{}",
-        std::process::id()
-    ));
+    let root = ScratchDir::new("localisation");
     INIT.call_once(|| {
-        set_test_env("XDG_DATA_HOME", root.join("data"));
-        set_test_env("XDG_CONFIG_HOME", root.join("config"));
-        let data_dir = root
-            .join("data")
-            .join("io.github.angeloorru.millionaire-quiz");
-        std::fs::create_dir_all(&data_dir).expect("could not create the scratch data dir");
-        std::fs::write(data_dir.join("questions.toml"), CUSTOM_TOML)
+        set_test_env("XDG_DATA_HOME", root.path().join("data"));
+        set_test_env("XDG_CONFIG_HOME", root.path().join("config"));
+        std::fs::create_dir_all(root.data_dir()).expect("could not create the scratch data dir");
+        std::fs::write(root.data_dir().join("questions.toml"), CUSTOM_TOML)
             .expect("could not write the custom questions file");
-        let config_dir = root
-            .join("config")
-            .join("io.github.angeloorru.millionaire-quiz");
-        std::fs::create_dir_all(&config_dir).expect("could not create the scratch config dir");
-        std::fs::write(config_dir.join("settings.toml"), "currency = \"EUR\"\n")
-            .expect("could not write the settings file");
+        std::fs::create_dir_all(root.config_dir())
+            .expect("could not create the scratch config dir");
+        std::fs::write(
+            root.config_dir().join("settings.toml"),
+            "currency = \"EUR\"\n",
+        )
+        .expect("could not write the settings file");
         // Mute the sounds like the other test binaries.
-        set_test_env("MILLIONAIRE_QUIZ_SILENT", "1");
-        gtk::init().expect("failed to initialize GTK");
-        adw::init().expect("failed to initialize Adwaita");
+        mute_sounds();
+        init_gtk();
     });
     root
-}
-
-/// The settings file the game reads.
-fn settings_path(root: &Path) -> PathBuf {
-    root.join("config")
-        .join("io.github.angeloorru.millionaire-quiz")
-        .join("settings.toml")
 }
 
 /// Two questions written with a mix of currency symbols in their
@@ -92,7 +71,7 @@ lifeline_audience_answer = \"The audience votes for $2,000: A: 0% B: 100% C: 0% 
 fn question_data_is_shown_in_the_selected_currency() {
     let root = init();
     let app = adw::Application::builder()
-        .application_id("io.github.angeloorru.millionaire-quiz.test")
+        .application_id(TEST_APPLICATION_ID)
         .build();
     let _ = app.register(gtk::gio::Cancellable::NONE);
 
@@ -189,10 +168,7 @@ fn question_data_is_shown_in_the_selected_currency() {
     );
 
     // The user's file was never rewritten: still the exact mixed text.
-    let path = root
-        .join("data")
-        .join("io.github.angeloorru.millionaire-quiz")
-        .join("questions.toml");
+    let path = root.data_dir().join("questions.toml");
     assert_eq!(
         std::fs::read_to_string(&path).expect("the user file is still there"),
         CUSTOM_TOML,
@@ -201,7 +177,7 @@ fn question_data_is_shown_in_the_selected_currency() {
 
     // The same file shows any other selected currency: the file is not
     // written in any one currency, the selection wins.
-    std::fs::write(settings_path(&root), "currency = \"USD\"\n")
+    std::fs::write(settings_path(), "currency = \"USD\"\n")
         .expect("could not write the settings file");
     let window = MillionaireQuizWindow::new(&app);
     let widgets = window.widgets();
@@ -224,7 +200,7 @@ fn question_data_is_shown_in_the_selected_currency() {
     );
     drop(ladder);
 
-    std::fs::write(settings_path(&root), "currency = \"GBP\"\n")
+    std::fs::write(settings_path(), "currency = \"GBP\"\n")
         .expect("could not write the settings file");
     let window = MillionaireQuizWindow::new(&app);
     let widgets = window.widgets();
@@ -246,6 +222,4 @@ fn question_data_is_shown_in_the_selected_currency() {
         swap_gbp(&gq[0].money_earned_if_answered)
     );
     drop(ladder);
-
-    let _ = std::fs::remove_dir_all(&root);
 }
