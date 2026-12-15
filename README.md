@@ -241,19 +241,20 @@ Add one `[[questions]]` block per question, like above. The rules:
   £1,000,000, with safe havens at questions 5 and 10
 - `milestone = true` is ignored: the havens are the ladder's fixed
   positions (questions 5 and 10 of a full game)
-- `level` is optional, one of `easy`, `medium`, `hard` or `genius`;
+- `level` is **optional**, one of `easy`, `medium`, `hard` or `genius`;
   case and surrounding spaces do not matter (`Easy`, `EASY` and
   ` easy ` all work). Questions of any intended difficulty load
-  fine without it: a question with no `level` is unlevelled, and a
-  file with no `level` anywhere plays exactly as before, with a
-  uniform draw and cycle - all its questions mix into every game in
-  random order, whatever difficulty the author had in mind, and no
-  per-tier statistics are recorded. A file where any question carries
-  a level plays the difficulty ladder instead: questions 1-4 come
-  from the easy questions, 5-8 from the medium, 9-12 from the hard
-  and 13-15 from the genius, each band shuffled. When a band runs out
-  of its own questions, unlevelled questions fill the gap, then the
-  band repeats itself. Any other value is rejected with a
+  fine without it. A question with no `level` is unlevelled, and a
+  file with no `level` anywhere ignores difficulty entirely: all its
+  questions mix into every game in random order, drawn through one
+  no-repeat cycle that keeps consecutive games from repeating
+  questions, whatever difficulty the author had in mind. No per-tier
+  statistics are recorded for such a file. A file where any question
+  carries a level plays the difficulty ladder instead: questions 1-4
+  come from the easy questions, 5-8 from the medium, 9-12 from the
+  hard and 13-15 from the genius, each band shuffled. When a band
+  runs out of its own questions, unlevelled questions fill the gap,
+  then the band repeats itself. Any other value is rejected with a
   `question N:` error
 - the lifeline texts are at most 120 characters; they are plain
   strings. The game wraps them itself, so no line breaks are needed
