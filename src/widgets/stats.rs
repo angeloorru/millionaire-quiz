@@ -6,6 +6,7 @@
 
 use adw::prelude::*;
 
+use crate::questions::Tier;
 use crate::stats::Stats;
 use crate::window::MillionaireQuizWindow;
 
@@ -55,8 +56,13 @@ pub struct StatsPage {
     pub lbl_lifeline_audience: gtk::Label,
     /// The per-tier section, hidden while no tier is recorded.
     pub tier_section: gtk::Box,
-    /// The per-tier rows grid, rebuilt by `refresh`.
-    tier_rows: gtk::Grid,
+    /// The per-tier strip, rebuilt by `refresh`: two lines of
+    /// name/value pairs, short enough that the buttons keep their
+    /// place.
+    tier_flow: gtk::FlowBox,
+    /// The spacing between a tier's name and value, scaled with the
+    /// window like the strip's own spacings.
+    tier_group_spacing: std::cell::Cell<u32>,
     /// The rows grid, whose spacings scale with the window.
     grid: gtk::Grid,
     /// The button row, whose spacing scales with the window.
@@ -106,18 +112,21 @@ pub(crate) fn build_stats_page() -> StatsPage {
     let lbl_lifeline_call = add_row(&grid, 7, "Phone a friend used");
     let lbl_lifeline_audience = add_row(&grid, 8, "Ask the audience used");
 
-    // The per-tier breakdown, hidden until the tiers feature records
-    // one.
+    // The per-tier breakdown, hidden until a levelled answer records
+    // one. The strip packs the tiers two per line, so the section
+    // adds one compact block instead of four rows: the buttons below
+    // keep their place on the panel.
     let tier_title = gtk::Label::new(Some("By difficulty"));
     tier_title.add_css_class("stats-tier-title");
     tier_title.set_halign(gtk::Align::Center);
-    let tier_rows = gtk::Grid::new();
-    tier_rows.set_row_spacing(6);
-    tier_rows.set_column_spacing(48);
-    tier_rows.set_halign(gtk::Align::Center);
+    let tier_flow = gtk::FlowBox::new();
+    tier_flow.set_row_spacing(6);
+    tier_flow.set_column_spacing(24);
+    tier_flow.set_max_children_per_line(2);
+    tier_flow.set_halign(gtk::Align::Center);
     let tier_section = gtk::Box::new(gtk::Orientation::Vertical, 6);
     tier_section.append(&tier_title);
-    tier_section.append(&tier_rows);
+    tier_section.append(&tier_flow);
     tier_section.set_visible(false);
 
     let btn_start = gtk::Button::with_label("Start");
@@ -132,10 +141,24 @@ pub(crate) fn build_stats_page() -> StatsPage {
     buttons.append(&btn_start);
     buttons.append(&btn_clear);
 
+    // The rows grid lives in a scrollable middle section: a window
+    // shorter than the full panel scrolls the rows instead of
+    // pushing the title, the difficulty strip or the buttons out of
+    // the panel. Everything but the rows is pinned, so it stays
+    // visible at any window size, and a window that fits the whole
+    // panel looks exactly as it always did (the natural height
+    // propagates, so the panel keeps its centered one-glance
+    // sizing).
+    let scroller = gtk::ScrolledWindow::new();
+    scroller.set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
+    scroller.set_propagate_natural_width(true);
+    scroller.set_propagate_natural_height(true);
+    scroller.set_child(Some(&grid));
+
     let panel = gtk::Box::new(gtk::Orientation::Vertical, 18);
     panel.add_css_class("screen-panel");
     panel.append(&title);
-    panel.append(&grid);
+    panel.append(&scroller);
     panel.append(&tier_section);
     panel.append(&buttons);
 
@@ -165,7 +188,19 @@ pub(crate) fn build_stats_page() -> StatsPage {
         lbl_lifeline_call,
         lbl_lifeline_audience,
         tier_section,
-        tier_rows,
+        tier_flow,
+        tier_group_spacing: std::cell::Cell::new(8),
+    }
+}
+
+/// The display form of a tier name: "easy" becomes "Easy". The files
+/// and the saved statistics keep the exact lowercase names; only the
+/// screen capitalises.
+fn capitalise(name: &str) -> String {
+    let mut chars = name.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+        None => String::new(),
     }
 }
 
@@ -178,8 +213,9 @@ impl StatsPage {
         self.panel.set_spacing((18.0 * scale).round() as i32);
         self.grid.set_row_spacing(round(10.0));
         self.grid.set_column_spacing(round(48.0));
-        self.tier_rows.set_row_spacing(round(6.0));
-        self.tier_rows.set_column_spacing(round(48.0));
+        self.tier_flow.set_row_spacing(round(6.0));
+        self.tier_flow.set_column_spacing(round(24.0));
+        self.tier_group_spacing.set(round(8.0));
         self.tier_section.set_spacing(round(6.0) as i32);
         self.buttons.set_spacing(round(24.0) as i32);
     }
@@ -216,13 +252,31 @@ impl StatsPage {
         self.lbl_lifeline_audience
             .set_text(&stats.lifeline_audience.to_string());
 
-        while let Some(child) = self.tier_rows.first_child() {
-            self.tier_rows.remove(&child);
+        while let Some(child) = self.tier_flow.first_child() {
+            self.tier_flow.remove(&child);
         }
-        for (row, (tier, (correct, total))) in stats.tier_correct.iter().enumerate() {
-            let name = gtk::Label::new(Some(tier));
-            name.add_css_class("stats-name");
-            name.set_halign(gtk::Align::Start);
+        // The four tiers in ladder order first, then any other key a
+        // hand-written stats file carries, so the strip reads Easy,
+        // Medium, Hard, Genius.
+        let mut rows: Vec<(&str, &(u64, u64))> = Tier::ALL
+            .iter()
+            .filter_map(|tier| {
+                stats
+                    .tier_correct
+                    .get(tier.name())
+                    .map(|entry| (tier.name(), entry))
+            })
+            .collect();
+        for (name, entry) in &stats.tier_correct {
+            if Tier::from_name(name).is_none() {
+                rows.push((name.as_str(), entry));
+            }
+        }
+        let group_spacing = self.tier_group_spacing.get() as i32;
+        for (name, (correct, total)) in rows {
+            let group = gtk::Box::new(gtk::Orientation::Horizontal, group_spacing);
+            let label = gtk::Label::new(Some(&capitalise(name)));
+            label.add_css_class("stats-name");
             let value = gtk::Label::new(Some(&format!(
                 "{} of {}, {}%",
                 correct,
@@ -230,11 +284,44 @@ impl StatsPage {
                 percent(*correct, *total)
             )));
             value.add_css_class("stats-value");
-            value.set_halign(gtk::Align::End);
-            self.tier_rows.attach(&name, 0, row as i32, 1, 1);
-            self.tier_rows.attach(&value, 1, row as i32, 1, 1);
+            group.append(&label);
+            group.append(&value);
+            self.tier_flow.append(&group);
         }
         self.tier_section
             .set_visible(!stats.tier_correct.is_empty());
+    }
+
+    /// The strip's labels in display order: each tier's name followed
+    /// by its value. The tests use this to pin the strip without
+    /// walking widgets. Public (doc-hidden) for the tests.
+    #[doc(hidden)]
+    pub fn tier_texts(&self) -> Vec<String> {
+        let mut texts = Vec::new();
+        let mut child = self.tier_flow.first_child();
+        while let Some(item) = child {
+            // A FlowBox wraps every child in a FlowBoxChild: walk
+            // through it to the group.
+            let item = item
+                .downcast_ref::<gtk::FlowBoxChild>()
+                .expect("a tier strip entry");
+            let group_widget = item.child().expect("a tier strip entry carries a group");
+            let group = group_widget
+                .downcast_ref::<gtk::Box>()
+                .expect("a tier strip group");
+            let mut label = group.first_child();
+            while let Some(current) = label {
+                texts.push(
+                    current
+                        .downcast_ref::<gtk::Label>()
+                        .expect("a tier strip label")
+                        .text()
+                        .to_string(),
+                );
+                label = current.next_sibling();
+            }
+            child = item.next_sibling();
+        }
+        texts
     }
 }

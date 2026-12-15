@@ -63,7 +63,7 @@ pub struct GameState {
 /// The answer clock for the question at `index` in a game of
 /// `question_count` questions, in seconds - the UK 2010 clock format:
 /// 15 for the first five questions, 30 until the final five, which
-/// are untimed. The tiers follow the ladder position, not the
+/// are untimed. The clock bands follow the ladder position, not the
 /// questions, so sampling or reordering the bank cannot move them.
 /// Public (doc-hidden) for the tests.
 #[doc(hidden)]
@@ -537,8 +537,16 @@ impl MillionaireQuizWindow {
         let is_correct = question.correct_index() == index;
         // The verdict is the single point that counts an answer:
         // timeouts never reach it, and the tests drive
-        // `on_correct_answer` directly to pin that.
-        crate::stats::update(|stats| stats.answer_verdict(is_correct));
+        // `on_correct_answer` directly to pin that. A levelled
+        // question also counts toward its tier; an unlevelled one
+        // adds no tier entry.
+        let tier = question.tier();
+        crate::stats::update(|stats| {
+            stats.answer_verdict(is_correct);
+            if let Some(tier) = tier {
+                stats.tier_result(tier.name(), is_correct);
+            }
+        });
 
         if is_correct {
             button.add_css_class(CORRECT_CLASSES[index]);

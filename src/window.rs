@@ -400,9 +400,9 @@ impl MillionaireQuizWindow {
         self.widgets().refresh_statistics();
     }
 
-    /// Record a tiered answer's outcome. The tiers feature calls this
-    /// from the verdict; until then only the tests record tiers, so
-    /// the stats page's per-tier rows run. Public (doc-hidden) for
+    /// Record a tiered answer's outcome directly, bypassing the
+    /// verdict: the tests use this to pin the per-tier rows, which
+    /// the verdict fills in the game itself. Public (doc-hidden) for
     /// the tests.
     #[doc(hidden)]
     pub fn record_tier_result(&self, tier: &str, correct: bool) {

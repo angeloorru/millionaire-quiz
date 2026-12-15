@@ -101,6 +101,7 @@ fn question(text: &str) -> Question {
         lifeline_call_answer: "call a friend".to_owned(),
         lifeline_audience_answer: "A: 96% B: 1% C: 1% D: 2%".to_owned(),
         milestone: false,
+        level: None,
     }
 }
 

@@ -39,10 +39,11 @@ pub struct Stats {
     pub lifeline_call: u64,
     #[serde(default)]
     pub lifeline_audience: u64,
-    /// Correct answers per difficulty tier, once the tiers feature
-    /// adds a tier to the questions: tier name -> (correct, total).
-    /// Empty (and hidden in the UI) until then; an empty map stays
-    /// out of the file.
+    /// Correct answers per difficulty tier: tier name -> (correct,
+    /// total). A verdict on a levelled question records its tier; an
+    /// unlevelled one records nothing. Empty (and hidden in the UI)
+    /// until the first tiered answer; an empty map stays out of the
+    /// file.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub tier_correct: BTreeMap<String, (u64, u64)>,
 }
@@ -91,9 +92,9 @@ impl Stats {
         }
     }
 
-    /// Record a tiered answer's outcome. The tiers feature calls this
-    /// from the verdict; until then only the tests record tiers, so
-    /// the stats page's per-tier rows run.
+    /// Record a tiered answer's outcome. The verdict calls this for
+    /// levelled questions; the tests also record tiers through the
+    /// window hook.
     pub(crate) fn tier_result(&mut self, tier: &str, correct: bool) {
         let entry = self.tier_correct.entry(tier.to_owned()).or_insert((0, 0));
         entry.1 += 1;

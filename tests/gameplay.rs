@@ -181,6 +181,11 @@ fn gameplay_scenarios() {
     );
     run_scenario(
         &app,
+        "verdicts_record_the_questions_tier",
+        verdicts_record_the_questions_tier,
+    );
+    run_scenario(
+        &app,
         "statistics_suspend_a_running_game",
         statistics_suspend_a_running_game,
     );
@@ -1278,8 +1283,8 @@ fn how_to_play_after_the_game_ends_starts_a_new_game(app: &adw::Application) {
 
 /// The per-question clock follows the UK 2010 format: 15 seconds for
 /// the first five questions, 30 for the middle band, no clock on the
-/// final five. The tiers are ladder positions, not question fields,
-/// so a sampled or reordered bank cannot move them.
+/// final five. The clock bands are ladder positions, not question
+/// fields, so a sampled or reordered bank cannot move them.
 fn question_timer_follows_the_uk_clock_format(app: &adw::Application) {
     // The clock is hidden before the game starts.
     let fresh = MillionaireQuizWindow::new(app);
@@ -1344,7 +1349,7 @@ fn question_timer_follows_the_uk_clock_format(app: &adw::Application) {
         "lifeline restarted the clock on an untimed question"
     );
 
-    // The tiers: first five 15 s, middle 30 s, last five untimed.
+    // The clock bands: first five 15 s, middle 30 s, last five untimed.
     assert_eq!(time_limit(0, 15), Some(15));
     assert_eq!(time_limit(4, 15), Some(15));
     assert_eq!(time_limit(5, 15), Some(30));
@@ -2534,8 +2539,8 @@ fn open_statistics(window: &MillionaireQuizWindow) {
 }
 
 /// A finished game writes the statistics: the games and streaks, the
-/// answers and lifelines, and no tier section until the tiers
-/// feature records one.
+/// answers and lifelines, and the answered question's tier in the
+/// per-tier section.
 fn statistics_record_a_finished_game(app: &adw::Application) {
     let window = started_game(app);
     let widgets = window.widgets();
@@ -2568,10 +2573,13 @@ fn statistics_record_a_finished_game(app: &adw::Application) {
     ] {
         assert!(saved.contains(expected), "missing {expected} in {saved}");
     }
+    // The first question is easy, and a correct answer records the
+    // tier in the saved statistics.
     assert!(
-        !saved.contains("[tier_correct]"),
-        "no tiers before the tiers feature: {saved}"
+        saved.contains("[tier_correct]"),
+        "the answered question's tier is missing: {saved}"
     );
+    assert!(saved.contains("easy"), "the easy tier is missing: {saved}");
 
     open_statistics(&window);
     let stats_page = &widgets.stats;
@@ -2584,6 +2592,28 @@ fn statistics_record_a_finished_game(app: &adw::Application) {
         "stats"
     );
     assert_eq!(window.state().borrow().phase(), Phase::Lost);
+    // The difficulty strip and the buttons sit directly on the panel,
+    // outside the scrollable rows: a short window scrolls only the
+    // rows, never the strip or the buttons away.
+    let buttons_row = stats_page
+        .btn_start
+        .parent()
+        .expect("Start lives in the button row");
+    let panel = buttons_row
+        .parent()
+        .expect("the button row lives on the panel");
+    assert!(
+        panel.has_css_class("screen-panel"),
+        "the buttons are not pinned to the panel"
+    );
+    let tier_parent = stats_page
+        .tier_section
+        .parent()
+        .expect("the tier section lives on the panel");
+    assert!(
+        tier_parent.has_css_class("screen-panel"),
+        "the difficulty strip is not pinned to the panel"
+    );
     assert_eq!(stats_page.lbl_games_played.text().as_str(), "1");
     assert_eq!(stats_page.lbl_win_rate.text().as_str(), "0%");
     assert_eq!(stats_page.lbl_current_streak.text().as_str(), "0");
@@ -2593,7 +2623,15 @@ fn statistics_record_a_finished_game(app: &adw::Application) {
     assert_eq!(stats_page.lbl_lifeline_fifty_fifty.text().as_str(), "1");
     assert_eq!(stats_page.lbl_lifeline_call.text().as_str(), "1");
     assert_eq!(stats_page.lbl_lifeline_audience.text().as_str(), "0");
-    assert!(!stats_page.tier_section.get_visible());
+    assert!(
+        stats_page.tier_section.get_visible(),
+        "the tier section stays hidden after a tiered answer"
+    );
+    assert_eq!(
+        stats_page.tier_texts(),
+        ["Easy", "1 of 1, 100%"],
+        "the tier strip shows the answered question's tier"
+    );
     assert_eq!(
         stats_page
             .btn_start
@@ -2621,6 +2659,55 @@ fn statistics_record_a_finished_game(app: &adw::Application) {
             .expect("the stack has a visible child")
             .as_str(),
         "game"
+    );
+
+    window.clear_statistics();
+}
+
+/// The verdict records the answered question's own tier, not the
+/// rung: the easy first question and the medium fifth both land in
+/// the stats page under their tiers.
+fn verdicts_record_the_questions_tier(app: &adw::Application) {
+    let window = started_game(app);
+    let widgets = window.widgets();
+    window.clear_statistics();
+
+    // Rung 1 is easy: a correct answer records it.
+    let correct = window.state().borrow().game_questions()[0].correct_index();
+    window.reveal_verdict(correct);
+    window.on_correct_answer();
+    window.on_wrong_answer(); // ends the game, cancels the verdict timer
+
+    // Rung 5 is medium: answer it from there.
+    widgets.lost.play_again.emit_clicked();
+    {
+        let mut state = window.state().borrow_mut();
+        state.set_current_question(4);
+        state.lock();
+    }
+    let medium = {
+        let state = window.state().borrow();
+        state.game_questions()[4].clone()
+    };
+    assert_eq!(
+        medium.level.as_deref(),
+        Some("medium"),
+        "rung 5 must carry a medium question"
+    );
+    let correct = medium.correct_index();
+    window.reveal_verdict(correct);
+    window.on_wrong_answer();
+
+    open_statistics(&window);
+    let stats_page = &widgets.stats;
+    assert!(
+        stats_page.tier_section.get_visible(),
+        "the tier section stays hidden after two tiered answers"
+    );
+    assert_eq!(
+        stats_page.tier_texts(),
+        ["Easy", "1 of 1, 100%", "Medium", "1 of 1, 100%"],
+        "the tiers come from the questions, not the rungs"
     );
 
     window.clear_statistics();
@@ -2820,47 +2907,46 @@ fn statistics_clear_removes_the_saved_file_and_resets_the_page(app: &adw::Applic
     window.confirm_clear_statistics();
 }
 
-/// Recorded tier results appear in the stats page's per-tier
-/// section; until the tiers feature, only the tests record them.
+/// Recorded tier results appear in the stats page's per-tier strip,
+/// in ladder order with a capital first letter, whatever the
+/// recording order was.
 fn the_tier_rows_show_recorded_tiers(app: &adw::Application) {
     let window = started_game(app);
     let widgets = window.widgets();
     window.clear_statistics();
 
+    window.record_tier_result("genius", true);
+    window.record_tier_result("medium", false);
+    window.record_tier_result("hard", true);
     window.record_tier_result("easy", true);
     window.record_tier_result("easy", false);
-    window.record_tier_result("hard", true);
 
     open_statistics(&window);
     let stats_page = &widgets.stats;
     assert!(
         stats_page.tier_section.get_visible(),
-        "the tier rows stay hidden"
+        "the tier strip stays hidden"
     );
-    let grid = stats_page.tier_section.last_child().expect("the tier grid");
-    let mut texts = Vec::new();
-    let mut child = grid.first_child();
-    while let Some(current) = child {
-        texts.push(
-            current
-                .downcast_ref::<gtk::Label>()
-                .expect("a tier row label")
-                .text()
-                .to_string(),
-        );
-        child = current.next_sibling();
-    }
     assert_eq!(
-        texts,
-        ["easy", "1 of 2, 50%", "hard", "1 of 1, 100%"],
-        "the tier rows show the recorded results"
+        stats_page.tier_texts(),
+        [
+            "Easy",
+            "1 of 2, 50%",
+            "Medium",
+            "0 of 1, 0%",
+            "Hard",
+            "1 of 1, 100%",
+            "Genius",
+            "1 of 1, 100%"
+        ],
+        "the tier strip shows the recorded results in ladder order"
     );
 
     // A clear hides the tier section again.
     window.clear_statistics();
     assert!(
         !stats_page.tier_section.get_visible(),
-        "the tier rows survived the clear"
+        "the tier strip survived the clear"
     );
 }
 
@@ -2934,9 +3020,10 @@ fn ladder_lists_the_fifteen_rungs_with_the_show_prizes(app: &adw::Application) {
 }
 
 /// Consecutive games (Play Again) never repeat a question: the game
-/// plays the no-repeat cycle, so six consecutive games play the whole
-/// 90-question bank, none repeated. The deck is reset first - the
-/// tests share one process, so earlier games have already been drawn.
+/// plays the tiered no-repeat cycle, so six consecutive games stay
+/// disjoint and every game climbs the 4/4/4/3 difficulty blocks. The
+/// deck is reset first - the tests share one process, so earlier
+/// games have already been drawn.
 fn each_game_draws_a_fresh_question_order(app: &adw::Application) {
     millionaire_quiz::questions::reload_questions();
 
@@ -2952,11 +3039,28 @@ fn each_game_draws_a_fresh_question_order(app: &adw::Application) {
         .iter()
         .map(|question| question.question.as_str())
         .collect();
+    let block_levels = [
+        "easy", "easy", "easy", "easy", "medium", "medium", "medium", "medium", "hard", "hard",
+        "hard", "hard", "genius", "genius", "genius",
+    ];
     for order in &orders {
         assert_eq!(
             order.len(),
             GAME_QUESTION_COUNT,
             "a game does not play a full fifteen"
+        );
+        let levels: Vec<&str> = order
+            .iter()
+            .map(|question| {
+                question
+                    .level
+                    .as_deref()
+                    .expect("the bundled bank is levelled")
+            })
+            .collect();
+        assert_eq!(
+            levels, block_levels,
+            "a game does not climb the difficulty blocks"
         );
         for question in order {
             assert!(

@@ -128,5 +128,34 @@ fn a_user_questions_file_overrides_the_packaged_set() {
     assert_eq!(ladder[1].text().as_str(), money[0].as_str());
     drop(ladder);
 
+    // An unlevelled file keeps the old behaviour: a verdict counts
+    // the answer but records no tier, so the stats page's per-tier
+    // section stays hidden.
+    let correct = window.state().borrow().game_questions()[0].correct_index();
+    window.reveal_verdict(correct);
+    window.on_wrong_answer(); // ends the game, cancels the verdict timer
+    let _ = gtk::prelude::WidgetExt::activate_action(&window, "win.statistics", None);
+    assert!(
+        !widgets.stats.tier_section.get_visible(),
+        "an unlevelled question recorded a tier"
+    );
+    let stats_file = scratch_path().join(APPLICATION_ID).join("stats.toml");
+    let saved = std::fs::read_to_string(&stats_file).expect("the stats file exists");
+    assert!(
+        saved.contains("answers_total = 1"),
+        "the verdict did not count the answer: {saved}"
+    );
+    assert!(
+        !saved.contains("tier_correct"),
+        "an unlevelled question recorded a tier: {saved}"
+    );
+
     window.close();
+}
+
+/// The scratch root the running test's environment points at.
+fn scratch_path() -> std::path::PathBuf {
+    std::env::var_os("XDG_DATA_HOME")
+        .map(std::path::PathBuf::from)
+        .expect("the test environment sets XDG_DATA_HOME")
 }

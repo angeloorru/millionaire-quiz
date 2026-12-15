@@ -1,9 +1,11 @@
 //! The questions and the bank that provides them: the user's file in
 //! the data directory, or the packaged TOML resource compiled into
 //! the binary - whichever is the first that parses. Games draw through
-//! a no-repeat cycle (see `draw_game_questions`) whose persistence
-//! lives in `history`, and the user file's reading, installing and
-//! font checks live in `import`.
+//! a no-repeat cycle (see `draw_game_questions`), or through the
+//! tiered blocks when the bank carries `level` fields (see
+//! `draw_tiered_game_questions`); the cycle's persistence lives in
+//! `history`, and the user file's reading, installing and font checks
+//! live in `import`.
 
 mod history;
 mod import;
@@ -52,6 +54,12 @@ pub struct Question {
     /// positions, assigned at game start.
     #[serde(default)]
     pub milestone: bool,
+    /// Optional difficulty tier: one of `easy`, `medium`, `hard`,
+    /// `genius`. Absent means unlevelled. A bad value is rejected by
+    /// `validate` (not by serde) so it gets the "question N:" error
+    /// like every other problem.
+    #[serde(default)]
+    pub level: Option<String>,
 }
 
 /// The money field's fallback when a user file omits it: the game
@@ -89,6 +97,54 @@ pub const LADDER_PRIZES: [&str; GAME_QUESTION_COUNT] = [
 /// The ladder positions that are safe havens: £1,000, £32,000 and the
 /// top prize.
 pub const MILESTONE_POSITIONS: [usize; 3] = [4, 9, 14];
+
+/// A question's difficulty tier. A levelled game draws its fifteen
+/// questions in ladder order: rungs 1-4 easy, 5-8 medium, 9-12 hard
+/// and 13-15 genius, shuffled within each block. Files with no level
+/// anywhere keep the original uniform draw.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Tier {
+    Easy,
+    Medium,
+    Hard,
+    Genius,
+}
+
+impl Tier {
+    /// The tiers in ladder order.
+    pub const ALL: [Tier; 4] = [Tier::Easy, Tier::Medium, Tier::Hard, Tier::Genius];
+
+    /// The file name of the tier: the exact lowercase string the
+    /// `level` field carries.
+    pub fn name(self) -> &'static str {
+        match self {
+            Tier::Easy => "easy",
+            Tier::Medium => "medium",
+            Tier::Hard => "hard",
+            Tier::Genius => "genius",
+        }
+    }
+
+    /// The tier for a `level` string: a case-insensitive match
+    /// against the four names, ignoring surrounding spaces, so a
+    /// file is never rejected for writing `Easy` or ` easy `.
+    /// Anything else is not a tier.
+    pub fn from_name(name: &str) -> Option<Tier> {
+        let name = name.trim();
+        Tier::ALL
+            .into_iter()
+            .find(|tier| name.eq_ignore_ascii_case(tier.name()))
+    }
+
+    /// The number of ladder rungs the tier fills in one game. The
+    /// quotas sum to `GAME_QUESTION_COUNT`.
+    pub fn quota(self) -> usize {
+        match self {
+            Tier::Easy | Tier::Medium | Tier::Hard => 4,
+            Tier::Genius => 3,
+        }
+    }
+}
 
 /// The longest question text the board can show: seven lines of the
 /// 58-character banana question, the worst case that still fits.
@@ -174,15 +230,23 @@ pub fn answer_letter(index: usize) -> char {
     (b'A' + index as u8) as char
 }
 
-/// The answer button index (0..=3) for an answer letter ('A'..='D').
+/// The answer button index (0..=3) for an answer letter ('A'..='D',
+/// lower case accepted).
 pub fn answer_index(letter: char) -> usize {
-    (letter as u8 - b'A') as usize
+    (letter.to_ascii_uppercase() as u8 - b'A') as usize
 }
 
 impl Question {
     /// The index of the correct answer button.
     pub fn correct_index(&self) -> usize {
         answer_index(self.correct_answer)
+    }
+
+    /// The question's difficulty tier: `None` when the file left the
+    /// level out (or, defensively, carries a name that is not one of
+    /// the four).
+    pub fn tier(&self) -> Option<Tier> {
+        self.level.as_deref().and_then(Tier::from_name)
     }
 
     /// Check the data invariants the game relies on. Returns the first
@@ -208,7 +272,8 @@ impl Question {
                 ));
             }
         }
-        if !('A'..='D').contains(&self.correct_answer) {
+        let correct = self.correct_answer.to_ascii_uppercase();
+        if !('A'..='D').contains(&correct) {
             return Err(format!(
                 "the correct answer {} is not A-D",
                 self.correct_answer
@@ -250,14 +315,15 @@ impl Question {
             );
         }
         let [first, second] = self.lifeline_fifty_fifty_hide;
-        if first == second {
+        if first.eq_ignore_ascii_case(&second) {
             return Err("the 50/50 lifeline hides the same answer twice".to_owned());
         }
         for hidden in [first, second] {
-            if !('A'..='D').contains(&hidden) {
+            let upper = hidden.to_ascii_uppercase();
+            if !('A'..='D').contains(&upper) {
                 return Err(format!("the 50/50 lifeline hides invalid answer {hidden}"));
             }
-            if hidden == self.correct_answer {
+            if upper == correct {
                 return Err("the 50/50 lifeline hides the correct answer".to_owned());
             }
         }
@@ -274,6 +340,14 @@ impl Question {
         if self.lifeline_audience_answer.chars().count() > MAX_LIFELINE_CHARS {
             return Err(format!(
                 "the audience lifeline text is longer than {MAX_LIFELINE_CHARS} characters"
+            ));
+        }
+        // A present level must be one of the four tier names, exactly.
+        if let Some(level) = &self.level
+            && Tier::from_name(level).is_none()
+        {
+            return Err(format!(
+                "the level \"{level}\" is not one of easy, medium, hard or genius"
             ));
         }
         // The audience answer follows the show's format: a header and
@@ -293,15 +367,16 @@ impl Question {
     }
 }
 
-/// The byte index of each audience entry: an uppercase A-D letter at
-/// the start of the text or after whitespace, followed by `:` and a
-/// number. Validation and the display formatter share this rule.
+/// The byte index of each audience entry: an A-D letter (upper or
+/// lower case) at the start of the text or after whitespace,
+/// followed by `:` and a number. Validation and the display
+/// formatter share this rule.
 fn audience_entries(text: &str) -> Vec<usize> {
     let mut entries = Vec::new();
     let mut at_boundary = true;
     for (index, ch) in text.char_indices() {
         let candidate = at_boundary
-            && ('A'..='D').contains(&ch)
+            && ('A'..='D').contains(&ch.to_ascii_uppercase())
             && text[index + ch.len_utf8()..].starts_with(':');
         if candidate {
             let after = &text[index + ch.len_utf8() + 1..];
@@ -327,13 +402,14 @@ fn audience_entry_letters(text: &str) -> [bool; 4] {
             .chars()
             .next()
             .expect("an entry starts with its letter");
-        seen[(letter as u8 - b'A') as usize] = true;
+        seen[(letter.to_ascii_uppercase() as u8 - b'A') as usize] = true;
     }
     seen
 }
 
 /// One A-D entry per line: the header stays on its own line and the
-/// entries are trimmed. Text already broken with `\n` comes out
+/// entries are trimmed. A lower-case entry letter displays as upper
+/// case; text already broken with `\n` comes out otherwise
 /// unchanged. Public (doc-hidden) for the tests.
 #[doc(hidden)]
 pub fn format_audience_answer(text: &str) -> String {
@@ -350,7 +426,22 @@ pub fn format_audience_answer(text: &str) -> String {
     if !tail.is_empty() {
         lines.push(tail);
     }
-    lines.join("\n")
+    lines
+        .into_iter()
+        .map(|line| {
+            let mut chars = line.chars();
+            match chars.next() {
+                Some(first)
+                    if ('a'..='d').contains(&first)
+                        && line[first.len_utf8()..].starts_with(':') =>
+                {
+                    first.to_ascii_uppercase().to_string() + chars.as_str()
+                }
+                _ => line.to_owned(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// The cached question bank: loaded on first use and reloaded when a
@@ -389,15 +480,15 @@ pub fn reload_questions() -> usize {
 }
 
 /// The questions for one game, drawn from the loaded bank and stamped
-/// with the standard ladder. The draw honours the no-repeat cycle (see
-/// `draw_game_questions`): a question plays again only after most of
-/// the bank has been seen, and the cycle is saved so the guarantee
-/// survives restarts.
+/// with the standard ladder. A bank with levels draws the tier blocks
+/// (see `draw_tiered_game_questions`); one without keeps the original
+/// uniform no-repeat cycle (see `draw_game_questions`). Either way the
+/// cycle is saved so the guarantee survives restarts.
 pub(crate) fn game_questions() -> Vec<Question> {
     let pool = questions();
     let mut guard = played();
     let seen = guard.get_or_insert_with(load_play_history);
-    let (picked, history) = draw_game_questions(&pool, GAME_QUESTION_COUNT, seen);
+    let (picked, history) = draw_for_game(&pool, seen);
     *seen = history;
     save_play_history(seen);
     assign_ladder(picked)
@@ -507,6 +598,197 @@ pub fn draw_game_questions(
     (picked, history)
 }
 
+/// The questions for one game: tiered when the pool carries levels,
+/// the uniform no-repeat cycle otherwise. A file with no `level`
+/// anywhere plays exactly as it always has. Public (doc-hidden) for
+/// the tests.
+#[doc(hidden)]
+pub fn draw_for_game(
+    pool: &[Question],
+    played: &HashSet<String>,
+) -> (Vec<Question>, HashSet<String>) {
+    if pool.iter().any(|question| question.level.is_some()) {
+        draw_tiered_game_questions(pool, played)
+    } else {
+        draw_game_questions(pool, GAME_QUESTION_COUNT, played)
+    }
+}
+
+/// Draw one game from a levelled pool in ladder order: rungs 1-4 easy,
+/// 5-8 medium, 9-12 hard, 13-15 genius, shuffled within each block.
+/// The no-repeat cycle runs per tier: a block first takes its own
+/// tier's unseen questions, then unlevelled ones, then repeats its own
+/// tier (restarting that tier's cycle), and only then borrows other
+/// tiers' unseen questions - so a levelled bank's top rungs never
+/// silently become easier questions. A pool of `GAME_QUESTION_COUNT`
+/// or fewer plays in full, tier blocks in order with unlevelled
+/// questions last. Returns the picked questions (unstamped) and the
+/// updated history. Public (doc-hidden) for the tests.
+#[doc(hidden)]
+pub fn draw_tiered_game_questions(
+    pool: &[Question],
+    played: &HashSet<String>,
+) -> (Vec<Question>, HashSet<String>) {
+    let mut history = played.clone();
+    // A replaced bank can invalidate the history: forget the questions
+    // an import removed, so they never leak back into the saved file.
+    history.retain(|text| pool.iter().any(|question| &question.question == text));
+
+    // A small bank plays in full every game: there is no wider
+    // selection to cycle through, and no tier has its quota anyway.
+    // The order still climbs the blocks.
+    if pool.len() <= GAME_QUESTION_COUNT {
+        let mut picked = Vec::with_capacity(pool.len());
+        for tier in Tier::ALL {
+            let mut block: Vec<Question> = pool
+                .iter()
+                .filter(|question| question.tier() == Some(tier))
+                .cloned()
+                .collect();
+            shuffle(&mut block);
+            picked.extend(block);
+        }
+        let mut unlevelled: Vec<Question> = pool
+            .iter()
+            .filter(|question| question.tier().is_none())
+            .cloned()
+            .collect();
+        shuffle(&mut unlevelled);
+        picked.extend(unlevelled);
+        history.extend(picked.iter().map(|question| question.question.clone()));
+        return (picked, history);
+    }
+
+    let mut picked = Vec::with_capacity(GAME_QUESTION_COUNT);
+    // The questions already in this game's blocks, so no question can
+    // appear on two rungs.
+    let mut used: HashSet<String> = HashSet::new();
+    // The tiers whose cycle restarts with this game: after the draw,
+    // their history is exactly this game's picks of their questions.
+    let mut restarted: Vec<Tier> = Vec::new();
+
+    // A block's next batch: up to `count` of `candidates`, marked used
+    // as they land in the block.
+    fn take(
+        block: &mut Vec<Question>,
+        used: &mut HashSet<String>,
+        candidates: Vec<Question>,
+        count: usize,
+    ) {
+        let fresh = pick_questions(&candidates, count);
+        used.extend(fresh.iter().map(|question| question.question.clone()));
+        block.extend(fresh);
+    }
+
+    for tier in Tier::ALL {
+        let mut block = Vec::new();
+        let mut need = tier.quota();
+
+        // 1. This tier's own unseen questions.
+        let candidates: Vec<Question> = pool
+            .iter()
+            .filter(|question| {
+                question.tier() == Some(tier)
+                    && !history.contains(&question.question)
+                    && !used.contains(&question.question)
+            })
+            .cloned()
+            .collect();
+        let count = need.min(candidates.len());
+        take(&mut block, &mut used, candidates, count);
+        need -= count;
+
+        // 2. Unlevelled unseen questions fill any shortfall.
+        if need > 0 {
+            let candidates: Vec<Question> = pool
+                .iter()
+                .filter(|question| {
+                    question.tier().is_none()
+                        && !history.contains(&question.question)
+                        && !used.contains(&question.question)
+                })
+                .cloned()
+                .collect();
+            let count = need.min(candidates.len());
+            take(&mut block, &mut used, candidates, count);
+            need -= count;
+        }
+
+        // 3. This tier's seen questions: the tier restarts its own
+        // cycle, keeping its difficulty on the ladder instead of
+        // borrowing easier questions first.
+        if need > 0 {
+            let candidates: Vec<Question> = pool
+                .iter()
+                .filter(|question| {
+                    question.tier() == Some(tier)
+                        && history.contains(&question.question)
+                        && !used.contains(&question.question)
+                })
+                .cloned()
+                .collect();
+            if !candidates.is_empty() {
+                restarted.push(tier);
+                let count = need.min(candidates.len());
+                take(&mut block, &mut used, candidates, count);
+                need -= count;
+            }
+        }
+
+        // 4. Other tiers' unseen questions, in ladder order: a file
+        // with no questions of this tier still fills the block.
+        for other in Tier::ALL {
+            if need == 0 || other == tier {
+                continue;
+            }
+            let candidates: Vec<Question> = pool
+                .iter()
+                .filter(|question| {
+                    question.tier() == Some(other)
+                        && !history.contains(&question.question)
+                        && !used.contains(&question.question)
+                })
+                .cloned()
+                .collect();
+            let count = need.min(candidates.len());
+            take(&mut block, &mut used, candidates, count);
+            need -= count;
+        }
+
+        // 5. Anything already played, as a last resort.
+        if need > 0 {
+            let candidates: Vec<Question> = pool
+                .iter()
+                .filter(|question| {
+                    history.contains(&question.question) && !used.contains(&question.question)
+                })
+                .cloned()
+                .collect();
+            let count = need.min(candidates.len());
+            take(&mut block, &mut used, candidates, count);
+            need -= count;
+        }
+
+        debug_assert_eq!(need, 0, "a pool larger than one game always fills a block");
+        shuffle(&mut block);
+        picked.extend(block);
+    }
+
+    // Commit the restarts: a restarted tier's history becomes exactly
+    // its picks this game (wherever they landed), so its next cycle
+    // starts fresh. Non-restarted tiers keep their entries and gain
+    // this game's picks.
+    for tier in restarted {
+        history.retain(|text| {
+            !pool
+                .iter()
+                .any(|question| question.tier() == Some(tier) && &question.question == text)
+        });
+    }
+    history.extend(picked.iter().map(|question| question.question.clone()));
+    (picked, history)
+}
+
 /// Parse the TOML question set and check every question, collecting
 /// one "question N: ..." entry per invalid question.
 pub(crate) fn parse_questions(text: &str) -> Result<Vec<Question>, Vec<String>> {
@@ -514,8 +796,22 @@ pub(crate) fn parse_questions(text: &str) -> Result<Vec<Question>, Vec<String>> 
     if file.questions.is_empty() {
         return Err(vec!["the question set is empty".to_owned()]);
     }
-    let mut errors: Vec<String> = file
-        .questions
+    // Canonicalise what the author typed: answer letters become
+    // upper case and level names lower case with no surrounding
+    // spaces, so the rest of the game never has to care how the
+    // file wrote them.
+    let mut questions = file.questions;
+    for question in &mut questions {
+        question.correct_answer = question.correct_answer.to_ascii_uppercase();
+        question.lifeline_fifty_fifty_hide = [
+            question.lifeline_fifty_fifty_hide[0].to_ascii_uppercase(),
+            question.lifeline_fifty_fifty_hide[1].to_ascii_uppercase(),
+        ];
+        if let Some(level) = &mut question.level {
+            *level = level.trim().to_lowercase();
+        }
+    }
+    let mut errors: Vec<String> = questions
         .iter()
         .enumerate()
         .filter_map(|(index, question)| {
@@ -529,7 +825,7 @@ pub(crate) fn parse_questions(text: &str) -> Result<Vec<Question>, Vec<String>> 
     // sample of the bank, and the same text twice could make one game
     // ask the same question twice.
     let mut seen = std::collections::HashSet::new();
-    for (index, question) in file.questions.iter().enumerate() {
+    for (index, question) in questions.iter().enumerate() {
         if !seen.insert(question.question.as_str()) {
             errors.push(format!(
                 "question {}: the same question text appears more than once in the set",
@@ -538,7 +834,7 @@ pub(crate) fn parse_questions(text: &str) -> Result<Vec<Question>, Vec<String>> 
         }
     }
     if errors.is_empty() {
-        Ok(file.questions)
+        Ok(questions)
     } else {
         Err(errors)
     }
