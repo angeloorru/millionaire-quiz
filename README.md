@@ -64,7 +64,7 @@ SigLevel = Required DatabaseRequired
 Server = https://angeloorru.github.io/millionaire-quiz/x86_64/
 ```
 
-Then `sudo pacman -Syu millionaire-quiz`. The repository and its
+Then `sudo pacman -Sy millionaire-quiz`. The repository and its
 database signature are refreshed on every release, so a regular
 `pacman -Syu` picks up new versions. It serves the latest release only;
 older versions stay available on the releases page.
