@@ -64,7 +64,7 @@ SigLevel = Required DatabaseRequired
 Server = https://angeloorru.github.io/millionaire-quiz/x86_64/
 ```
 
-Then `sudo pacman -Syu millionaire-quiz`. The repository and its
+Then `sudo pacman -Sy millionaire-quiz`. The repository and its
 database signature are refreshed on every release, so a regular
 `pacman -Syu` picks up new versions. It serves the latest release only;
 older versions stay available on the releases page.
@@ -121,14 +121,14 @@ redistributes and scales (text included) with the window, up to full
 screen.
 
 A burger menu (top right) offers How to Play, Statistics, Settings,
-Project repository and About. How to Play shows the rules without
+Project repository, About and Quit. How to Play shows the rules without
 ending a running game: Continue returns to it exactly where it was
 left. The Settings panel carries three switches: the start screen's
 music, the in-game music and the click/lifeline sounds (effects); the
 button clicks (Start, Play Again, currency, Import questions) follow
 the effects switch. Each choice is saved on change and restored at the
 next launch, so a muted start stays quiet from the first moment.
-Quitting is Ctrl+Q or closing the window.
+Quitting is Ctrl+Q, the burger menu's Quit or closing the window.
 
 Everything is reachable with the keyboard: Tab and the arrow keys move
 between the controls, and Space or Enter activates them. A new question
@@ -330,10 +330,11 @@ cannot be saved still applies for the running game.
 
 ## Tests and checks
 
-Runs everything. The gameplay integration tests take ~20s because they
-wait out the game's real timers, and the responsive-layout tests present
-a real window (it briefly appears on screen; use `xvfb-run -a cargo test`
-for a headless run):
+Runs everything. The gameplay scenarios are split by area into six
+suites; together they take about half a minute because they wait out
+the game's real timers, and the responsive-layout tests present a real
+window (it briefly appears on screen; use `xvfb-run -a cargo test` for a
+headless run):
 
 `cargo test`
 
@@ -344,9 +345,21 @@ run the game with the audio silenced. The audio-behaviour assertions
 `MILLIONAIRE_QUIZ_TEST_AUDIO=1` is set, on a machine with audio; CI
 never sets it and stays silent.
 
-Run a single suite at a time:
+Run a single suite at a time (the gameplay scenarios are split by area):
 
-`cargo test --test gameplay`
+`cargo test --test gameplay_flow`
+
+`cargo test --test gameplay_sounds`
+
+`cargo test --test gameplay_stats`
+
+`cargo test --test gameplay_timer`
+
+`cargo test --test gameplay_layout`
+
+`cargo test --test gameplay_animations`
+
+`cargo test --test styling`
 
 `cargo test --test questions`
 
@@ -392,6 +405,8 @@ every push and pull request. See `.github/workflows/ci.yml`.
 - `src/window.rs`: the game window and the public API (widgets, game flow, layout and sounds are re-exported from here)
 - `src/widgets/`: the UI, built in code: the `Widgets` aggregate, the build orchestration and the signal wiring in `mod.rs`, the board pieces in `board.rs`, the welcome page in `welcome.rs`, the end screens in `end_screen.rs`, the statistics page in `stats.rs`, the settings panel in `settings_panel.rs`, the confetti in `confetti.rs` and the scaled style generation in `styles.rs`
 - `src/game.rs`: the game state and flow (answers, verdicts, lifelines)
+- `src/chain.rs`: the verdict chain's single pending timer source, with the cancel-safe `after` delays
+- `src/transitions.rs`: the question transitions: the entrance, exit and verdict-flair classes and the timers that sequence them
 - `src/board_layout.rs`: the custom layout manager that scales the board with the window
 - `src/timer.rs`: the answer clock: a draining gold ring with the seconds left, frozen while the board is hidden or the game is suspended
 - `src/sound.rs`: the game sounds: one-shot answer, lifeline and button-click effects, the looping music, and the panel mutes

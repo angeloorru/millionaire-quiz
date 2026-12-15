@@ -11,15 +11,16 @@ use gtk::glib;
 use std::cell::{Cell, RefCell};
 
 use crate::REPOSITORY_URL;
+use crate::chain::Chain;
 
 pub use crate::board_layout::BoardLayout;
-pub use crate::game::{
-    ANSWER_ENTER_CLASSES, ANSWER_EXIT_CLASS, ANSWER_GLOW_CLASS, ANSWER_SHAKE_CLASS,
-    CORRECT_CLASSES, GameState, INCORRECT_CLASSES, Phase, QUESTION_ENTER_CLASSES,
-    QUESTION_EXIT_CLASS, time_limit,
-};
+pub use crate::game::{CORRECT_CLASSES, GameState, INCORRECT_CLASSES, Phase, time_limit};
 pub use crate::questions::answer_letter;
 pub use crate::settings::{Currency, Settings};
+pub use crate::transitions::{
+    ANSWER_ENTER_CLASSES, ANSWER_EXIT_CLASS, ANSWER_GLOW_CLASS, ANSWER_SHAKE_CLASS,
+    QUESTION_ENTER_CLASSES, QUESTION_EXIT_CLASS,
+};
 pub(crate) use crate::widgets::settings_panel::SettingsPanel;
 pub use crate::widgets::{Confetti, FeedbackKind, Widgets};
 
@@ -55,14 +56,20 @@ mod imp {
         /// The frame-clock callback that applies the resized styles,
         /// registered while a resize is outstanding.
         scale_tick: RefCell<Option<gtk::TickCallbackId>>,
-        /// The pending verdict timer (see `game.rs::after`), canceled
-        /// when a game is abandoned or restarted.
-        pub pending_timer: RefCell<Option<glib::SourceId>>,
+        /// The verdict chain's pending timer source (see `chain.rs`),
+        /// canceled when a game is abandoned or restarted.
+        pub chain: Chain,
         /// The entrance animation pair the next question takes: flipped
         /// on every entrance so the CSS animation-name changes and GTK
         /// restarts the animation even when the classes are re-applied
         /// within one style update (see game.rs).
         pub enter_variant: Cell<bool>,
+        /// Whether the current question's entrance stagger is still
+        /// running: answers lock only once it ends (see
+        /// `transitions.rs`), so a click or an Enter on the focused
+        /// first answer cannot lock an answer whose text has not
+        /// appeared yet.
+        pub entrance_open: Cell<bool>,
         /// The burger menu's Music toggle, created in `constructed()`.
         pub music_toggle: std::cell::OnceCell<gtk::gio::SimpleAction>,
         /// The burger menu's Effects toggle, created in `constructed()`.
@@ -624,11 +631,10 @@ impl MillionaireQuizWindow {
         &self.imp().state
     }
 
-    /// The pending verdict timer, canceled when a game is abandoned
-    /// through the How to Play menu or restarted.
-    #[doc(hidden)]
-    pub fn pending_timer(&self) -> &RefCell<Option<glib::SourceId>> {
-        &self.imp().pending_timer
+    /// The verdict chain's pending timer slot (see `chain.rs`).
+    /// `pub(crate)`: used by the chain, not part of the public API.
+    pub(crate) fn chain(&self) -> &Chain {
+        &self.imp().chain
     }
 
     /// The entrance animation pair index (0 or 1) the next question
@@ -638,6 +644,21 @@ impl MillionaireQuizWindow {
         let variant = if self.imp().enter_variant.get() { 1 } else { 0 };
         self.imp().enter_variant.set(variant == 0);
         variant
+    }
+
+    /// Whether the current question's entrance stagger is still
+    /// running: answers lock only once it ends. Public (doc-hidden)
+    /// for the tests, which wait out the entrance before clicking.
+    #[doc(hidden)]
+    pub fn entrance_open(&self) -> bool {
+        self.imp().entrance_open.get()
+    }
+
+    /// Set the entrance stagger state (see `entrance_open`).
+    /// `pub(crate)`: driven by `transitions.rs`, not part of the
+    /// public API.
+    pub(crate) fn set_entrance_open(&self, open: bool) {
+        self.imp().entrance_open.set(open);
     }
 
     /// The burger menu's Music toggle action.
