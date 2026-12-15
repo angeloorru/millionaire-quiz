@@ -42,6 +42,14 @@ pub const ANSWER_SHAKE_CLASS: &str = "btn-answer-shake";
 /// the board invisible) before the texts change.
 const QUESTION_EXIT_MS: u64 = 180;
 
+/// How long an entrance takes before the answers become answerable:
+/// a little past the last answer's stagger slot (0.36s delay + 0.26s
+/// animation) in `style.css`. Until then the buttons steer no input
+/// (`can-target` off for the pointer, `can-focus` off for the
+/// keyboard): a click or an Enter cannot lock an answer whose text
+/// has not appeared yet.
+const QUESTION_ENTER_MS: u64 = 650;
+
 /// Which screen the game shows: the phase drives the visible stack page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Phase {
@@ -375,10 +383,11 @@ impl MillionaireQuizWindow {
     }
 
     /// Drop the pending verdict timer, if any. The chain schedules one
-    /// source at a time (answer click, then verdict), so a single
-    /// source id tracks it. Only a source still in the context is
-    /// removed: a fired source has already destroyed itself, and
-    /// `SourceId::remove` panics on a source that no longer exists.
+    /// source at a time (answer click, then verdict, then the exit
+    /// step), so a single source id tracks it. Only a source still in
+    /// the context is removed: a fired source has already destroyed
+    /// itself, and `SourceId::remove` panics on a source that no
+    /// longer exists.
     fn cancel_pending_timer(&self) {
         let id = self.pending_timer().borrow_mut().take();
         if let Some(id) = id {
@@ -505,10 +514,54 @@ impl MillionaireQuizWindow {
             widgets
                 .lbl_question
                 .add_css_class(QUESTION_ENTER_CLASSES[variant]);
+            // The answers are invisible until their stagger slot comes:
+            // hold them unanswerable for the entrance, so a click or
+            // an Enter on the focused first answer cannot lock an
+            // answer whose text has not appeared yet. Only the input
+            // steering flags change: unlike sensitivity, `can-target`
+            // and `can-focus` carry no theme styling, so the entrance
+            // looks exactly the same.
             for button in &widgets.answer_buttons {
+                button.set_can_target(false);
+                button.set_can_focus(false);
                 button.add_css_class(ANSWER_ENTER_CLASSES[variant]);
             }
+            // Drop the focus left on the previous question's answer:
+            // GTK would otherwise move it off the now-unfocusable
+            // button onto a lifeline or Walk Away, which Enter could
+            // trigger mid-entrance.
+            widgets.board.set_focus_child(None::<&gtk::Widget>);
+            // The finish runs on its own clock, deliberately outside
+            // the `after` slot: the entrance is a view concern, and
+            // the verdict chain keeps its single-slot invariant. The
+            // weak window and the question index make a stale source
+            // a no-op after a restart.
+            let window = self.downgrade();
+            let _ =
+                glib::timeout_add_local_once(Duration::from_millis(QUESTION_ENTER_MS), move || {
+                    if let Some(window) = window.upgrade() {
+                        window.finish_entrance(current);
+                    }
+                });
         }
+    }
+
+    /// The entrance stagger is over: the answers become answerable and
+    /// the first one takes focus. A no-op when the board has moved on
+    /// (a stale source from an abandoned question) or the game is no
+    /// longer playing.
+    fn finish_entrance(&self, question: usize) {
+        let state = self.state().borrow();
+        if state.current_question() != question || state.phase() != Phase::Playing {
+            return;
+        }
+        drop(state);
+        let widgets = self.widgets();
+        for button in &widgets.answer_buttons {
+            button.set_can_target(true);
+            button.set_can_focus(true);
+        }
+        let _ = widgets.answer_buttons[0].grab_focus();
     }
 
     /// Clear the highlight classes and restore hidden widgets, readying
@@ -531,9 +584,8 @@ impl MillionaireQuizWindow {
 
     /// Clear the question transition classes: entrance, exit and
     /// verdict flair on the question label and the answer buttons.
-    /// The classes are mutually exclusive by construction (cleared
-    /// before the next phase is applied), so each widget never wears
-    /// two animation classes at once.
+    /// Cleared before the next phase is applied, so each widget never
+    /// wears two animation classes at once.
     fn clear_transition_classes(&self) {
         let widgets = self.widgets();
         widgets.lbl_question.remove_css_class(QUESTION_EXIT_CLASS);
@@ -604,6 +656,10 @@ impl MillionaireQuizWindow {
         let widgets = self.widgets();
         let button = &widgets.answer_buttons[index];
         button.remove_css_class("btn-answer-pulse");
+        // The verdict replaces every earlier animation state, whatever
+        // way the verdict was reached (the tests call this directly,
+        // so the click that cleared the entrance may not have run).
+        self.clear_transition_classes();
 
         let state = self.state().borrow();
         let Some(question) = state.current_question_data() else {
