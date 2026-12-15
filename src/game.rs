@@ -358,6 +358,7 @@ impl MillionaireQuizWindow {
         // Clear the win screen's celebration from a previous game.
         self.remove_css_class("bg-sparks");
         self.widgets().confetti.stop();
+        self.widgets().win_sound.stop();
         // A game abandoned through the How to Play menu leaves board
         // state behind: 50/50-hidden answers, lifeline text and a
         // pending verdict timer. The new game starts from a clean

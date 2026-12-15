@@ -2179,6 +2179,7 @@ fn correct_answers_and_wins_play_the_celebration(app: &adw::Application) {
     let _ = wait_until(Instant::now() + Duration::from_millis(700), || false);
 
     // Play Again stops the celebration for the next game.
+    let cheering = widgets.win_sound();
     widgets.won.play_again.emit_clicked();
     assert!(
         !widgets.confetti.running(),
@@ -2188,6 +2189,11 @@ fn correct_answers_and_wins_play_the_celebration(app: &adw::Application) {
         widgets.confetti.piece_count(),
         0,
         "the confetti pieces survived the restart"
+    );
+    assert_ne!(
+        cheering,
+        widgets.win_sound(),
+        "the crowd cheer kept playing after the restart"
     );
 
     // The window was presented for the confetti tick; close it so
