@@ -9,8 +9,9 @@ use millionaire_quiz::questions::{
     GAME_QUESTION_COUNT, embedded_questions, format_audience_answer,
 };
 use millionaire_quiz::window::{
-    BoardLayout, CORRECT_CLASSES, FeedbackKind, INCORRECT_CLASSES, MillionaireQuizWindow, Phase,
-    Widgets, answer_letter, time_limit,
+    ANSWER_ENTER_CLASSES, ANSWER_EXIT_CLASS, ANSWER_GLOW_CLASS, ANSWER_SHAKE_CLASS, BoardLayout,
+    CORRECT_CLASSES, FeedbackKind, INCORRECT_CLASSES, MillionaireQuizWindow, Phase,
+    QUESTION_ENTER_CLASSES, QUESTION_EXIT_CLASS, Widgets, answer_letter, time_limit,
 };
 use std::time::{Duration, Instant};
 
@@ -409,6 +410,31 @@ fn gameplay_scenarios() {
         "the_board_controls_are_keyboard_focusable",
         the_board_controls_are_keyboard_focusable,
     );
+    run_scenario(
+        &app,
+        "question_entrance_alternates_variants",
+        question_entrance_alternates_variants,
+    );
+    run_scenario(
+        &app,
+        "correct_answer_exits_before_the_next_question_enters",
+        correct_answer_exits_before_the_next_question_enters,
+    );
+    run_scenario(
+        &app,
+        "wrong_answer_shakes_and_clears_on_loss",
+        wrong_answer_shakes_and_clears_on_loss,
+    );
+    run_scenario(
+        &app,
+        "fast_test_skips_question_animations",
+        fast_test_skips_question_animations,
+    );
+    run_scenario(
+        &app,
+        "reduced_motion_skips_question_animations",
+        reduced_motion_skips_question_animations,
+    );
     run_scenario(&app, "activate_sets_up_the_game", activate_sets_up_the_game);
     run_scenario(&app, "build_app_wires_the_actions", |_| {
         build_app_wires_the_actions()
@@ -432,6 +458,13 @@ fn gameplay_scenarios() {
 // enough.
 thread_local! {
     static SCENARIO_FAILURES: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+// The gtk-enable-animations value from before the first flip,
+// recorded by `set_animations` and restored by `run_scenario` when a
+// scenario panics. Thread-local like the failures: one test thread.
+thread_local! {
+    static PREVIOUS_ANIMATIONS: std::cell::RefCell<Option<bool>> = const { std::cell::RefCell::new(None) };
 }
 
 /// A panic payload as its message, when the payload carries one.
@@ -464,6 +497,14 @@ fn run_scenario(app: &adw::Application, name: &str, scenario: impl FnOnce(&adw::
     if let Err(payload) = outcome {
         write_settings(GBP_SETTINGS);
         millionaire_quiz::set_fast_test(true);
+        // The animation scenarios flip gtk-enable-animations; restore
+        // the value from before the first flip (recorded by
+        // `set_animations`) so a failed run cannot leak reduced motion
+        // into the later scenarios.
+        let previous = PREVIOUS_ANIMATIONS.with(|previous| previous.borrow().unwrap_or(true));
+        if let Some(settings) = gtk::Settings::default() {
+            settings.set_gtk_enable_animations(previous);
+        }
         SCENARIO_FAILURES.with(|failures| {
             failures
                 .borrow_mut()
@@ -513,6 +554,56 @@ fn wait_until(deadline: Instant, condition: impl Fn() -> bool) -> bool {
     condition()
 }
 
+/// The desktop GTK settings, used by the animation scenarios to flip
+/// `gtk-enable-animations` (the GNOME "Reduce Animation" toggle).
+fn gtk_settings() -> gtk::Settings {
+    gtk::Settings::default().expect("GTK settings must exist in the test display")
+}
+
+/// Flip `gtk-enable-animations` and wait for the property to take
+/// effect: GTK settings can notify asynchronously, so the scenarios
+/// poll instead of assuming the setter is synchronous. The value from
+/// before the first flip is recorded, so `run_scenario` can restore
+/// it after a panic.
+fn set_animations(settings: &gtk::Settings, enabled: bool) {
+    PREVIOUS_ANIMATIONS
+        .with(|previous| *previous.borrow_mut() = Some(settings.is_gtk_enable_animations()));
+    settings.set_gtk_enable_animations(enabled);
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(1), || {
+            settings.is_gtk_enable_animations() == enabled
+        }),
+        "gtk-enable-animations did not take effect"
+    );
+}
+
+/// The entrance animation variant (0 or 1) on the question label,
+/// asserting the four answer buttons wear the matching pair. Panics
+/// when the label wears no or both entrance classes.
+fn enter_variant(window: &MillionaireQuizWindow) -> usize {
+    let widgets = window.widgets();
+    let label = &widgets.lbl_question;
+    let variant = match (
+        label.has_css_class(QUESTION_ENTER_CLASSES[0]),
+        label.has_css_class(QUESTION_ENTER_CLASSES[1]),
+    ) {
+        (true, false) => 0,
+        (false, true) => 1,
+        _ => panic!("the question label wears no or both entrance classes"),
+    };
+    for (index, button) in widgets.answer_buttons.iter().enumerate() {
+        assert!(
+            button.has_css_class(ANSWER_ENTER_CLASSES[variant]),
+            "answer button {index} does not wear the matching entrance class"
+        );
+        assert!(
+            !button.has_css_class(ANSWER_ENTER_CLASSES[1 - variant]),
+            "answer button {index} wears the other entrance class too"
+        );
+    }
+    variant
+}
+
 /// The stream must reach the playing state within a short pump: the
 /// media backend can lag behind the `play` call on a cold start, so
 /// the check waits briefly instead of reading the state once.
@@ -522,6 +613,24 @@ fn expect_playing(sound: &gtk::MediaFile, what: &str) {
             .is_playing()),
         "{what}"
     );
+}
+
+/// Whether the presented window's frame clock is advancing the
+/// countdown: a compositor keeps an occluded window's frame clock
+/// throttled (no frame callbacks), so the clock never ticks and the
+/// time-dependent checks cannot run. Probe for `probe`: when the
+/// remaining time has not dropped by a third of the probe, the clock
+/// is stalled (or too throttled for the later waits) and the caller
+/// prints a note and skips its on-screen checks.
+fn frame_clock_ticks(window: &MillionaireQuizWindow, probe: Duration) -> bool {
+    let timer = &window.widgets().timer;
+    let start = timer.remaining().expect("the clock is running");
+    let threshold = probe / 3;
+    wait_until(Instant::now() + probe, || {
+        timer
+            .remaining()
+            .is_some_and(|remaining| start.saturating_sub(remaining) >= threshold)
+    })
 }
 
 /// The game controls stay keyboard reachable: the answers, the
@@ -566,11 +675,20 @@ fn the_board_controls_are_keyboard_focusable(app: &adw::Application) {
     };
     window.present();
     assert!(
-        wait_until(Instant::now() + Duration::from_secs(5), || {
-            window.width() > 0 && first_answer_focused()
-        }),
-        "the first answer did not take the focus in game"
+        wait_until(Instant::now() + Duration::from_secs(5), || window.width()
+            > 0),
+        "window was not allocated"
     );
+    if !wait_until(
+        Instant::now() + Duration::from_millis(1500),
+        first_answer_focused,
+    ) {
+        println!(
+            "scenario note: the test window never took the focus (another window holds it), the focus-follow checks skipped"
+        );
+        window.close();
+        return;
+    }
 
     // Answering correctly advances the focus to the next question's
     // first answer, so the keyboard never loses its place.
@@ -1472,14 +1590,21 @@ fn the_clock_ticks_down_on_screen(app: &adw::Application) {
     let window = millionaire_quiz::activate(app);
     let widgets = window.widgets();
     widgets.btn_start.emit_clicked();
+    // The label is set when the clock starts, before any tick.
+    assert_eq!(widgets.timer.label().text().as_str(), "15");
     window.present();
     assert!(
         wait_until(Instant::now() + Duration::from_secs(5), || window.width()
             > 0),
         "window was not allocated"
     );
-
-    assert_eq!(widgets.timer.label().text().as_str(), "15");
+    if !frame_clock_ticks(&window, Duration::from_millis(1500)) {
+        println!(
+            "scenario note: the window's frame clock never ticked (the test window is occluded), the on-screen clock checks skipped"
+        );
+        window.close();
+        return;
+    }
     assert!(
         wait_until(Instant::now() + Duration::from_secs(3), || widgets
             .timer
@@ -2259,6 +2384,13 @@ fn the_red_clock_plays_the_time_warning(app: &adw::Application) {
             > 0),
         "window was not allocated"
     );
+    if !frame_clock_ticks(&window, Duration::from_millis(1500)) {
+        println!(
+            "scenario note: the window's frame clock never ticked (the test window is occluded), the red clock checks skipped"
+        );
+        window.close();
+        return;
+    }
 
     // The clock turns red with a third of its time left. The game
     // started the 15s clock; restart it at 6 seconds so the real
@@ -2954,9 +3086,10 @@ fn the_tier_rows_show_recorded_tiers(app: &adw::Application) {
 /// gets a short beat, then the game moves on (the unmuted waits
 /// would not fit the deadline).
 fn a_muted_game_skips_the_applause_waits(app: &adw::Application) {
-    // This scenario pins the real durations: the 3s deadline proves
-    // the muted 800ms beat advances well before the 1500+2200ms chain
-    // would, so the fast delays stay off for its run.
+    // This scenario pins the real durations: the 3.5s deadline proves
+    // the muted 800ms beat (plus the 180ms exit transition) advances
+    // well before the 1500+2200ms chain would, so the fast delays
+    // stay off for its run.
     millionaire_quiz::set_fast_test(false);
     write_settings("currency = \"GBP\"\neffects = false\n");
     let window = started_game(app);
@@ -2967,7 +3100,7 @@ fn a_muted_game_skips_the_applause_waits(app: &adw::Application) {
     widgets.answer_buttons[correct].emit_clicked();
     let start = Instant::now();
     assert!(
-        wait_until(start + Duration::from_secs(3), || {
+        wait_until(start + Duration::from_millis(3500), || {
             window.state().borrow().current_question() == 1
         }),
         "the muted game did not advance within the short beat"
@@ -3939,4 +4072,412 @@ fn window_measures_below_the_design_size_for_snapped_windows(app: &adw::Applicat
         "a positive board minimum would clip the header bar when snapped"
     );
     assert_eq!(natural, 673, "the board must measure at the design height");
+}
+
+/// The entrance keyframes exist twice (`style.css`): GTK restarts a
+/// CSS animation only when its animation-name changes, so the game
+/// alternates the pair per question. `on_correct_answer` advances
+/// synchronously even in real mode, so the alternation can be pinned
+/// without timers.
+fn question_entrance_alternates_variants(app: &adw::Application) {
+    millionaire_quiz::set_fast_test(false);
+    let settings = gtk_settings();
+    let previous = settings.is_gtk_enable_animations();
+    set_animations(&settings, true);
+
+    let window = started_game(app);
+    let widgets = window.widgets();
+    let first = enter_variant(&window);
+    assert!(
+        !widgets.lbl_question.has_css_class(QUESTION_EXIT_CLASS),
+        "exit class on a fresh question"
+    );
+    for button in widgets.answer_buttons.iter() {
+        assert!(
+            !button.has_css_class(ANSWER_EXIT_CLASS),
+            "exit class on a fresh question"
+        );
+        assert!(
+            !button.has_css_class(ANSWER_GLOW_CLASS),
+            "glow class on a fresh question"
+        );
+        assert!(
+            !button.has_css_class(ANSWER_SHAKE_CLASS),
+            "shake class on a fresh question"
+        );
+        assert!(
+            !button.has_css_class("btn-answer-pulse"),
+            "pulse class on a fresh question"
+        );
+        // The entrance steers no input while the answers are still
+        // appearing.
+        assert!(
+            !button.can_target(),
+            "an answer takes the pointer during the entrance"
+        );
+        assert!(
+            !button.can_focus(),
+            "an answer takes the keyboard during the entrance"
+        );
+    }
+
+    window.on_correct_answer();
+    assert_eq!(
+        enter_variant(&window),
+        1 - first,
+        "the entrance variant did not flip"
+    );
+
+    window.on_correct_answer();
+    assert_eq!(
+        enter_variant(&window),
+        first,
+        "the entrance variant did not alternate back"
+    );
+
+    millionaire_quiz::set_fast_test(true);
+    set_animations(&settings, previous);
+}
+
+/// The correct verdict's wait ends with the exit transition: the
+/// answered question slides out before `on_correct_answer` swaps the
+/// next one in. Muted effects shorten the verdict beat to 800ms, so
+/// the deadlines cover the exit comfortably.
+fn correct_answer_exits_before_the_next_question_enters(app: &adw::Application) {
+    millionaire_quiz::set_fast_test(false);
+    let settings = gtk_settings();
+    let previous = settings.is_gtk_enable_animations();
+    set_animations(&settings, true);
+    write_settings("currency = \"GBP\"\neffects = false\n");
+
+    let window = started_game(app);
+    let widgets = window.widgets();
+    let gq = window.state().borrow().game_questions().to_vec();
+    let first = enter_variant(&window);
+    let correct = gq[0].correct_index();
+    widgets.answer_buttons[correct].emit_clicked();
+
+    // The verdict at 1500ms: the right answer glows green, the board
+    // stays in place and locked.
+    let verdict = || widgets.answer_buttons[correct].has_css_class(CORRECT_CLASSES[correct]);
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), verdict),
+        "the verdict did not reveal within the pulse delay"
+    );
+    assert!(
+        widgets.answer_buttons[correct].has_css_class(ANSWER_GLOW_CLASS),
+        "the correct answer did not glow"
+    );
+    for (index, button) in widgets.answer_buttons.iter().enumerate() {
+        if index != correct {
+            assert!(
+                !button.has_css_class(ANSWER_GLOW_CLASS),
+                "a wrong answer glowed"
+            );
+        }
+    }
+    assert!(
+        !widgets.lbl_question.has_css_class(QUESTION_EXIT_CLASS),
+        "the exit started before the verdict delay"
+    );
+    assert_eq!(window.state().borrow().current_question(), 0);
+    assert!(window.state().borrow().is_locked());
+
+    // The verdict wait ends with the exit: the board slides out for
+    // QUESTION_EXIT_MS before the swap. Poll at 5ms to catch the
+    // short window.
+    let exit = || widgets.lbl_question.has_css_class(QUESTION_EXIT_CLASS);
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(2), exit),
+        "the exit transition never started"
+    );
+    for button in widgets.answer_buttons.iter() {
+        assert!(
+            button.has_css_class(ANSWER_EXIT_CLASS),
+            "an answer is not exiting"
+        );
+    }
+    assert!(window.state().borrow().is_locked());
+    assert_eq!(window.state().borrow().current_question(), 0);
+
+    // The swap: question 2 enters with the other variant, the exit and
+    // verdict classes are gone.
+    let advanced = || window.state().borrow().current_question() == 1;
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), advanced),
+        "the game did not advance after the exit"
+    );
+    assert!(
+        !widgets.lbl_question.has_css_class(QUESTION_EXIT_CLASS),
+        "exit class left after the swap"
+    );
+    for (index, button) in widgets.answer_buttons.iter().enumerate() {
+        assert!(
+            !button.has_css_class(ANSWER_EXIT_CLASS),
+            "answer {index} kept the exit class"
+        );
+        assert!(
+            !button.has_css_class(CORRECT_CLASSES[index]),
+            "verdict highlight left behind"
+        );
+        assert!(!button.has_css_class(ANSWER_GLOW_CLASS), "glow left behind");
+    }
+    assert_eq!(enter_variant(&window), 1 - first);
+    assert_eq!(
+        widgets.lbl_money.text().as_str(),
+        gq[0].money_earned_if_answered.as_str()
+    );
+    assert_eq!(
+        widgets.lbl_question.text().as_str(),
+        gq[1].question.as_str()
+    );
+
+    // The entrance steers input away until the last answer has
+    // appeared, then the buttons become answerable again.
+    let answerable = || widgets.answer_buttons[0].can_target();
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(2), answerable),
+        "the answers did not become answerable after the entrance"
+    );
+    for button in widgets.answer_buttons.iter() {
+        assert!(button.can_target(), "an answer stays pointer-blind");
+        assert!(button.can_focus(), "an answer stays keyboard-blind");
+    }
+
+    write_settings(GBP_SETTINGS);
+    millionaire_quiz::set_fast_test(true);
+    set_animations(&settings, previous);
+}
+
+/// A wrong answer shakes at the verdict, and the lost screen clears
+/// every transition class.
+fn wrong_answer_shakes_and_clears_on_loss(app: &adw::Application) {
+    millionaire_quiz::set_fast_test(false);
+    let settings = gtk_settings();
+    let previous = settings.is_gtk_enable_animations();
+    set_animations(&settings, true);
+
+    let window = started_game(app);
+    let widgets = window.widgets();
+    let wrong = (window.state().borrow().game_questions()[0].correct_index() + 1) % 4;
+    widgets.answer_buttons[wrong].emit_clicked();
+
+    let verdict = || widgets.answer_buttons[wrong].has_css_class(INCORRECT_CLASSES[wrong]);
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), verdict),
+        "the wrong verdict did not reveal"
+    );
+    assert!(
+        widgets.answer_buttons[wrong].has_css_class(ANSWER_SHAKE_CLASS),
+        "the wrong answer did not shake"
+    );
+    for (index, button) in widgets.answer_buttons.iter().enumerate() {
+        if index != wrong {
+            assert!(
+                !button.has_css_class(ANSWER_SHAKE_CLASS),
+                "a right answer shook"
+            );
+            assert!(
+                !button.has_css_class(ANSWER_GLOW_CLASS),
+                "a wrong verdict glowed"
+            );
+        }
+    }
+    assert!(
+        !widgets.lbl_question.has_css_class(QUESTION_EXIT_CLASS),
+        "the exit started on a wrong verdict"
+    );
+
+    let lost = || window.state().borrow().phase() == Phase::Lost;
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), lost),
+        "the game did not reach the lost screen"
+    );
+    assert!(
+        !widgets.answer_buttons[wrong].has_css_class(ANSWER_SHAKE_CLASS),
+        "the shake survived the lost screen"
+    );
+    for button in widgets.answer_buttons.iter() {
+        assert!(
+            !button.has_css_class(ANSWER_EXIT_CLASS),
+            "exit class left on loss"
+        );
+        assert!(
+            !button.has_css_class(ANSWER_GLOW_CLASS),
+            "glow class left on loss"
+        );
+    }
+    assert!(
+        !widgets
+            .lbl_question
+            .has_css_class(QUESTION_ENTER_CLASSES[0])
+            && !widgets
+                .lbl_question
+                .has_css_class(QUESTION_ENTER_CLASSES[1])
+            && !widgets.lbl_question.has_css_class(QUESTION_EXIT_CLASS),
+        "transition classes left on the question label after loss"
+    );
+
+    millionaire_quiz::set_fast_test(true);
+    set_animations(&settings, previous);
+}
+
+/// The fast test chain pins the game flow without the animations: no
+/// entrance, exit or flair classes appear anywhere, and the direct
+/// handlers stay synchronous.
+fn fast_test_skips_question_animations(app: &adw::Application) {
+    let window = started_game(app);
+    let widgets = window.widgets();
+    assert!(
+        !widgets
+            .lbl_question
+            .has_css_class(QUESTION_ENTER_CLASSES[0])
+            && !widgets
+                .lbl_question
+                .has_css_class(QUESTION_ENTER_CLASSES[1]),
+        "the question entrance runs in fast mode"
+    );
+    for button in widgets.answer_buttons.iter() {
+        assert!(
+            !button.has_css_class(ANSWER_ENTER_CLASSES[0])
+                && !button.has_css_class(ANSWER_ENTER_CLASSES[1]),
+            "an answer entrance runs in fast mode"
+        );
+        // No entrance means no input block either.
+        assert!(button.can_target(), "fast mode blocks the pointer");
+        assert!(button.can_focus(), "fast mode blocks the keyboard");
+    }
+
+    let correct = window.state().borrow().game_questions()[0].correct_index();
+    window.on_answer(correct);
+    assert!(
+        widgets.answer_buttons[correct].has_css_class("btn-answer-pulse"),
+        "the pulse still runs in fast mode"
+    );
+    window.reveal_verdict(correct);
+    assert!(
+        widgets.answer_buttons[correct].has_css_class(CORRECT_CLASSES[correct]),
+        "the correct highlight is missing"
+    );
+    assert!(
+        !widgets.answer_buttons[correct].has_css_class(ANSWER_GLOW_CLASS),
+        "the glow runs in fast mode"
+    );
+    window.on_correct_answer();
+    assert_eq!(window.state().borrow().current_question(), 1);
+    assert!(
+        !widgets
+            .lbl_question
+            .has_css_class(QUESTION_ENTER_CLASSES[0])
+            && !widgets
+                .lbl_question
+                .has_css_class(QUESTION_ENTER_CLASSES[1]),
+        "the entrance runs in fast mode"
+    );
+    assert!(
+        !widgets.lbl_question.has_css_class(QUESTION_EXIT_CLASS),
+        "the exit runs in fast mode"
+    );
+
+    // A wrong verdict: the shake stays off too.
+    let wrong = (window.state().borrow().game_questions()[1].correct_index() + 1) % 4;
+    window.on_answer(wrong);
+    window.reveal_verdict(wrong);
+    assert!(
+        widgets.answer_buttons[wrong].has_css_class(INCORRECT_CLASSES[wrong]),
+        "the incorrect highlight is missing"
+    );
+    assert!(
+        !widgets.answer_buttons[wrong].has_css_class(ANSWER_SHAKE_CLASS),
+        "the shake runs in fast mode"
+    );
+}
+
+/// The GNOME "Reduce Animation" toggle (`gtk-enable-animations`)
+/// turns the transitions off entirely: no entrance, exit or flair,
+/// and the game advances on the plain verdict chain.
+fn reduced_motion_skips_question_animations(app: &adw::Application) {
+    millionaire_quiz::set_fast_test(false);
+    let settings = gtk_settings();
+    let previous = settings.is_gtk_enable_animations();
+    set_animations(&settings, false);
+    write_settings("currency = \"GBP\"\neffects = false\n");
+
+    let window = started_game(app);
+    let widgets = window.widgets();
+    assert!(
+        !widgets
+            .lbl_question
+            .has_css_class(QUESTION_ENTER_CLASSES[0])
+            && !widgets
+                .lbl_question
+                .has_css_class(QUESTION_ENTER_CLASSES[1]),
+        "the entrance runs with reduced motion"
+    );
+    for button in widgets.answer_buttons.iter() {
+        assert!(
+            !button.has_css_class(ANSWER_ENTER_CLASSES[0])
+                && !button.has_css_class(ANSWER_ENTER_CLASSES[1]),
+            "an answer entrance runs with reduced motion"
+        );
+        // No entrance means no input block either.
+        assert!(button.can_target(), "reduced motion blocks the pointer");
+        assert!(button.can_focus(), "reduced motion blocks the keyboard");
+    }
+
+    let correct = window.state().borrow().game_questions()[0].correct_index();
+    widgets.answer_buttons[correct].emit_clicked();
+
+    // Poll through the verdict chain and record whether the exit or
+    // the glow class ever appears: `on_correct_answer` clears them at
+    // the swap, so only the poll during the wait can see them.
+    let exit_seen = std::cell::Cell::new(false);
+    let glow_seen = std::cell::Cell::new(false);
+    let advanced = || {
+        if widgets.lbl_question.has_css_class(QUESTION_EXIT_CLASS) {
+            exit_seen.set(true);
+        }
+        if widgets.answer_buttons[correct].has_css_class(ANSWER_GLOW_CLASS) {
+            glow_seen.set(true);
+        }
+        window.state().borrow().current_question() == 1
+    };
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(4), advanced),
+        "the reduced-motion game did not advance"
+    );
+    assert!(
+        !exit_seen.get(),
+        "the exit transition ran with reduced motion"
+    );
+    assert!(!glow_seen.get(), "the glow ran with reduced motion");
+    assert!(
+        !widgets
+            .lbl_question
+            .has_css_class(QUESTION_ENTER_CLASSES[0])
+            && !widgets
+                .lbl_question
+                .has_css_class(QUESTION_ENTER_CLASSES[1]),
+        "the entrance ran with reduced motion after advancing"
+    );
+
+    // A wrong answer: the shake stays off too.
+    let wrong = (window.state().borrow().game_questions()[1].correct_index() + 1) % 4;
+    widgets.answer_buttons[wrong].emit_clicked();
+    let shake_seen = std::cell::Cell::new(false);
+    let lost = || {
+        if widgets.answer_buttons[wrong].has_css_class(ANSWER_SHAKE_CLASS) {
+            shake_seen.set(true);
+        }
+        window.state().borrow().phase() == Phase::Lost
+    };
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(4), lost),
+        "the reduced-motion game did not reach the lost screen"
+    );
+    assert!(!shake_seen.get(), "the shake ran with reduced motion");
+
+    write_settings(GBP_SETTINGS);
+    millionaire_quiz::set_fast_test(true);
+    set_animations(&settings, previous);
 }

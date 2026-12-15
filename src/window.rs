@@ -13,7 +13,11 @@ use std::cell::{Cell, RefCell};
 use crate::REPOSITORY_URL;
 
 pub use crate::board_layout::BoardLayout;
-pub use crate::game::{CORRECT_CLASSES, GameState, INCORRECT_CLASSES, Phase, time_limit};
+pub use crate::game::{
+    ANSWER_ENTER_CLASSES, ANSWER_EXIT_CLASS, ANSWER_GLOW_CLASS, ANSWER_SHAKE_CLASS,
+    CORRECT_CLASSES, GameState, INCORRECT_CLASSES, Phase, QUESTION_ENTER_CLASSES,
+    QUESTION_EXIT_CLASS, time_limit,
+};
 pub use crate::questions::answer_letter;
 pub use crate::settings::{Currency, Settings};
 pub(crate) use crate::widgets::settings_panel::SettingsPanel;
@@ -54,6 +58,11 @@ mod imp {
         /// The pending verdict timer (see `game.rs::after`), canceled
         /// when a game is abandoned or restarted.
         pub pending_timer: RefCell<Option<glib::SourceId>>,
+        /// The entrance animation pair the next question takes: flipped
+        /// on every entrance so the CSS animation-name changes and GTK
+        /// restarts the animation even when the classes are re-applied
+        /// within one style update (see game.rs).
+        pub enter_variant: Cell<bool>,
         /// The burger menu's Music toggle, created in `constructed()`.
         pub music_toggle: std::cell::OnceCell<gtk::gio::SimpleAction>,
         /// The burger menu's Effects toggle, created in `constructed()`.
@@ -620,6 +629,15 @@ impl MillionaireQuizWindow {
     #[doc(hidden)]
     pub fn pending_timer(&self) -> &RefCell<Option<glib::SourceId>> {
         &self.imp().pending_timer
+    }
+
+    /// The entrance animation pair index (0 or 1) the next question
+    /// takes, flipping the toggle for the one after. `pub(crate)`:
+    /// used by the game flow in `game.rs`, not part of the public API.
+    pub(crate) fn next_enter_variant(&self) -> usize {
+        let variant = if self.imp().enter_variant.get() { 1 } else { 0 };
+        self.imp().enter_variant.set(variant == 0);
+        variant
     }
 
     /// The burger menu's Music toggle action.
