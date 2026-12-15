@@ -330,10 +330,11 @@ cannot be saved still applies for the running game.
 
 ## Tests and checks
 
-Runs everything. The gameplay integration tests take ~20s because they
-wait out the game's real timers, and the responsive-layout tests present
-a real window (it briefly appears on screen; use `xvfb-run -a cargo test`
-for a headless run):
+Runs everything. The gameplay scenarios are split by area into six
+suites; together they take about half a minute because they wait out
+the game's real timers, and the responsive-layout tests present a real
+window (it briefly appears on screen; use `xvfb-run -a cargo test` for a
+headless run):
 
 `cargo test`
 
@@ -357,6 +358,8 @@ Run a single suite at a time (the gameplay scenarios are split by area):
 `cargo test --test gameplay_layout`
 
 `cargo test --test gameplay_animations`
+
+`cargo test --test styling`
 
 `cargo test --test questions`
 
