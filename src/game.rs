@@ -469,6 +469,14 @@ impl MillionaireQuizWindow {
     // pulse the button and reveal the verdict after 1500ms.
     #[doc(hidden)]
     pub fn on_answer(&self, index: usize) {
+        // The entrance stagger is still running: the answers' texts
+        // have not all appeared, so the game refuses to lock one yet
+        // (see `transitions.rs`). The focus sits on the first answer
+        // the whole time, so a keyboard Enter here is the same
+        // invisible answer a click would be.
+        if self.entrance_open() {
+            return;
+        }
         let mut state = self.state().borrow_mut();
         if state.is_locked() {
             return;

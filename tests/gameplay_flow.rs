@@ -1192,6 +1192,13 @@ fn answer_flow_runs_with_real_timers(app: &adw::Application) {
     let widgets = window.widgets();
     let gq = window.state().borrow().game_questions().to_vec();
 
+    // Wait the entrance out before clicking, like a real player: the
+    // game refuses to lock an answer while the stagger runs.
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(2), || !window
+            .entrance_open()),
+        "the entrance did not finish"
+    );
     // Click the correct answer for question 1.
     let correct = gq[0].correct_index();
     widgets.answer_buttons[correct].emit_clicked();
@@ -1232,6 +1239,13 @@ fn wrong_answer_flow_runs_with_real_timers(app: &adw::Application) {
     let window = started_game(app);
     let widgets = window.widgets();
 
+    // Wait the entrance out before clicking, like a real player: the
+    // game refuses to lock an answer while the stagger runs.
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(2), || !window
+            .entrance_open()),
+        "the entrance did not finish"
+    );
     // Click a wrong answer for question 1; the game must reach the lost
     // screen on its own (the verdict chain runs on real timers).
     let gq = window.state().borrow().game_questions().to_vec();

@@ -422,6 +422,13 @@ fn a_muted_game_skips_the_applause_waits(app: &adw::Application) {
     assert!(widgets.effects_muted(), "the effects must start muted");
 
     let correct = window.state().borrow().game_questions()[0].correct_index();
+    // Wait the entrance out before clicking, like a real player: the
+    // game refuses to lock an answer while the stagger runs.
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(2), || !window
+            .entrance_open()),
+        "the entrance did not finish"
+    );
     widgets.answer_buttons[correct].emit_clicked();
     let start = Instant::now();
     assert!(

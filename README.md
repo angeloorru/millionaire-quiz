@@ -121,14 +121,14 @@ redistributes and scales (text included) with the window, up to full
 screen.
 
 A burger menu (top right) offers How to Play, Statistics, Settings,
-Project repository and About. How to Play shows the rules without
+Project repository, About and Quit. How to Play shows the rules without
 ending a running game: Continue returns to it exactly where it was
 left. The Settings panel carries three switches: the start screen's
 music, the in-game music and the click/lifeline sounds (effects); the
 button clicks (Start, Play Again, currency, Import questions) follow
 the effects switch. Each choice is saved on change and restored at the
 next launch, so a muted start stays quiet from the first moment.
-Quitting is Ctrl+Q or closing the window.
+Quitting is Ctrl+Q, the burger menu's Quit or closing the window.
 
 Everything is reachable with the keyboard: Tab and the arrow keys move
 between the controls, and Space or Enter activates them. A new question

@@ -671,8 +671,7 @@ impl Widgets {
     }
 
     /// The Help menu model: the entries activate app and window actions
-    /// (see `lib.rs` and `window.rs`). No Quit entry: the HIG keeps
-    /// quitting to Ctrl+Q and closing the window.
+    /// (see `lib.rs` and `window.rs`).
     fn main_menu() -> gtk::gio::Menu {
         let menu = gtk::gio::Menu::new();
         menu.append(Some("How to Play"), Some("win.how-to-play"));
@@ -682,6 +681,9 @@ impl Widgets {
         menu.append(Some("Settings"), Some("win.settings"));
         menu.append(Some("Project repository"), Some("win.project-repository"));
         menu.append(Some("About Millionaire Quiz"), Some("app.about"));
+        // The standard quit action, like Ctrl+Q and closing the
+        // window.
+        menu.append(Some("Quit"), Some("app.quit"));
         menu
     }
 

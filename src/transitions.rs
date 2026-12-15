@@ -61,22 +61,17 @@ impl MillionaireQuizWindow {
             .lbl_question
             .add_css_class(QUESTION_ENTER_CLASSES[variant]);
         // The answers are invisible until their stagger slot comes:
-        // hold them unanswerable for the entrance, so a click or
-        // an Enter on the focused first answer cannot lock an
-        // answer whose text has not appeared yet. Only the input
-        // steering flags change: unlike sensitivity, `can-target`
-        // and `can-focus` carry no theme styling, so the entrance
-        // looks exactly the same.
+        // the game refuses to lock one while the entrance runs (see
+        // `on_answer`), and the pointer cannot hit them either. Only
+        // the `can-target` steering flag changes: unlike sensitivity,
+        // it carries no theme styling, so the entrance looks exactly
+        // the same. The focus stays where `show_current_question`
+        // put it, on the first answer.
         for button in &widgets.answer_buttons {
             button.set_can_target(false);
-            button.set_can_focus(false);
             button.add_css_class(ANSWER_ENTER_CLASSES[variant]);
         }
-        // Drop the focus left on the previous question's answer:
-        // GTK would otherwise move it off the now-unfocusable
-        // button onto a lifeline or Walk Away, which Enter could
-        // trigger mid-entrance.
-        widgets.board.set_focus_child(None::<&gtk::Widget>);
+        self.set_entrance_open(true);
         // The finish runs on its own clock, deliberately outside the
         // verdict-chain slot: the entrance is a view concern, and the
         // verdict chain keeps its single-slot invariant. The weak
@@ -88,9 +83,9 @@ impl MillionaireQuizWindow {
     }
 
     /// The entrance stagger is over: the answers become answerable and
-    /// the first one takes focus. A no-op when the board has moved on
-    /// (a stale source from an abandoned question) or the game is no
-    /// longer playing.
+    /// the pointer reaches them again. A no-op when the board has
+    /// moved on (a stale source from an abandoned question) or the
+    /// game is no longer playing.
     fn finish_entrance(&self, question: usize) {
         let state = self.state().borrow();
         if state.current_question() != question || state.phase() != Phase::Playing {
@@ -100,9 +95,15 @@ impl MillionaireQuizWindow {
         let widgets = self.widgets();
         for button in &widgets.answer_buttons {
             button.set_can_target(true);
-            button.set_can_focus(true);
         }
-        let _ = widgets.answer_buttons[0].grab_focus();
+        self.set_entrance_open(false);
+        // The first answer takes focus only when nothing else holds
+        // it: the focus normally sits there from the moment the
+        // question appeared, so this covers the case where the grab
+        // failed while the board was hidden.
+        if self.root().and_then(|root| root.focus()).is_none() {
+            let _ = widgets.answer_buttons[0].grab_focus();
+        }
     }
 
     /// Clear the question transition classes: entrance, exit and

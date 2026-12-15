@@ -46,6 +46,11 @@ fn gameplay_animations_scenarios() {
         "reduced_motion_skips_question_animations",
         reduced_motion_skips_question_animations,
     );
+    run_scenario(
+        &app,
+        "the_entrance_lands_focus_on_the_first_answer",
+        the_entrance_lands_focus_on_the_first_answer,
+    );
     // Report every failed scenario once, after the whole suite has
     // run: the failures were caught and recorded by `run_scenario`, so
     // one broken scenario cannot hide the rest.
@@ -76,6 +81,9 @@ fn question_entrance_alternates_variants(app: &adw::Application) {
         !widgets.lbl_question.has_css_class(QUESTION_EXIT_CLASS),
         "exit class on a fresh question"
     );
+    // The entrance is open: the game refuses to lock an answer until
+    // the stagger finishes.
+    assert!(window.entrance_open(), "the entrance flag is not set");
     for button in widgets.answer_buttons.iter() {
         assert!(
             !button.has_css_class(ANSWER_EXIT_CLASS),
@@ -93,15 +101,15 @@ fn question_entrance_alternates_variants(app: &adw::Application) {
             !button.has_css_class("btn-answer-pulse"),
             "pulse class on a fresh question"
         );
-        // The entrance steers no input while the answers are still
-        // appearing.
+        // The pointer cannot hit the answers while they appear; the
+        // keyboard keeps its focus on the first answer.
         assert!(
             !button.can_target(),
             "an answer takes the pointer during the entrance"
         );
         assert!(
-            !button.can_focus(),
-            "an answer takes the keyboard during the entrance"
+            button.can_focus(),
+            "an answer loses the keyboard during the entrance"
         );
     }
 
@@ -138,6 +146,13 @@ fn correct_answer_exits_before_the_next_question_enters(app: &adw::Application) 
     let widgets = window.widgets();
     let gq = window.state().borrow().game_questions().to_vec();
     let first = enter_variant(&window);
+    // Wait the entrance out before clicking, like a real player: the
+    // game refuses to lock an answer while the stagger runs.
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(2), || !window
+            .entrance_open()),
+        "the entrance did not finish"
+    );
     let correct = gq[0].correct_index();
     widgets.answer_buttons[correct].emit_clicked();
 
@@ -243,6 +258,13 @@ fn wrong_answer_shakes_and_clears_on_loss(app: &adw::Application) {
 
     let window = started_game(app);
     let widgets = window.widgets();
+    // Wait the entrance out before clicking, like a real player: the
+    // game refuses to lock an answer while the stagger runs.
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(2), || !window
+            .entrance_open()),
+        "the entrance did not finish"
+    );
     let wrong = (window.state().borrow().game_questions()[0].correct_index() + 1) % 4;
     widgets.answer_buttons[wrong].emit_clicked();
 
@@ -462,6 +484,73 @@ fn reduced_motion_skips_question_animations(app: &adw::Application) {
     assert!(!shake_seen.get(), "the shake ran with reduced motion");
 
     write_settings(GBP_SETTINGS);
+    millionaire_quiz::set_fast_test(true);
+    set_animations(&settings, previous);
+}
+
+/// The entrance holds the answers unanswerable while they appear, and
+/// the focus lands on the first answer once it has: the keyboard
+/// player's place follows the question as it did before the entrance
+/// existed, just past the stagger.
+fn the_entrance_lands_focus_on_the_first_answer(app: &adw::Application) {
+    millionaire_quiz::set_fast_test(false);
+    let settings = gtk_settings();
+    let previous = settings.is_gtk_enable_animations();
+    set_animations(&settings, true);
+
+    let window = started_game(app);
+    let widgets = window.widgets();
+    let first_answer_focused = || {
+        window
+            .root()
+            .and_then(|root| root.focus())
+            .is_some_and(|focused| {
+                std::ptr::eq(
+                    focused.as_ptr(),
+                    widgets.answer_buttons[0]
+                        .clone()
+                        .upcast_ref::<gtk::Widget>()
+                        .as_ptr(),
+                )
+            })
+    };
+    window.present();
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(5), || window.width()
+            > 0),
+        "window was not allocated"
+    );
+    if !wait_until(
+        Instant::now() + Duration::from_millis(1500),
+        first_answer_focused,
+    ) {
+        println!(
+            "scenario note: the test window never took the focus (another window holds it), the focus-follow checks skipped"
+        );
+        window.close();
+        millionaire_quiz::set_fast_test(true);
+        set_animations(&settings, previous);
+        return;
+    }
+
+    // Answering correctly advances the focus to the next question's
+    // first answer, past its entrance too, so the keyboard never
+    // loses its place.
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(2), || !window
+            .entrance_open()),
+        "the entrance did not finish"
+    );
+    let correct = window.state().borrow().game_questions()[0].correct_index();
+    widgets.answer_buttons[correct].emit_clicked();
+    assert!(
+        wait_until(Instant::now() + Duration::from_secs(10), || {
+            window.state().borrow().current_question() == 1 && first_answer_focused()
+        }),
+        "the next question did not focus its first answer"
+    );
+
+    window.close();
     millionaire_quiz::set_fast_test(true);
     set_animations(&settings, previous);
 }

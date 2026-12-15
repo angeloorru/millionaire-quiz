@@ -64,6 +64,12 @@ mod imp {
         /// restarts the animation even when the classes are re-applied
         /// within one style update (see game.rs).
         pub enter_variant: Cell<bool>,
+        /// Whether the current question's entrance stagger is still
+        /// running: answers lock only once it ends (see
+        /// `transitions.rs`), so a click or an Enter on the focused
+        /// first answer cannot lock an answer whose text has not
+        /// appeared yet.
+        pub entrance_open: Cell<bool>,
         /// The burger menu's Music toggle, created in `constructed()`.
         pub music_toggle: std::cell::OnceCell<gtk::gio::SimpleAction>,
         /// The burger menu's Effects toggle, created in `constructed()`.
@@ -638,6 +644,21 @@ impl MillionaireQuizWindow {
         let variant = if self.imp().enter_variant.get() { 1 } else { 0 };
         self.imp().enter_variant.set(variant == 0);
         variant
+    }
+
+    /// Whether the current question's entrance stagger is still
+    /// running: answers lock only once it ends. Public (doc-hidden)
+    /// for the tests, which wait out the entrance before clicking.
+    #[doc(hidden)]
+    pub fn entrance_open(&self) -> bool {
+        self.imp().entrance_open.get()
+    }
+
+    /// Set the entrance stagger state (see `entrance_open`).
+    /// `pub(crate)`: driven by `transitions.rs`, not part of the
+    /// public API.
+    pub(crate) fn set_entrance_open(&self, open: bool) {
+        self.imp().entrance_open.set(open);
     }
 
     /// The burger menu's Music toggle action.
