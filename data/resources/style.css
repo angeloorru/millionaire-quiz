@@ -296,6 +296,223 @@ window {
     }
 }
 
+/* Question transitions: a new question slides and fades in, its
+   answers follow one by one (the stagger is the animation-delay on
+   each answer), the answered question slides out before the next one,
+   and the verdict glows on the right answer and shakes the wrong one.
+
+   GTK restarts an animation only when the animation-name changes (a
+   same-named animation from the previous style is reused with its
+   original start time), and the game replaces a question within one
+   main-loop iteration, so the entrance keyframes come in two names
+   and the game alternates them per question. The classes are
+   mutually exclusive: the flow clears one transition's classes
+   before applying the next. */
+.question-enter-1 {
+    animation-name: question-enter-1;
+}
+
+.question-enter-2 {
+    animation-name: question-enter-2;
+}
+
+.question-enter-1,
+.question-enter-2 {
+    animation-duration: 0.26s;
+    animation-timing-function: ease-out;
+    animation-fill-mode: backwards;
+}
+
+@keyframes question-enter-1 {
+    0% {
+        opacity: 0;
+        transform: translateY(-16px);
+    }
+
+    100% {
+        opacity: 1;
+        transform: translateY(0px);
+    }
+}
+
+@keyframes question-enter-2 {
+    0% {
+        opacity: 0;
+        transform: translateY(-16px);
+    }
+
+    100% {
+        opacity: 1;
+        transform: translateY(0px);
+    }
+}
+
+.btn-answer-enter-1 {
+    animation-name: answer-enter-1;
+}
+
+.btn-answer-enter-2 {
+    animation-name: answer-enter-2;
+}
+
+.btn-answer-enter-1,
+.btn-answer-enter-2 {
+    animation-duration: 0.26s;
+    animation-timing-function: ease-out;
+    animation-fill-mode: backwards;
+}
+
+/* The stagger: A leads (the question has a head start), then B, C
+   and D follow a beat apart; the backwards fill keeps an answer
+   invisible until its slot comes. */
+.btn-answer-enter-1.btn-answer-a,
+.btn-answer-enter-2.btn-answer-a {
+    animation-delay: 0.12s;
+}
+
+.btn-answer-enter-1.btn-answer-b,
+.btn-answer-enter-2.btn-answer-b {
+    animation-delay: 0.20s;
+}
+
+.btn-answer-enter-1.btn-answer-c,
+.btn-answer-enter-2.btn-answer-c {
+    animation-delay: 0.28s;
+}
+
+.btn-answer-enter-1.btn-answer-d,
+.btn-answer-enter-2.btn-answer-d {
+    animation-delay: 0.36s;
+}
+
+@keyframes answer-enter-1 {
+    0% {
+        opacity: 0;
+        transform: translateY(14px) scale(0.97);
+    }
+
+    100% {
+        opacity: 1;
+        transform: translateY(0px) scale(1);
+    }
+}
+
+@keyframes answer-enter-2 {
+    0% {
+        opacity: 0;
+        transform: translateY(14px) scale(0.97);
+    }
+
+    100% {
+        opacity: 1;
+        transform: translateY(0px) scale(1);
+    }
+}
+
+/* Exit: the question leaves upward, the answers downward; the
+   forwards fill holds them invisible until the swap. */
+.question-exit {
+    animation-name: question-exit;
+    animation-duration: 0.15s;
+    animation-timing-function: ease-in;
+    animation-fill-mode: forwards;
+}
+
+@keyframes question-exit {
+    0% {
+        opacity: 1;
+        transform: translateY(0px);
+    }
+
+    100% {
+        opacity: 0;
+        transform: translateY(-14px);
+    }
+}
+
+.btn-answer-exit {
+    animation-name: answer-exit;
+    animation-duration: 0.15s;
+    animation-timing-function: ease-in;
+    animation-fill-mode: forwards;
+}
+
+@keyframes answer-exit {
+    0% {
+        opacity: 1;
+        transform: translateY(0px);
+    }
+
+    100% {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+}
+
+/* Verdict flair: the right answer pops and glows green, the wrong
+   one shakes. Both end on the natural state. */
+.btn-answer-glow {
+    animation-name: answer-glow;
+    animation-duration: 0.55s;
+    animation-timing-function: ease-out;
+}
+
+@keyframes answer-glow {
+    0% {
+        transform: scale(1);
+        filter: brightness(1);
+        box-shadow: 0 0 0 0 rgba(143, 214, 148, 0);
+    }
+
+    35% {
+        transform: scale(1.06);
+        filter: brightness(1.35);
+        box-shadow: 0 0 20px 4px rgba(143, 214, 148, 0.85);
+    }
+
+    100% {
+        transform: scale(1);
+        filter: brightness(1);
+        box-shadow: 0 0 0 0 rgba(143, 214, 148, 0);
+    }
+}
+
+.btn-answer-shake {
+    animation-name: answer-shake;
+    animation-duration: 0.4s;
+    animation-timing-function: ease-in-out;
+}
+
+@keyframes answer-shake {
+    0% {
+        transform: translateX(0px);
+    }
+
+    15% {
+        transform: translateX(-12px);
+    }
+
+    30% {
+        transform: translateX(10px);
+    }
+
+    45% {
+        transform: translateX(-8px);
+    }
+
+    60% {
+        transform: translateX(6px);
+    }
+
+    75% {
+        transform: translateX(-3px);
+    }
+
+    100% {
+        transform: translateX(0px);
+    }
+}
+
 /* The welcome screen's currency selector: three small pills; the
    active currency is highlighted in gold. Sizes scale with the
    window via the provider in `widgets.rs`. */

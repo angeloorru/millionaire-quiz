@@ -22,6 +22,26 @@ pub const INCORRECT_CLASSES: [&str; 4] = [
     "btn-answer-d-incorrect",
 ];
 
+/// The entrance animation classes for the question and the answers.
+/// Each has two variants with identical keyframes in `style.css`: the
+/// flow alternates them per question, because GTK only restarts a CSS
+/// animation when its animation-name changes (a same-named animation
+/// from the previous style is reused with its old start time, and the
+/// next question is applied in the same main-loop iteration as the
+/// reset). Keep in sync with `style.css`.
+pub const QUESTION_ENTER_CLASSES: [&str; 2] = ["question-enter-1", "question-enter-2"];
+pub const ANSWER_ENTER_CLASSES: [&str; 2] = ["btn-answer-enter-1", "btn-answer-enter-2"];
+pub const QUESTION_EXIT_CLASS: &str = "question-exit";
+pub const ANSWER_EXIT_CLASS: &str = "btn-answer-exit";
+pub const ANSWER_GLOW_CLASS: &str = "btn-answer-glow";
+pub const ANSWER_SHAKE_CLASS: &str = "btn-answer-shake";
+
+/// How long the exit transition runs before `on_correct_answer` swaps
+/// the next question in: a little past the 0.15s exit animation in
+/// `style.css`, so the slide has finished (its forwards fill holding
+/// the board invisible) before the texts change.
+const QUESTION_EXIT_MS: u64 = 180;
+
 /// Which screen the game shows: the phase drives the visible stack page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Phase {
@@ -245,6 +265,10 @@ impl MillionaireQuizWindow {
         // so no timer is pending there and the cancel is a no-op.
         if phase != Phase::Playing {
             self.cancel_pending_timer();
+            // A pending exit dies with its timer: take the transition
+            // classes off the board so nothing stale (an invisible
+            // question) is left behind.
+            self.clear_transition_classes();
         }
         self.state().borrow_mut().set_phase(phase);
         // The burger menu's Music and Effects entries work on the
@@ -316,6 +340,17 @@ impl MillionaireQuizWindow {
 
     fn answer_button(&self, letter: char) -> &gtk::Button {
         &self.widgets().answer_buttons[answer_index(letter)]
+    }
+
+    /// Whether the question transitions (entrance, exit, verdict flair)
+    /// run: off in the fast test chain (which pins the game flow without
+    /// them) and when the desktop asks for no animations.
+    /// `gtk-enable-animations` is what the GNOME "Reduce Animation"
+    /// toggle turns off. Read at each transition, so changing the setting
+    /// applies to the next question.
+    fn animations_enabled() -> bool {
+        !crate::fast_test()
+            && gtk::Settings::default().is_some_and(|settings| settings.is_gtk_enable_animations())
     }
 
     /// Run `action` on the window after `ms` milliseconds. The source
@@ -458,6 +493,22 @@ impl MillionaireQuizWindow {
         // board is still hidden: `start_game` runs this before the
         // page switch, which `set_phase` covers instead.
         widgets.answer_buttons[0].grab_focus();
+
+        // The entrance: the question then the answers slide and fade
+        // in, staggered by the CSS delay on each btn-answer-a..d. The
+        // clock above has already started; the entrance is short
+        // enough not to matter. The variant alternates per entrance
+        // so the animation restarts even when GTK sees no style change
+        // between questions.
+        if Self::animations_enabled() {
+            let variant = self.next_enter_variant();
+            widgets
+                .lbl_question
+                .add_css_class(QUESTION_ENTER_CLASSES[variant]);
+            for button in &widgets.answer_buttons {
+                button.add_css_class(ANSWER_ENTER_CLASSES[variant]);
+            }
+        }
     }
 
     /// Clear the highlight classes and restore hidden widgets, readying
@@ -466,6 +517,7 @@ impl MillionaireQuizWindow {
     /// nothing will run the verdict that removes it.
     fn reset_view(&self) {
         let widgets = self.widgets();
+        self.clear_transition_classes();
         for (index, button) in widgets.answer_buttons.iter().enumerate() {
             button.remove_css_class(CORRECT_CLASSES[index]);
             button.remove_css_class(INCORRECT_CLASSES[index]);
@@ -474,6 +526,30 @@ impl MillionaireQuizWindow {
         widgets.lbl_lifeline_answer.set_visible(false);
         for button in &widgets.answer_buttons {
             button.set_visible(true);
+        }
+    }
+
+    /// Clear the question transition classes: entrance, exit and
+    /// verdict flair on the question label and the answer buttons.
+    /// The classes are mutually exclusive by construction (cleared
+    /// before the next phase is applied), so each widget never wears
+    /// two animation classes at once.
+    fn clear_transition_classes(&self) {
+        let widgets = self.widgets();
+        widgets.lbl_question.remove_css_class(QUESTION_EXIT_CLASS);
+        for class in QUESTION_ENTER_CLASSES {
+            widgets.lbl_question.remove_css_class(class);
+        }
+        for button in &widgets.answer_buttons {
+            for class in [
+                ANSWER_ENTER_CLASSES[0],
+                ANSWER_ENTER_CLASSES[1],
+                ANSWER_EXIT_CLASS,
+                ANSWER_GLOW_CLASS,
+                ANSWER_SHAKE_CLASS,
+            ] {
+                button.remove_css_class(class);
+            }
         }
     }
 
@@ -502,6 +578,10 @@ impl MillionaireQuizWindow {
         let widgets = self.widgets();
         // The clock stops the moment an answer is locked in.
         widgets.timer.stop();
+        // The click ends the entrance: the remaining answers appear at
+        // once and the pulse replaces the entrance as the clicked
+        // button's animation (also drops any stale transition class).
+        self.clear_transition_classes();
         widgets.answer_buttons[index].add_css_class("btn-answer-pulse");
         widgets.answer_sound.play();
         // The applause fires the moment the verdict turns green:
@@ -550,6 +630,9 @@ impl MillionaireQuizWindow {
 
         if is_correct {
             button.add_css_class(CORRECT_CLASSES[index]);
+            if Self::animations_enabled() {
+                button.add_css_class(ANSWER_GLOW_CLASS);
+            }
             // The crowd cheer covers the final correct answer, so the
             // applause only plays mid-ladder. A cleared safe haven
             // earns the full four-second applause; anything else the
@@ -573,9 +656,12 @@ impl MillionaireQuizWindow {
                 widgets.well_done_sound.play();
                 short_delay
             };
-            self.after(delay, MillionaireQuizWindow::on_correct_answer);
+            self.after(delay, MillionaireQuizWindow::after_correct_verdict);
         } else {
             button.add_css_class(INCORRECT_CLASSES[index]);
+            if Self::animations_enabled() {
+                button.add_css_class(ANSWER_SHAKE_CLASS);
+            }
             widgets.wrong_answer_sound.play();
             self.after(1000, MillionaireQuizWindow::on_wrong_answer);
         }
@@ -611,6 +697,29 @@ impl MillionaireQuizWindow {
 
         self.reset_view();
         self.show_current_question();
+    }
+
+    /// The correct verdict's wait is over: slide the answered question
+    /// out, then swap the next one in through `on_correct_answer`.
+    /// The last question wins straight away (the win screen has its
+    /// own celebration), and with animations off there is no exit to
+    /// wait for. The exit's `after` is scheduled from inside the fired
+    /// callback: `after` has already taken the old source id, so the
+    /// single pending-timer slot stays consistent, and a phase change
+    /// during the exit cancels it (see `set_phase`).
+    fn after_correct_verdict(&self) {
+        let non_last = !self.state().borrow().is_last_question();
+        if non_last && Self::animations_enabled() {
+            let widgets = self.widgets();
+            self.clear_transition_classes();
+            widgets.lbl_question.add_css_class(QUESTION_EXIT_CLASS);
+            for button in &widgets.answer_buttons {
+                button.add_css_class(ANSWER_EXIT_CLASS);
+            }
+            self.after(QUESTION_EXIT_MS, MillionaireQuizWindow::on_correct_answer);
+            return;
+        }
+        self.on_correct_answer();
     }
 
     /// The shared tail of a loss: clear the board, show the lost
