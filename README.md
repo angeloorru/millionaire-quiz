@@ -95,21 +95,24 @@ multiple-choice questions, with three lifelines to fall back on and
 the option to walk away with your winnings at any time. Written in
 **Rust** with **gtk-rs** and **libadwaita**.
 
-The game ships with 90 questions, fifteen per game, drawn through a
-no-repeat cycle: six full games before a question can repeat. Three
-lifelines: 50/50, phone a friend and ask the audience. Questions are
-timed: 15 seconds each for the first five, 30 for the next five, and
-the final five are untimed. Using a lifeline restarts the clock, and
-running out of time counts as a wrong answer. The prize ladder runs
-from £100 to £1,000,000, with safe havens at £1,000 and £32,000: a
-wrong answer ends the game and pays the highest haven you cleared (£0
-before the first one). You can also walk away before answering and
-keep the prize of your last correct answer. Prizes are shown in the
-currency picked on the welcome screen (£, € or $; `$` until you pick
-one). See [Currency](#currency). Load your own questions on any
-topic, stored privately and offline, or turn the game into a study
-tool: revise for an exam, practice a language, or drill a school
-topic. See [Custom questions](#custom-questions).
+The game ships with 156 questions: 90 easy, 24 medium, 24 hard and 18
+genius. Each game plays fifteen of them through a no-repeat cycle: six
+full games before a question can repeat. Difficulty climbs with the
+ladder: questions 1-4 are easy, 5-8 medium, 9-12 hard and 13-15
+genius, shuffled within each band. Three lifelines: 50/50, phone a
+friend and ask the audience. Questions are timed: 15 seconds each for
+the first five, 30 for the next five, and the final five are untimed.
+Using a lifeline restarts the clock, and running out of time counts as
+a wrong answer. The prize ladder runs from £100 to £1,000,000, with
+safe havens at £1,000 and £32,000: a wrong answer ends the game and
+pays the highest haven you cleared (£0 before the first one). You can
+also walk away before answering and keep the prize of your last
+correct answer. Prizes are shown in the currency picked on the welcome
+screen (£, € or $; `$` until you pick one). See
+[Currency](#currency). Load your own questions on any topic, stored
+privately and offline, or turn the game into a study tool: revise for
+an exam, practice a language, or drill a school topic. See
+[Custom questions](#custom-questions).
 
 The game sports a dark navy "game show" look drawn entirely in GTK CSS:
 glossy answer bars with hexagon letter badges, a gold prize ladder on the
@@ -184,7 +187,7 @@ invalid file never touches your existing one and the game lists what
 is wrong (two errors at a time, plus how many more). The button is
 disabled while a game runs.
 
-The bundled 90-question bank is also attached to every GitHub release
+The bundled 156-question bank is also attached to every GitHub release
 as `questions.toml`, for those who want the file to edit or reuse.
 
 You can also place the file directly, which is what the button does
@@ -205,6 +208,7 @@ into the binary and only used when no user file exists.
 question = "Which of these colours is a ripe banana most likely to be?"
 answers = ["Yellow", "Blue", "Purple", "Orange"]
 correct_answer = "A"
+level = "easy"
 lifeline_fifty_fifty_hide = ["B", "C"]
 lifeline_call_answer = "I've never seen a blue or purple banana, so I'd say yellow."
 lifeline_audience_answer = "The audience has voted: A: 96% B: 1% C: 1% D: 2%"
@@ -213,6 +217,7 @@ lifeline_audience_answer = "The audience has voted: A: 96% B: 1% C: 1% D: 2%"
 question = "How many legs does a spider have?"
 answers = ["Six", "Eight", "Ten", "Twelve"]
 correct_answer = "B"
+level = "easy"
 lifeline_fifty_fifty_hide = ["A", "C"]
 lifeline_call_answer = "I've never counted them myself, but eight sounds about right."
 lifeline_audience_answer = "The audience has voted: A: 3% B: 94% C: 2% D: 1%"
@@ -235,6 +240,15 @@ Add one `[[questions]]` block per question, like above. The rules:
   £1,000,000, with safe havens at questions 5 and 10
 - `milestone = true` is ignored: the havens are the ladder's fixed
   positions (questions 5 and 10 of a full game)
+- `level` is optional, one of `easy`, `medium`, `hard` or `genius`
+  (lowercase, exactly). Without a level, a question is unlevelled:
+  a file with no `level` anywhere plays exactly as before, with a
+  uniform draw and cycle. A file where any question carries a level
+  plays the difficulty ladder: questions 1-4 come from the easy
+  questions, 5-8 from the medium, 9-12 from the hard and 13-15 from
+  the genius, each band shuffled. When a band runs out of its own
+  questions, unlevelled questions fill the gap, then the band repeats
+  itself. Any other value is rejected with a `question N:` error
 - the lifeline texts are at most 120 characters; they are plain
   strings. The game wraps them itself, so no line breaks are needed
 - `lifeline_audience_answer` writes a header plus four numbered
@@ -250,30 +264,36 @@ button warns when the file's scripts are not covered.
 
 A game plays up to 15 questions, drawn through a no-repeat cycle: a
 question plays again only after most of the bank has been seen, so
-with the full bank six consecutive games. Play Again keeps the cycle,
-so questions stay unique across games. The cycle is saved to
-`play-history.toml` in the data directory, so it also survives
-quitting and restarting the game; importing a new file starts a fresh
-cycle. The money ladder is the game's constant: question 1 is worth
-£100, question 15 £1,000,000, with safe havens at questions 5 and 10.
-Files with fewer questions play in full, worth the ladder's bottom
-rungs (a two-question file plays for £100 then £200, for example). A
-file that is missing or invalid is ignored with a warning, and the
-game falls back to the built-in questions. The game always starts, it
-just plays the built-in set instead. The warning is printed to the
-console the game was launched from (invisible when launched from a
-desktop entry; check the How to Play entry in the burger menu for the
-rules the game applies).
+with the full 156-question bank six consecutive games are disjoint.
+Play Again keeps the cycle, so questions stay unique across games.
+Each difficulty band keeps its own cycle: when a band's questions run
+out, it starts a new cycle on its own while the others carry on. The
+cycle is saved to `play-history.toml` in the data directory, so it
+also survives quitting and restarting the game; importing a new file
+starts a fresh cycle. The money ladder is the game's constant:
+question 1 is worth £100, question 15 £1,000,000, with safe havens at
+questions 5 and 10. Files with fewer questions play in full, worth the
+ladder's bottom rungs (a two-question file plays for £100 then £200,
+for example); a levelled small file plays in difficulty order, easy
+first. A file that is missing or invalid is ignored with a warning,
+and the game falls back to the built-in questions. The game always
+starts, it just plays the built-in set instead. The warning is printed
+to the console the game was launched from (invisible when launched
+from a desktop entry; check the How to Play entry in the burger menu
+for the rules the game applies).
 
 ## Statistics
 
 The burger menu's Statistics entry opens your record: games played,
 win rate, current and best streaks, the best ladder position reached,
 correct answers, and how often each lifeline was used. A game that
-ends by timeout or walk-away still counts as played. The numbers are
-saved next to the play history, so they survive restarts, and Clear
-resets them after a confirmation. Opening the page mid-game suspends
-the running game like How to Play: Continue returns to it.
+ends by timeout or walk-away still counts as played. Answers on
+levelled questions also feed a "By difficulty" breakdown: the correct
+and total count per tier (easy, medium, hard, genius); unlevelled
+questions and timeouts add no tier entry. The numbers are saved next
+to the play history, so they survive restarts, and Clear resets them
+after a confirmation. Opening the page mid-game suspends the running
+game like How to Play: Continue returns to it.
 
 ## Currency
 

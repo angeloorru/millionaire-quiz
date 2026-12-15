@@ -4,10 +4,10 @@ mod common;
 
 use common::temp_file;
 use millionaire_quiz::questions::{
-    GAME_QUESTION_COUNT, LADDER_PRIZES, MILESTONE_POSITIONS, Question, assign_ladder,
-    collect_questions_errors, draw_game_questions, embedded_questions, format_audience_answer,
-    install_user_questions_at, load_play_history_from, load_questions_from_path, pick_questions,
-    save_play_history_to,
+    GAME_QUESTION_COUNT, LADDER_PRIZES, MILESTONE_POSITIONS, Question, Tier, assign_ladder,
+    collect_questions_errors, draw_for_game, draw_game_questions, draw_tiered_game_questions,
+    embedded_questions, format_audience_answer, install_user_questions_at, load_play_history_from,
+    load_questions_from_path, pick_questions, save_play_history_to,
 };
 use std::path::{Path, PathBuf};
 
@@ -41,13 +41,30 @@ milestone = true
 #[test]
 fn embedded_questions_are_consistent() {
     let questions = embedded_questions();
-    assert_eq!(questions.len(), 90);
+    assert_eq!(questions.len(), 156);
 
     for (index, question) in questions.iter().enumerate() {
         if let Err(error) = question.validate() {
             panic!("question {index} is invalid: {error}");
         }
     }
+
+    // The tiered ladder needs enough of each tier for six full games
+    // of 4/4/4/3 blocks: 90 easy, 24 medium, 24 hard and 18 genius.
+    let count = |tier: Tier| {
+        questions
+            .iter()
+            .filter(|question| question.tier() == Some(tier))
+            .count()
+    };
+    assert_eq!(count(Tier::Easy), 90);
+    assert_eq!(count(Tier::Medium), 24);
+    assert_eq!(count(Tier::Hard), 24);
+    assert_eq!(count(Tier::Genius), 18);
+    assert!(
+        questions.iter().all(|question| question.tier().is_some()),
+        "every bundled question carries a level"
+    );
 }
 
 #[test]
@@ -108,6 +125,7 @@ lifeline_audience_answer = \"A: 1% B: 1% C: 1% D: 1%\"
     // ladder's prize anyway.
     assert_eq!(questions[0].money_earned_if_answered, "£100");
     assert!(!questions[0].milestone);
+    assert_eq!(questions[0].level, None, "an absent level defaults to none");
 
     std::fs::remove_file(&path).ok();
 }
@@ -159,7 +177,7 @@ fn validation_rejects_each_bad_question() {
         question
     };
 
-    let cases: [(&str, Question, &str); 13] = [
+    let cases: [(&str, Question, &str); 14] = [
         (
             "empty question text",
             mutate(|q| q.question = "   ".to_owned()),
@@ -224,6 +242,11 @@ fn validation_rejects_each_bad_question() {
             "whitespace-only audience answer",
             mutate(|q| q.lifeline_audience_answer = "  ".to_owned()),
             "a lifeline answer is empty",
+        ),
+        (
+            "unknown level",
+            mutate(|q| q.level = Some("expert".to_owned())),
+            "is not one of easy, medium, hard or genius",
         ),
     ];
 
@@ -406,6 +429,7 @@ fn a_large_pool_is_sampled_down_to_the_game_size() {
             lifeline_call_answer: "call".to_owned(),
             lifeline_audience_answer: "audience".to_owned(),
             milestone: false,
+            level: None,
         });
     }
     assert!(pool.len() > GAME_QUESTION_COUNT);
@@ -433,17 +457,22 @@ fn a_large_pool_is_sampled_down_to_the_game_size() {
     // guaranteed.
 }
 
-/// The no-repeat cycle: consecutive games play disjoint question sets
-/// until the bank runs out. With 90 questions and 15 per game, six
-/// games cover the whole bank; the seventh starts a new cycle with a
-/// fresh draw from everything.
+/// The uniform no-repeat cycle: consecutive games play disjoint
+/// question sets until the bank runs out. With 90 unlevelled
+/// questions and 15 per game, six games cover the whole bank; the
+/// seventh starts a new cycle with a fresh draw from everything. The
+/// levelled bank keeps this path through `draw_game_questions` only
+/// for files without levels; its own cycle is the tiered one below.
 #[test]
 fn the_cycle_plays_the_bank_before_repeating() {
-    let bank = embedded_questions();
+    let mut bank: Vec<Question> = embedded_questions()[..90].to_vec();
+    for question in &mut bank {
+        question.level = None;
+    }
     let mut history = std::collections::HashSet::new();
     let mut games: Vec<Vec<String>> = Vec::new();
     for _ in 0..6 {
-        let (picked, next) = draw_game_questions(bank, GAME_QUESTION_COUNT, &history);
+        let (picked, next) = draw_game_questions(&bank, GAME_QUESTION_COUNT, &history);
         let names: Vec<String> = picked
             .iter()
             .map(|question| question.question.clone())
@@ -466,7 +495,7 @@ fn the_cycle_plays_the_bank_before_repeating() {
     // The seventh game finds nothing unseen and starts a new cycle
     // with a fresh draw from the whole bank; the game after it
     // repeats none of its questions.
-    let (picked, next) = draw_game_questions(bank, GAME_QUESTION_COUNT, &history);
+    let (picked, next) = draw_game_questions(&bank, GAME_QUESTION_COUNT, &history);
     let names: std::collections::HashSet<&str> = picked
         .iter()
         .map(|question| question.question.as_str())
@@ -477,13 +506,452 @@ fn the_cycle_plays_the_bank_before_repeating() {
         GAME_QUESTION_COUNT,
         "the new cycle starts from this game"
     );
-    let (after, _) = draw_game_questions(bank, GAME_QUESTION_COUNT, &next);
+    let (after, _) = draw_game_questions(&bank, GAME_QUESTION_COUNT, &next);
     assert!(
         after
             .iter()
             .all(|question| !names.contains(question.question.as_str())),
         "the new cycle repeated a question from the game that started it"
     );
+}
+
+/// A pool with the given per-tier counts, built from the first
+/// embedded question: the text is unique per slot, the level set as
+/// asked.
+fn tiered_pool(spec: &[(Option<&str>, usize)], prefix: &str) -> Vec<Question> {
+    spec.iter()
+        .enumerate()
+        .flat_map(|(group, (level, count))| {
+            (0..*count).map(move |index| {
+                let mut question = embedded_questions()[0].clone();
+                question.question = format!("{prefix} {group} {index}?");
+                question.level = level.map(str::to_owned);
+                question
+            })
+        })
+        .collect()
+}
+
+#[test]
+fn a_question_level_is_optional_and_loads_the_four_names() {
+    let toml = "\
+[[questions]]
+question = \"First question?\"
+answers = [\"one\", \"two\", \"three\", \"four\"]
+correct_answer = \"B\"
+level = \"genius\"
+lifeline_fifty_fifty_hide = [\"A\", \"D\"]
+lifeline_call_answer = \"call a friend\"
+lifeline_audience_answer = \"A: 1% B: 1% C: 1% D: 1%\"
+";
+    let path = write_temp("levelled.toml", toml);
+    let questions = load_questions_from_path(&path).expect("the levelled file must load");
+    assert_eq!(questions[0].level.as_deref(), Some("genius"));
+    assert_eq!(questions[0].tier(), Some(Tier::Genius));
+
+    // The four names are exactly the ladder's tiers, in ladder order,
+    // and their quotas fill one game.
+    let names: Vec<&str> = Tier::ALL.iter().map(|tier| tier.name()).collect();
+    assert_eq!(names, ["easy", "medium", "hard", "genius"]);
+    assert_eq!(
+        Tier::ALL.iter().map(|tier| tier.quota()).sum::<usize>(),
+        GAME_QUESTION_COUNT,
+        "the tier quotas must fill one game"
+    );
+    for tier in Tier::ALL {
+        assert_eq!(Tier::from_name(tier.name()), Some(tier));
+    }
+    assert_eq!(Tier::from_name("Easy"), None, "names match exactly");
+    assert_eq!(Tier::from_name(""), None);
+
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
+fn an_unknown_level_is_rejected_with_the_question_number() {
+    let toml = VALID_TOML.replace(
+        "money_earned_if_answered = \"£1\"",
+        "money_earned_if_answered = \"£1\"\nlevel = \"expert\"",
+    );
+    let errors = collect_questions_errors(&toml);
+    assert_eq!(
+        errors,
+        ["question 1: the level \"expert\" is not one of easy, medium, hard or genius"]
+    );
+}
+
+#[test]
+fn a_tiered_pool_draws_the_ladder_blocks_in_order() {
+    let pool = tiered_pool(
+        &[
+            (Some("easy"), 8),
+            (Some("medium"), 8),
+            (Some("hard"), 8),
+            (Some("genius"), 6),
+        ],
+        "block",
+    );
+    let (picked, _) = draw_tiered_game_questions(&pool, &std::collections::HashSet::new());
+    assert_eq!(picked.len(), GAME_QUESTION_COUNT);
+    let tiers: Vec<&str> = picked
+        .iter()
+        .map(|question| question.level.as_deref().expect("all levelled"))
+        .collect();
+    assert_eq!(
+        tiers,
+        [
+            "easy", "easy", "easy", "easy", "medium", "medium", "medium", "medium", "hard", "hard",
+            "hard", "hard", "genius", "genius", "genius"
+        ],
+        "the blocks must sit at their ladder rungs"
+    );
+    // No duplicates, all from the pool.
+    let names: std::collections::HashSet<&str> = picked
+        .iter()
+        .map(|question| question.question.as_str())
+        .collect();
+    assert_eq!(names.len(), GAME_QUESTION_COUNT);
+    // Repeated draws vary the order within the blocks.
+    let mut orders = std::collections::HashSet::new();
+    for _ in 0..10 {
+        let (again, _) = draw_tiered_game_questions(&pool, &std::collections::HashSet::new());
+        orders.insert(
+            again
+                .iter()
+                .map(|question| question.question.clone())
+                .collect::<Vec<_>>(),
+        );
+    }
+    assert!(orders.len() > 1, "the block orders never vary");
+}
+
+#[test]
+fn an_unlevelled_pool_keeps_the_uniform_draw() {
+    let mut pool: Vec<Question> = embedded_questions()[..20].to_vec();
+    for question in &mut pool {
+        question.level = None;
+    }
+    let (first, history) = draw_for_game(&pool, &std::collections::HashSet::new());
+    assert_eq!(first.len(), GAME_QUESTION_COUNT);
+
+    // The next game plays the five unseen questions and tops up, the
+    // uniform cycle's signature.
+    let first_names: std::collections::HashSet<&str> = first
+        .iter()
+        .map(|question| question.question.as_str())
+        .collect();
+    let (second, _) = draw_for_game(&pool, &history);
+    let unseen: std::collections::HashSet<&str> = pool
+        .iter()
+        .map(|question| question.question.as_str())
+        .filter(|name| !first_names.contains(name))
+        .collect();
+    assert_eq!(unseen.len(), 5);
+    assert!(
+        second
+            .iter()
+            .all(|question| unseen.contains(question.question.as_str())
+                || first_names.contains(question.question.as_str())),
+        "the top-up game must draw from the seen and unseen questions only"
+    );
+    assert!(
+        unseen
+            .iter()
+            .all(|name| second.iter().any(|question| question.question == *name)),
+        "the top-up game skips an unseen question"
+    );
+
+    // One levelled question switches the pool to the tiered draw: the
+    // easy block takes it first.
+    pool[0].level = Some("easy".to_owned());
+    let (tiered, _) = draw_for_game(&pool, &std::collections::HashSet::new());
+    let easy_count = tiered[..4]
+        .iter()
+        .filter(|question| question.tier() == Some(Tier::Easy))
+        .count();
+    assert_eq!(easy_count, 1, "the lone easy question opens the game");
+    assert_eq!(tiered.len(), GAME_QUESTION_COUNT);
+}
+
+#[test]
+fn a_mixed_pool_uses_unlevelled_questions_to_fill_shortfalls() {
+    // 4/4/4/3 plus five unlevelled: the first game fills every block
+    // from its own tier and leaves the unlevelled ones alone.
+    let pool = tiered_pool(
+        &[
+            (Some("easy"), 4),
+            (Some("medium"), 4),
+            (Some("hard"), 4),
+            (Some("genius"), 3),
+            (None, 5),
+        ],
+        "mixed",
+    );
+    let (first, history) = draw_tiered_game_questions(&pool, &std::collections::HashSet::new());
+    assert!(
+        first.iter().all(|question| question.tier().is_some()),
+        "the first game must not spend the unlevelled questions"
+    );
+
+    // The second game's easy block runs out of easy questions and
+    // takes four unlevelled ones; the medium block takes the last
+    // unlevelled one, then repeats its own tier. Hard and genius
+    // restart on their own questions too.
+    let (second, next) = draw_tiered_game_questions(&pool, &history);
+    let names: std::collections::HashSet<&str> = second
+        .iter()
+        .map(|question| question.question.as_str())
+        .collect();
+    assert_eq!(names.len(), GAME_QUESTION_COUNT, "no in-game repeats");
+    let unlevelled_count = second
+        .iter()
+        .filter(|question| question.tier().is_none())
+        .count();
+    assert_eq!(unlevelled_count, 5, "every unlevelled question plays");
+    let block_tiers = |from: usize, to: usize| -> Vec<Option<Tier>> {
+        second[from..to]
+            .iter()
+            .map(|question| question.tier())
+            .collect::<Vec<_>>()
+    };
+    assert!(
+        block_tiers(0, 4).iter().all(|tier| tier.is_none()),
+        "the easy block is filled with unlevelled questions"
+    );
+    let medium_block = block_tiers(4, 8);
+    assert_eq!(
+        medium_block.iter().filter(|tier| tier.is_none()).count(),
+        1,
+        "the medium block takes the last unlevelled question"
+    );
+    assert_eq!(
+        medium_block
+            .iter()
+            .filter(|tier| **tier == Some(Tier::Medium))
+            .count(),
+        3,
+        "the medium block fills the rest with its own tier"
+    );
+    assert!(
+        block_tiers(8, 12)
+            .iter()
+            .all(|tier| *tier == Some(Tier::Hard)),
+        "the hard block repeats its own tier"
+    );
+    assert!(
+        block_tiers(12, 15)
+            .iter()
+            .all(|tier| *tier == Some(Tier::Genius)),
+        "the genius block repeats its own tier"
+    );
+    assert_eq!(next.len(), 19, "every played question lands in the history");
+}
+
+#[test]
+fn a_tier_running_short_restarts_only_its_own_cycle() {
+    let pool = tiered_pool(
+        &[
+            (Some("easy"), 8),
+            (Some("medium"), 4),
+            (Some("hard"), 4),
+            (Some("genius"), 3),
+        ],
+        "short",
+    );
+    let (first, history) = draw_tiered_game_questions(&pool, &std::collections::HashSet::new());
+    let (second, next) = draw_tiered_game_questions(&pool, &history);
+
+    // The easy tier still has unseen questions, so the second game's
+    // easy block is fresh; the other tiers restart on their own.
+    fn tier_texts(picked: &[Question], tier: Tier) -> std::collections::HashSet<&str> {
+        picked
+            .iter()
+            .filter(|question| question.tier() == Some(tier))
+            .map(|question| question.question.as_str())
+            .collect()
+    }
+    assert!(
+        tier_texts(&first, Tier::Easy).is_disjoint(&tier_texts(&second, Tier::Easy)),
+        "easy questions repeated while unseen ones remained"
+    );
+    assert_eq!(
+        tier_texts(&first, Tier::Medium),
+        tier_texts(&second, Tier::Medium),
+        "the medium block must repeat its own tier"
+    );
+    // A restarted tier's history holds only this game's picks.
+    let history_tiers = |tier: Tier| {
+        pool.iter()
+            .filter(|question| question.tier() == Some(tier))
+            .filter(|question| next.contains(&question.question))
+            .count()
+    };
+    assert_eq!(history_tiers(Tier::Easy), 8);
+    assert_eq!(
+        history_tiers(Tier::Medium),
+        4,
+        "the restart cleared the old picks"
+    );
+    assert_eq!(history_tiers(Tier::Hard), 4);
+    assert_eq!(history_tiers(Tier::Genius), 3);
+}
+
+#[test]
+fn the_tiered_cycle_plays_six_full_games_before_repeating() {
+    let bank = embedded_questions();
+    let mut history = std::collections::HashSet::new();
+    let mut games: Vec<Vec<String>> = Vec::new();
+    let mut six_game_history = std::collections::HashSet::new();
+    let block_tiers = [
+        "easy", "easy", "easy", "easy", "medium", "medium", "medium", "medium", "hard", "hard",
+        "hard", "hard", "genius", "genius", "genius",
+    ];
+
+    for game in 0..12 {
+        let (picked, next) = draw_tiered_game_questions(bank, &history);
+        assert_eq!(picked.len(), GAME_QUESTION_COUNT);
+        let tiers: Vec<&str> = picked
+            .iter()
+            .map(|question| question.tier().expect("bundled").name())
+            .collect();
+        assert_eq!(
+            tiers,
+            block_tiers,
+            "game {} does not play the 4/4/4/3 blocks",
+            game + 1
+        );
+        let names: Vec<String> = picked
+            .iter()
+            .map(|question| question.question.clone())
+            .collect();
+        if game < 6 {
+            for earlier in &games {
+                assert!(
+                    earlier.iter().all(|name| !names.contains(name)),
+                    "a question repeated within the first six games"
+                );
+            }
+        }
+        history = next;
+        games.push(names);
+        if game == 5 {
+            six_game_history = history.clone();
+        }
+    }
+
+    // Six games play 90 distinct questions: all 66 medium, hard and
+    // genius ones plus 24 of the 90 easy.
+    let seen: std::collections::HashSet<&str> =
+        games[..6].iter().flatten().map(String::as_str).collect();
+    assert_eq!(seen.len(), 90, "the first six games repeat a question");
+    assert_eq!(
+        six_game_history.len(),
+        90,
+        "the history after six games is the six-game window"
+    );
+
+    // Games 7-12 restart each of the smaller tiers: their blocks stay
+    // their own tiers (never borrowed easy), and the medium, hard and
+    // genius blocks are disjoint across the second cycle.
+    for tier in [Tier::Medium, Tier::Hard, Tier::Genius] {
+        let mut second_cycle: Vec<String> = Vec::new();
+        for names in &games[6..] {
+            for (index, name) in names.iter().enumerate() {
+                let tier_of_name = bank
+                    .iter()
+                    .find(|question| &question.question == name)
+                    .expect("picked from the bank")
+                    .tier()
+                    .expect("bundled");
+                let expected = Tier::from_name(block_tiers[index]).expect("known");
+                assert_eq!(
+                    tier_of_name,
+                    expected,
+                    "game 7+ leaks another tier into the {} block",
+                    expected.name()
+                );
+                if tier_of_name == tier {
+                    second_cycle.push(name.clone());
+                }
+            }
+        }
+        let distinct: std::collections::HashSet<&str> =
+            second_cycle.iter().map(String::as_str).collect();
+        assert_eq!(
+            distinct.len(),
+            second_cycle.len(),
+            "the {} tier repeated within its second cycle",
+            tier.name()
+        );
+    }
+}
+
+#[test]
+fn a_small_levelled_pool_plays_in_full_in_tier_block_order() {
+    let pool = tiered_pool(
+        &[
+            (Some("easy"), 3),
+            (Some("medium"), 2),
+            (Some("hard"), 1),
+            (Some("genius"), 2),
+            (None, 1),
+        ],
+        "small",
+    );
+    assert!(pool.len() <= GAME_QUESTION_COUNT);
+
+    let (picked, history) = draw_tiered_game_questions(&pool, &std::collections::HashSet::new());
+    assert_eq!(picked.len(), pool.len(), "a small pool plays in full");
+    let tiers: Vec<Option<Tier>> = picked.iter().map(|question| question.tier()).collect();
+    assert_eq!(
+        tiers,
+        vec![
+            Some(Tier::Easy),
+            Some(Tier::Easy),
+            Some(Tier::Easy),
+            Some(Tier::Medium),
+            Some(Tier::Medium),
+            Some(Tier::Hard),
+            Some(Tier::Genius),
+            Some(Tier::Genius),
+            None,
+        ],
+        "the full pool plays in tier blocks, unlevelled last"
+    );
+    assert_eq!(history.len(), pool.len(), "the history is the pool");
+
+    // Every game plays the same full set, like the uniform small
+    // bank.
+    let (second, _) = draw_tiered_game_questions(&pool, &history);
+    assert_eq!(
+        sorted_names(&second),
+        sorted_names(&picked),
+        "the small bank must play in full"
+    );
+}
+
+#[test]
+fn a_missing_tier_borrows_unseen_other_tier_questions() {
+    let pool = tiered_pool(
+        &[(Some("easy"), 20), (Some("medium"), 4), (Some("hard"), 4)],
+        "missing",
+    );
+    let (picked, history) = draw_tiered_game_questions(&pool, &std::collections::HashSet::new());
+    assert_eq!(picked.len(), GAME_QUESTION_COUNT);
+    // The genius block has no genius, no unlevelled and no genius
+    // seen to restart from: it borrows unseen easy questions.
+    assert!(
+        picked[12..15]
+            .iter()
+            .all(|question| question.tier() == Some(Tier::Easy)),
+        "the genius block must borrow another tier's unseen questions"
+    );
+    let names: std::collections::HashSet<&str> = picked
+        .iter()
+        .map(|question| question.question.as_str())
+        .collect();
+    assert_eq!(names.len(), GAME_QUESTION_COUNT, "no in-game repeats");
+    assert_eq!(history.len(), GAME_QUESTION_COUNT);
 }
 
 /// When fewer than a game's worth of unseen questions remain, they
