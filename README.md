@@ -344,9 +344,19 @@ run the game with the audio silenced. The audio-behaviour assertions
 `MILLIONAIRE_QUIZ_TEST_AUDIO=1` is set, on a machine with audio; CI
 never sets it and stays silent.
 
-Run a single suite at a time:
+Run a single suite at a time (the gameplay scenarios are split by area):
 
-`cargo test --test gameplay`
+`cargo test --test gameplay_flow`
+
+`cargo test --test gameplay_sounds`
+
+`cargo test --test gameplay_stats`
+
+`cargo test --test gameplay_timer`
+
+`cargo test --test gameplay_layout`
+
+`cargo test --test gameplay_animations`
 
 `cargo test --test questions`
 
@@ -392,6 +402,8 @@ every push and pull request. See `.github/workflows/ci.yml`.
 - `src/window.rs`: the game window and the public API (widgets, game flow, layout and sounds are re-exported from here)
 - `src/widgets/`: the UI, built in code: the `Widgets` aggregate, the build orchestration and the signal wiring in `mod.rs`, the board pieces in `board.rs`, the welcome page in `welcome.rs`, the end screens in `end_screen.rs`, the statistics page in `stats.rs`, the settings panel in `settings_panel.rs`, the confetti in `confetti.rs` and the scaled style generation in `styles.rs`
 - `src/game.rs`: the game state and flow (answers, verdicts, lifelines)
+- `src/chain.rs`: the verdict chain's single pending timer source, with the cancel-safe `after` delays
+- `src/transitions.rs`: the question transitions: the entrance, exit and verdict-flair classes and the timers that sequence them
 - `src/board_layout.rs`: the custom layout manager that scales the board with the window
 - `src/timer.rs`: the answer clock: a draining gold ring with the seconds left, frozen while the board is hidden or the game is suspended
 - `src/sound.rs`: the game sounds: one-shot answer, lifeline and button-click effects, the looping music, and the panel mutes

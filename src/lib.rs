@@ -4,12 +4,14 @@
 //! by the integration tests in `tests/`.
 
 mod board_layout;
+mod chain;
 mod game;
 pub mod questions;
 mod settings;
 mod sound;
 mod stats;
 pub mod timer;
+mod transitions;
 mod widgets;
 pub mod window;
 
