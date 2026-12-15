@@ -880,12 +880,12 @@ lifeline_call_answer = "Every web page is written in HyperText Markup Language, 
 lifeline_audience_answer = "The audience has voted: A: 88% B: 4% C: 5% D: 3%"
 
 [[questions]]
-question = "Julius Caesar was a ruler of which empire?"
-answers = ["The Roman Empire", "The Ottoman Empire", "The Mongol Empire", "The British Empire"]
+question = "Julius Caesar was the ruler of which ancient city?"
+answers = ["Rome", "Athens", "Carthage", "Alexandria"]
 correct_answer = "A"
 level = "medium"
 lifeline_fifty_fifty_hide = ["C", "D"]
-lifeline_call_answer = "Caesar is the most Roman name there is, so the Roman Empire."
+lifeline_call_answer = "Caesar is the most Roman name there is, so Rome."
 lifeline_audience_answer = "The audience has voted: A: 90% B: 4% C: 3% D: 3%"
 
 [[questions]]
@@ -926,7 +926,7 @@ lifeline_audience_answer = "The audience has voted: A: 11% B: 79% C: 7% D: 3%"
 
 [[questions]]
 question = "Which of these is a programming language?"
-answers = ["Python", "Jaguar", "Lynx", "Panther"]
+answers = ["Python", "Jaguar", "Tiger", "Panther"]
 correct_answer = "A"
 level = "medium"
 lifeline_fifty_fifty_hide = ["B", "C"]

@@ -125,10 +125,15 @@ impl Tier {
         }
     }
 
-    /// The tier for a `level` string: an exact, case-sensitive match
-    /// against the four names. Anything else is not a tier.
+    /// The tier for a `level` string: a case-insensitive match
+    /// against the four names, ignoring surrounding spaces, so a
+    /// file is never rejected for writing `Easy` or ` easy `.
+    /// Anything else is not a tier.
     pub fn from_name(name: &str) -> Option<Tier> {
-        Tier::ALL.into_iter().find(|tier| tier.name() == name)
+        let name = name.trim();
+        Tier::ALL
+            .into_iter()
+            .find(|tier| name.eq_ignore_ascii_case(tier.name()))
     }
 
     /// The number of ladder rungs the tier fills in one game. The
@@ -225,9 +230,10 @@ pub fn answer_letter(index: usize) -> char {
     (b'A' + index as u8) as char
 }
 
-/// The answer button index (0..=3) for an answer letter ('A'..='D').
+/// The answer button index (0..=3) for an answer letter ('A'..='D',
+/// lower case accepted).
 pub fn answer_index(letter: char) -> usize {
-    (letter as u8 - b'A') as usize
+    (letter.to_ascii_uppercase() as u8 - b'A') as usize
 }
 
 impl Question {
@@ -266,7 +272,8 @@ impl Question {
                 ));
             }
         }
-        if !('A'..='D').contains(&self.correct_answer) {
+        let correct = self.correct_answer.to_ascii_uppercase();
+        if !('A'..='D').contains(&correct) {
             return Err(format!(
                 "the correct answer {} is not A-D",
                 self.correct_answer
@@ -308,14 +315,15 @@ impl Question {
             );
         }
         let [first, second] = self.lifeline_fifty_fifty_hide;
-        if first == second {
+        if first.eq_ignore_ascii_case(&second) {
             return Err("the 50/50 lifeline hides the same answer twice".to_owned());
         }
         for hidden in [first, second] {
-            if !('A'..='D').contains(&hidden) {
+            let upper = hidden.to_ascii_uppercase();
+            if !('A'..='D').contains(&upper) {
                 return Err(format!("the 50/50 lifeline hides invalid answer {hidden}"));
             }
-            if hidden == self.correct_answer {
+            if upper == correct {
                 return Err("the 50/50 lifeline hides the correct answer".to_owned());
             }
         }
@@ -359,15 +367,16 @@ impl Question {
     }
 }
 
-/// The byte index of each audience entry: an uppercase A-D letter at
-/// the start of the text or after whitespace, followed by `:` and a
-/// number. Validation and the display formatter share this rule.
+/// The byte index of each audience entry: an A-D letter (upper or
+/// lower case) at the start of the text or after whitespace,
+/// followed by `:` and a number. Validation and the display
+/// formatter share this rule.
 fn audience_entries(text: &str) -> Vec<usize> {
     let mut entries = Vec::new();
     let mut at_boundary = true;
     for (index, ch) in text.char_indices() {
         let candidate = at_boundary
-            && ('A'..='D').contains(&ch)
+            && ('A'..='D').contains(&ch.to_ascii_uppercase())
             && text[index + ch.len_utf8()..].starts_with(':');
         if candidate {
             let after = &text[index + ch.len_utf8() + 1..];
@@ -393,13 +402,14 @@ fn audience_entry_letters(text: &str) -> [bool; 4] {
             .chars()
             .next()
             .expect("an entry starts with its letter");
-        seen[(letter as u8 - b'A') as usize] = true;
+        seen[(letter.to_ascii_uppercase() as u8 - b'A') as usize] = true;
     }
     seen
 }
 
 /// One A-D entry per line: the header stays on its own line and the
-/// entries are trimmed. Text already broken with `\n` comes out
+/// entries are trimmed. A lower-case entry letter displays as upper
+/// case; text already broken with `\n` comes out otherwise
 /// unchanged. Public (doc-hidden) for the tests.
 #[doc(hidden)]
 pub fn format_audience_answer(text: &str) -> String {
@@ -416,7 +426,22 @@ pub fn format_audience_answer(text: &str) -> String {
     if !tail.is_empty() {
         lines.push(tail);
     }
-    lines.join("\n")
+    lines
+        .into_iter()
+        .map(|line| {
+            let mut chars = line.chars();
+            match chars.next() {
+                Some(first)
+                    if ('a'..='d').contains(&first)
+                        && line[first.len_utf8()..].starts_with(':') =>
+                {
+                    first.to_ascii_uppercase().to_string() + chars.as_str()
+                }
+                _ => line.to_owned(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// The cached question bank: loaded on first use and reloaded when a
@@ -771,8 +796,22 @@ pub(crate) fn parse_questions(text: &str) -> Result<Vec<Question>, Vec<String>> 
     if file.questions.is_empty() {
         return Err(vec!["the question set is empty".to_owned()]);
     }
-    let mut errors: Vec<String> = file
-        .questions
+    // Canonicalise what the author typed: answer letters become
+    // upper case and level names lower case with no surrounding
+    // spaces, so the rest of the game never has to care how the
+    // file wrote them.
+    let mut questions = file.questions;
+    for question in &mut questions {
+        question.correct_answer = question.correct_answer.to_ascii_uppercase();
+        question.lifeline_fifty_fifty_hide = [
+            question.lifeline_fifty_fifty_hide[0].to_ascii_uppercase(),
+            question.lifeline_fifty_fifty_hide[1].to_ascii_uppercase(),
+        ];
+        if let Some(level) = &mut question.level {
+            *level = level.trim().to_lowercase();
+        }
+    }
+    let mut errors: Vec<String> = questions
         .iter()
         .enumerate()
         .filter_map(|(index, question)| {
@@ -786,7 +825,7 @@ pub(crate) fn parse_questions(text: &str) -> Result<Vec<Question>, Vec<String>> 
     // sample of the bank, and the same text twice could make one game
     // ask the same question twice.
     let mut seen = std::collections::HashSet::new();
-    for (index, question) in file.questions.iter().enumerate() {
+    for (index, question) in questions.iter().enumerate() {
         if !seen.insert(question.question.as_str()) {
             errors.push(format!(
                 "question {}: the same question text appears more than once in the set",
@@ -795,7 +834,7 @@ pub(crate) fn parse_questions(text: &str) -> Result<Vec<Question>, Vec<String>> 
         }
     }
     if errors.is_empty() {
-        Ok(file.questions)
+        Ok(questions)
     } else {
         Err(errors)
     }

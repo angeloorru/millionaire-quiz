@@ -232,29 +232,36 @@ Add one `[[questions]]` block per question, like above. The rules:
 - `answers` must list exactly four texts (A, B, C, D), each at most
   38 characters; the answer buttons do not wrap, and longer texts
   would not fit
-- `correct_answer` must be one of `A`–`D`
-- `lifeline_fifty_fifty_hide` must hold two distinct letters, neither of
-  them the correct answer
+- `correct_answer` must be one of `A`–`D`; a lower-case letter is
+  accepted and treated as the same answer
+- `lifeline_fifty_fifty_hide` must hold two distinct letters (upper or
+  lower case), neither of them the correct answer
 - there is no prize to write: the game assigns the prize ladder
   itself. Question 1 is always worth £100, question 15
   £1,000,000, with safe havens at questions 5 and 10
 - `milestone = true` is ignored: the havens are the ladder's fixed
   positions (questions 5 and 10 of a full game)
-- `level` is optional, one of `easy`, `medium`, `hard` or `genius`
-  (lowercase, exactly). Without a level, a question is unlevelled:
-  a file with no `level` anywhere plays exactly as before, with a
-  uniform draw and cycle. A file where any question carries a level
-  plays the difficulty ladder: questions 1-4 come from the easy
-  questions, 5-8 from the medium, 9-12 from the hard and 13-15 from
-  the genius, each band shuffled. When a band runs out of its own
-  questions, unlevelled questions fill the gap, then the band repeats
-  itself. Any other value is rejected with a `question N:` error
+- `level` is optional, one of `easy`, `medium`, `hard` or `genius`;
+  case and surrounding spaces do not matter (`Easy`, `EASY` and
+  ` easy ` all work). Questions of any intended difficulty load
+  fine without it: a question with no `level` is unlevelled, and a
+  file with no `level` anywhere plays exactly as before, with a
+  uniform draw and cycle - all its questions mix into every game in
+  random order, whatever difficulty the author had in mind, and no
+  per-tier statistics are recorded. A file where any question carries
+  a level plays the difficulty ladder instead: questions 1-4 come
+  from the easy questions, 5-8 from the medium, 9-12 from the hard
+  and 13-15 from the genius, each band shuffled. When a band runs out
+  of its own questions, unlevelled questions fill the gap, then the
+  band repeats itself. Any other value is rejected with a
+  `question N:` error
 - the lifeline texts are at most 120 characters; they are plain
   strings. The game wraps them itself, so no line breaks are needed
 - `lifeline_audience_answer` writes a header plus four numbered
-  entries, e.g. `A: 96% B: 1% C: 1% D: 2%`, all on one
-  line. The game shows one entry per line; `\n` still renders as a
-  line break if you prefer to write it that way
+  entries, e.g. `A: 96% B: 1% C: 1% D: 2%` (the letters may be
+  lower case), all on one line. The game shows one entry per line
+  with upper-case letters; `\n` still renders as a line break if you
+  prefer to write it that way
 
 Custom files are written with the standard Latin alphabet in mind:
 the length limits above are calibrated for Latin glyphs, so answers

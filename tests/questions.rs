@@ -177,7 +177,7 @@ fn validation_rejects_each_bad_question() {
         question
     };
 
-    let cases: [(&str, Question, &str); 14] = [
+    let cases: [(&str, Question, &str); 17] = [
         (
             "empty question text",
             mutate(|q| q.question = "   ".to_owned()),
@@ -191,6 +191,11 @@ fn validation_rejects_each_bad_question() {
         (
             "correct answer outside A-D",
             mutate(|q| q.correct_answer = 'E'),
+            "is not A-D",
+        ),
+        (
+            "lower-case correct answer outside A-D",
+            mutate(|q| q.correct_answer = 'e'),
             "is not A-D",
         ),
         (
@@ -222,6 +227,16 @@ fn validation_rejects_each_bad_question() {
             "50/50 hides the same answer twice",
             mutate(|q| q.lifeline_fifty_fifty_hide = ['B', 'B']),
             "hides the same answer twice",
+        ),
+        (
+            "50/50 hides the same answer in mixed case",
+            mutate(|q| q.lifeline_fifty_fifty_hide = ['B', 'b']),
+            "hides the same answer twice",
+        ),
+        (
+            "50/50 hides the correct answer in lower case",
+            mutate(|q| q.lifeline_fifty_fifty_hide = ['a', 'C']),
+            "hides the correct answer",
         ),
         (
             "50/50 hides an invalid answer",
@@ -558,11 +573,56 @@ lifeline_audience_answer = \"A: 1% B: 1% C: 1% D: 1%\"
         GAME_QUESTION_COUNT,
         "the tier quotas must fill one game"
     );
+    // Case and surrounding spaces never matter: the author's casing
+    // is normalised to the canonical names.
     for tier in Tier::ALL {
         assert_eq!(Tier::from_name(tier.name()), Some(tier));
+        let sloppy = format!(" {} ", tier.name().to_uppercase());
+        assert_eq!(Tier::from_name(&sloppy), Some(tier));
     }
-    assert_eq!(Tier::from_name("Easy"), None, "names match exactly");
+    assert_eq!(Tier::from_name("expert"), None);
     assert_eq!(Tier::from_name(""), None);
+
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
+fn sloppy_casing_is_normalised_at_load() {
+    let toml = "\
+[[questions]]
+question = \"First question?\"
+answers = [\"one\", \"two\", \"three\", \"four\"]
+correct_answer = \"b\"
+level = \" Easy \"
+lifeline_fifty_fifty_hide = [\"a\", \"d\"]
+lifeline_call_answer = \"call a friend\"
+lifeline_audience_answer = \"The audience has voted: a: 96% b: 1% c: 1% d: 2%\"
+";
+    let path = write_temp("sloppy.toml", toml);
+    let questions = load_questions_from_path(&path).expect("the sloppy file must load");
+    let question = &questions[0];
+
+    assert_eq!(
+        question.correct_answer, 'B',
+        "a lower-case correct answer is normalised"
+    );
+    assert_eq!(question.correct_index(), 1);
+    assert_eq!(
+        question.lifeline_fifty_fifty_hide,
+        ['A', 'D'],
+        "lower-case 50/50 letters are normalised"
+    );
+    assert_eq!(
+        question.level.as_deref(),
+        Some("easy"),
+        "the level is trimmed and lower-cased"
+    );
+    assert_eq!(question.tier(), Some(Tier::Easy));
+    // The audience entries display with upper-case letters.
+    assert_eq!(
+        format_audience_answer(&question.lifeline_audience_answer),
+        "The audience has voted:\nA: 96%\nB: 1%\nC: 1%\nD: 2%"
+    );
 
     std::fs::remove_file(&path).ok();
 }
