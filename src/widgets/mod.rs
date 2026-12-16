@@ -679,7 +679,6 @@ impl Widgets {
         // The sound switches live in the Settings panel the action
         // opens (see `window.rs::open_settings_panel`).
         menu.append(Some("Settings"), Some("win.settings"));
-        menu.append(Some("Project repository"), Some("win.project-repository"));
         menu.append(Some("About Millionaire Quiz"), Some("app.about"));
         // The standard quit action, like Ctrl+Q and closing the
         // window.
