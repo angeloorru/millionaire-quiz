@@ -330,11 +330,11 @@ fn how_to_play_documents_currency_and_file_rules(app: &adw::Application) {
     let window = MillionaireQuizWindow::new(app);
     let widgets = window.widgets();
 
-    // The burger menu offers the repository link (not activated here:
-    // it would launch the default browser).
+    // The repository link lives only in the About dialog, not as a
+    // burger menu entry of its own.
     assert!(
-        window.has_action("project-repository"),
-        "the repository action is missing from the menu"
+        !window.has_action("project-repository"),
+        "the redundant repository action is still installed"
     );
 
     assert!(

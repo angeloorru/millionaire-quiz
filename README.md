@@ -121,7 +121,7 @@ redistributes and scales (text included) with the window, up to full
 screen.
 
 A burger menu (top right) offers How to Play, Statistics, Settings,
-Project repository, About and Quit. How to Play shows the rules without
+About and Quit. How to Play shows the rules without
 ending a running game: Continue returns to it exactly where it was
 left. The Settings panel carries three switches: the start screen's
 music, the in-game music and the click/lifeline sounds (effects); the
